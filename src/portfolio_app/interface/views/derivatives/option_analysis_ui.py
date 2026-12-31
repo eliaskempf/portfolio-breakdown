@@ -414,13 +414,17 @@ def evidence(directory, journal, result, quotes, revision):
 
 
 def simulate(snapshot, results, key, exposure):
+    from portfolio_app.interface.views.derivatives.option_choices import choose
+
     st.caption(tr('Hypothetical purchase from cash. Other holdings stay fixed. Nothing is saved.'))
     target = reporting_currency()
     choices = {'': tr('New scenario')}
     for k, r in results.items():
         if any(x.balance.quantity for x in r.legs):
             choices[k] = r.legs[0].balance.strategy.name
-    copy = st.selectbox(tr('Copy open legs'), list(choices), format_func=choices.get)
+    copy = choose(tr('Copy open legs'), choices, key + 'copy')
+    if copy is None:
+        return
     if copy:
         result = results[copy]
         currency = result.currency
@@ -433,8 +437,8 @@ def simulate(snapshot, results, key, exposure):
     else:
         from portfolio_app.derivatives.derivative_types import CURRENCIES
 
-        currency = st.selectbox(
-            tr('Premium currency'), CURRENCIES, index=CURRENCIES.index(target), key=key + 'currency'
+        currency = st.radio(
+            tr('Premium currency'), CURRENCIES, index=CURRENCIES.index(target), key=key + 'currency', horizontal=True
         )
         rows = leg_editor(snapshot.holdings, currency, key, offline=True, simulation=True)
         if not rows or any(c is None or not qty or price is None for c, qty, price, _ in rows):

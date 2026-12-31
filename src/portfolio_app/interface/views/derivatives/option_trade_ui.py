@@ -3,12 +3,12 @@
 from dataclasses import replace
 from datetime import date, timedelta
 from uuid import uuid4
-import re
 
 import streamlit as st
 
 from portfolio_app.derivatives.derivative_types import CURRENCIES
 from portfolio_app.interface.shared.language import tr
+from portfolio_app.interface.views.derivatives.option_choices import choose, underlying
 from portfolio_app.ledger.account_journal import (
     Account,
     Event,
@@ -45,7 +45,9 @@ def _chain(listing, key):
     dates = st.session_state.get(cache, ())
     if not dates:
         return None, None
-    expiry = st.selectbox(tr('Listed expiry'), dates)
+    expiry = choose(tr('Listed expiry'), {day: day for day in dates}, cache + '_day')
+    if not expiry:
+        return None, None
     if st.button(tr('Load strikes')):
         st.session_state.pop(chain_key, None)
         st.session_state[chain_key] = expiry, provider.chain(listing, expiry)
@@ -76,23 +78,9 @@ def leg_editor(holdings, currency, key, *, offline, net=False, simulation=False)
     defaults = {'single': [1], 'spread': [1, -1], 'fly': [1, -2, 1], 'custom': [1]}[template]
     if template == 'custom':
         defaults *= st.number_input(tr('Number of legs'), 1, 24, 2)
-    eligible = holdings.loc[holdings.instrument_type.isin(['equity', 'etf'])]
-    existing = {r.id: f'{r.name} · {r.ticker}' for r in eligible.itertuples()}
-    aid = ''
-    if existing:
-        options = {'': tr('Enter ticker'), **existing}
-        aid = st.selectbox(tr('Underlying'), list(options), format_func=options.get, key=key + 'underlying')
-    initial = eligible.loc[eligible.id.eq(aid)].iloc[0].ticker if aid else 'SYN' if simulation else ''
-    listing = st.text_input(tr('Listing ticker'), initial, key=key + 'ticker' + aid).strip().upper()
-    if not aid:
-        match = eligible.loc[eligible.ticker.eq(listing)] if listing else eligible.iloc[:0]
-        if match.id.nunique() > 1:
-            raise DataError(tr('Select the exact holding.'))
-        aid = match.id.iloc[0] if not match.empty else re.sub('[^a-z0-9]+', '-', listing.lower()).strip('-')
-        if match.empty and aid in existing:
-            raise DataError(tr('Check the underlying identity.'))
+    aid, listing, can_discover = underlying(holdings, key, simulation=simulation)
     chain = None
-    if listing and currency == 'USD' and not offline and st.toggle(tr('Choose listed US contracts')):
+    if can_discover and currency == 'USD' and not offline and st.toggle(tr('Choose listed US contracts')):
         try:
             expiry, chain = _chain(listing, key)
         except Exception as exc:
@@ -106,38 +94,31 @@ def leg_editor(holdings, currency, key, *, offline, net=False, simulation=False)
     multiplier, style, settlement = 100, 'american', 'physical'
     individual = False
     if chain is None:
-        with st.expander(tr('Contract terms · standard 100')):
-            multiplier = st.number_input(tr('Units per contract'), 1, 1000000, 100, key=key + 'units')
-            style = st.selectbox(
-                tr('Exercise'),
-                ['american', 'european'],
-                key=key + 'style',
-                format_func=lambda v: tr('American') if v == 'american' else tr('European'),
-            )
-            settlement = st.selectbox(
-                tr('Settlement'),
-                ['physical', 'cash'],
-                key=key + 'settle',
-                format_func=lambda v: tr('Delivery') if v == 'physical' else tr('Cash'),
-            )
-            if len(defaults) > 1:
-                individual = st.checkbox(tr('Different maturities'))
+        units, exercise, delivery = st.columns(3)
+        multiplier = units.number_input(tr('Units per contract'), 1, 1000000, 100, key=key + 'units')
+        style = exercise.radio(tr('Exercise'), ['american', 'european'], key=key + 'style', horizontal=True,
+                               format_func=lambda v: tr('American') if v == 'american' else tr('European'))
+        settlement = delivery.radio(tr('Settlement'), ['physical', 'cash'], key=key + 'settle', horizontal=True,
+                                    format_func=lambda v: tr('Delivery') if v == 'physical' else tr('Cash'))
+        if len(defaults) > 1:
+            individual = st.checkbox(tr('Different maturities'))
     st.caption(tr('Buy + / sell − · premium per unit'))
     rows = []
     choices = {}
     for i, qty in enumerate(defaults, 1):
         prefix = f'{key}_{i}_'
         a, b, d, e = st.columns(4)
-        right = a.selectbox(f'{tr("Right")} {i}', ['call', 'put'], key=prefix + 'right')
+        right = a.radio(f'{tr("Right")} {i}', ['call', 'put'], key=prefix + 'right', horizontal=True)
         if chain is not None:
             if right not in choices:
                 choices[right] = chain_series(chain, listing, aid, expiry, right)
             series = choices[right]
             if not series:
                 raise DataError(tr('No matching standard contracts.'))
-            c = b.selectbox(
-                f'{tr("Strike")} {i}', series, format_func=lambda c: str(c.strike), key=prefix + 'series'
-            )
+            series_key = f'{prefix}series_{aid}_{listing}_{expiry}_{right}'
+            with b:
+                symbol = choose(f'{tr("Strike")} {i}', {c.provider_symbol: str(c.strike) for c in series}, series_key)
+            c = next((item for item in series if item.provider_symbol == symbol), None)
         else:
             strike = b.number_input(
                 f'{tr("Strike")} {i}',
@@ -172,12 +153,14 @@ def leg_editor(holdings, currency, key, *, offline, net=False, simulation=False)
     return rows
 
 
-def _account(journal, day, allocation):
+def _account(journal, day, allocation, key):
     brokers = {a.id: a.name for a in journal.accounts if a.kind == 'broker'}
     brokers[''] = tr('New broker account')
-    account = st.selectbox(tr('Broker'), list(brokers), format_func=brokers.get)
+    account = choose(tr('Broker'), brokers, key + 'broker')
+    if account is None:
+        return None
     name = None if account else st.text_input(tr('Account name')).strip()
-    currency = st.selectbox(tr('Premium currency'), CURRENCIES, index=1)
+    currency = st.radio(tr('Premium currency'), CURRENCIES, index=1, horizontal=True)
     opening = None
     if not any(
         e.kind == 'cash_open' and e.account_id == account and e.currency == currency
@@ -191,7 +174,9 @@ def _account(journal, day, allocation):
     category = ''
     if allocation:
         choices = {'': tr('Unassigned'), **category_labels(allocation)}
-        category = st.selectbox(tr('Category'), list(choices), format_func=choices.get)
+        category = choose(tr('Category'), choices, key + 'category')
+        if category is None:
+            return None
     capital = st.number_input(tr('Allocate existing cash for returns (optional)'), min_value=0.0, value=None)
 
     def create(fallback):
@@ -546,15 +531,18 @@ def edit_trade(journal, state, snapshot, allocation, strategy, result, action, k
                 ),
             ), strategy
         return None, None
-    with st.expander(tr('Settlement date and reference')):
-        due = st.date_input(tr('Deferred cash date'), None, min_value=day, key=key + 'due')
-        reference = st.text_input(tr('Broker reference'), key=key + 'ref').strip()
+    settlement, details = st.columns(2)
+    due = settlement.date_input(tr('Deferred cash date'), None, min_value=day, key=key + 'due')
+    reference = details.text_input(tr('Broker reference'), key=key + 'ref').strip()
     extra = dict(value_date=due.isoformat() if due else '', reference=reference)
     if action == 'Resolve':
         return _resolve(journal, snapshot.holdings, legs, strategy, stamp, extra, key), strategy
     new = strategy is None
     if new:
-        currency, capital, create = _account(journal, day, allocation)
+        account = _account(journal, day, allocation, key)
+        if account is None:
+            return None, None
+        currency, capital, create = account
     else:
         currency, capital = strategy.currency, None
     net = st.toggle(tr('One net premium for all legs'), key=key + 'net')

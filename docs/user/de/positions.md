@@ -94,7 +94,16 @@ Wählen Sie bei einem neuen Future **Kapital teilen mit** für eine vorhandene S
 
 ## Börsengehandelte Optionen {#options}
 
-Öffnen Sie **Positionen → Optionen → Option hinzufügen** für Calls und Puts auf Aktien oder ETFs. Eine Strategie fasst ein oder mehrere Beine in einem Depot und einer Prämienwährung zusammen. Wählen Sie den vorhandenen Basiswert oder geben Sie seinen Ticker ein. Bei USD können Sie online US-Kontrakte nach Verfallstag und Basispreis suchen. Für frühere Geschäfte können Sie alle Bedingungen manuell eingeben.
+Öffnen Sie **Positionen → Optionen → Option hinzufügen** für Calls und Puts auf Aktien oder ETFs. Eine Strategie fasst ein oder mehrere Beine in einem Depot und einer Prämienwährung zusammen.
+
+Unter **Bestand** wählen Sie eine Position zusammen mit ihrem Börsenticker.
+Bei direkter Eingabe ordnet die App einen eindeutigen Ticker automatisch der
+passenden Aktie oder dem ETF zu. Gibt es mehrere Treffer, wählen Sie die genaue
+Position. Bei einer Position ohne Börsenticker ist nur die manuelle Eingabe
+möglich. Um den Basiswert zu wechseln, wählen Sie eine andere Position oder
+geben Sie deren Ticker ein. Gespeicherte Geschäfte behalten ihre Zuordnung.
+
+Bei USD können Sie online US-Kontrakte nach Verfallstag und Basispreis suchen. Für frühere Geschäfte können Sie alle Bedingungen manuell eingeben.
 
 ### Geschäft erfassen
 

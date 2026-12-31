@@ -588,8 +588,13 @@ For a new future, choose **Share capital with** to use an existing strategy in t
 
 Use **Positions → Options → Add option** for calls and puts on shares or ETFs.
 A strategy combines one or more legs in one broker account and premium currency.
-Select an existing holding as the underlying when available. Otherwise enter its
-listing ticker. US contract discovery is available online for USD. Select
+Choose **Held** to select a holding and its listing together. **Enter ticker**
+uses a matching share or ETF automatically when the match is unique. If more
+than one holding has the same ticker, select the exact holding. A holding
+without a listing supports manual terms only. To change the underlying, choose
+another holding or enter its ticker. Saved trades keep their original identity.
+
+US contract discovery is available online for USD. Select
 **Choose listed US contracts**, find expiries, then load strikes. You can also
 enter the exact terms manually, including dates for a historical trade.
 
