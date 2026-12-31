@@ -130,8 +130,12 @@ are not modelled.
 The estimate identifies the price basis used by the selected holdings. When
 the summary shows **Mixed price bases**, choose **Review inputs** on a fund row to inspect its price basis.
 Under **Calculation and sources**, **Download fund estimates** exports the selected
-fund/account rows as CSV. Unavailable amounts remain blank. Narrowing the filter
-shows the number of eligible holdings selected. The account
+fund/account rows as CSV. Unavailable amounts remain blank. Select **Include
+sources in CSV** to include the origin of each input. The same choice adds the
+*Basiszins* credit and series link to the component table download. Keep the
+credit with any copy you forward.
+
+Narrowing the filter shows the number of eligible holdings selected. The account
 and fund selections carry across calculation years. A selected holding outside
 the available scope is omitted and is included again when it becomes eligible.
 
@@ -172,7 +176,7 @@ The rules and annual parameters use only official German documentation:
 - [BMF, 21 May 2019, paragraphs 18.2–18.12: precision, currency conversion and prices](https://www.bzst.de/SharedDocs/BMF/DE/Downloads/bmf_schreiben_20190521_InvStG_18_anwendungsfragen.pdf?__blob=publicationFile&v=1).
 - [§20 InvStG: Teilfreistellung](https://www.gesetze-im-internet.de/invstg_2018/__20.html).
 - [§32d EStG: tax and church-tax formula](https://www.gesetze-im-internet.de/estg/__32d.html), [§4 SolzG: solidarity surcharge](https://www.gesetze-im-internet.de/solzg_1995/__4.html).
-- [Bundesbank: relevant annual Basiszins series](https://www.bundesbank.de/de/statistiken/banken-und-andere-finanzielle-unternehmen/investmentgesellschaften), using the first published daily observation of each calculation year.
+- [Annual *Basiszins*](https://www.bundesbank.de/de/statistiken/banken-und-andere-finanzielle-unternehmen/investmentgesellschaften) · Source: Deutsche Bundesbank. The app uses the first published daily observation of each calculation year.
 - [BMF 2025 rate: 2.53%, receipt 2 January 2026](https://www.bundesfinanzministerium.de/Content/DE/Downloads/BMF_Schreiben/Steuerarten/Investmentsteuer/2025-01-10-basiszins-vorabpauschale-zum-2-1-2025.pdf?__blob=publicationFile&v=2).
 - [BMF 2026 rate: 3.20%, receipt 4 January 2027](https://www.bundesfinanzministerium.de/Content/DE/Downloads/BMF_Schreiben/Steuerarten/Investmentsteuer/2026-01-13-basiszins-berechnung-vorabpauschale.pdf?__blob=publicationFile&v=1).
 

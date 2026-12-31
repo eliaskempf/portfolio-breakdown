@@ -19,7 +19,7 @@ from portfolio_app.taxes.tax_service import candidates, result_for, combined, ob
 from portfolio_app.taxes.vorabpauschale import RULES, CHURCH_RATES, GUIDANCE, LAW, number, estimate_tax, cents
 
 from portfolio_app.interface.views.taxes.tax_editor import close_edit, edit_inputs, legacy_zero
-from portfolio_app.interface.views.taxes.tax_sources import export_sources, merge_market, quote_evidence
+from portfolio_app.interface.views.taxes.tax_sources import basiszins_source, export_sources, merge_market, quote_evidence
 
 
 def money(value):
@@ -27,7 +27,7 @@ def money(value):
     return tr('Unavailable') if value is None else euros(cents(value))
 
 
-def _component_table(tax, basis_rate, count, total):
+def _component_table(tax, rule, count, total, include_sources):
     from portfolio_app.interface.shared.money import display_money
 
     # Streamlit downloads the underlying column names and cell values. Only
@@ -43,17 +43,22 @@ def _component_table(tax, basis_rate, count, total):
         canonical = display_money(rounded, 'EUR', missing='Unavailable', region='current')
         rows.append((label, canonical))
         display_amounts[canonical] = display_money(rounded, 'EUR', missing=tr('Unavailable'), region=presentation.region)
-    rate = f'{basis_rate:.2%}'
+    rate = f'{rule.basis_rate:.2%}'
     rows.append(('Basiszins', rate))
     frame = pd.DataFrame(rows, columns=['Component', amount])
+    if include_sources:
+        frame['Source'] = [''] * len(components) + [basiszins_source(rule.year)]
     if presentation.language == 'en' and presentation.region == 'current':
         st.dataframe(frame, hide_index=True, width='stretch')
         return
-    display_amounts[rate] = format_message('{rate:.2%}', rate=basis_rate)
+    display_amounts[rate] = format_message('{rate:.2%}', rate=rule.basis_rate)
     heading = (tr('Amount') if count == total else
                format_message('Amount ({count}/{total} holdings calculated)', count=count, total=total))
+    labels = {'Component': tr('Component'), amount: heading}
+    if include_sources:
+        labels['Source'] = tr('Source')
     st.dataframe(frame.style.format({'Component': tr, amount: display_amounts.__getitem__}),
-                 column_config={'Component': tr('Component'), amount: heading}, hide_index=True, width='stretch')
+                 column_config=labels, hide_index=True, width='stretch')
 
 
 def _poll(directory, signature, jobs):
@@ -371,19 +376,21 @@ def render_taxes(directory, holdings, journal, funds=(), valued=None, *, demo=Fa
         list_key = f'tax_results_{st.session_state.get("tax_edit_generation", 0)}'
         render_list(display_rows, columns, title=tr('Fund tax estimates'), key=list_key, context=context,
                     on_open=review_holding, open_label=tr('Review inputs'))
-        with st.expander(tr('Calculation and sources')):
+        with st.container():
+            st.markdown('**' + tr('Calculation and sources') + '**')
             include_sources = st.checkbox(tr('Include sources in CSV'), key='tax_export_sources')
             st.download_button(tr('Download fund estimates'),
                 data=lambda: _fund_csv(fund_rows, columns, prepared, forecast, include_sources),
                 file_name=f'fund-tax-estimates-{year}.csv', mime='text/csv', on_click='ignore')
-            _component_table(tax, RULES[year].basis_rate, count, total)
+            _component_table(tax, RULES[year], count, total, include_sources)
+            st.caption(format_message('Basiszins {year} · **Source: Deutsche Bundesbank**', year=str(year)))
+            st.markdown(format_message('[§18 InvStG]({law}) · [BMF guidance]({guidance}) · [Basiszins]({source})',
+                law=LAW, guidance=GUIDANCE, source=RULES[year].source))
             if references:
                 st.markdown(format_message('[ESMA FIRDS]({url}) · payout policy derived from ETF classification codes', url=firds.REGISTER))
                 if any(ref.failed_on for ref in references.values()):
                     st.caption(tr('Policy refresh failed · using available evidence'))
             st.caption(tr('Current-year forecasts keep holdings and prices unchanged. Observed payouts plus any additional expected payouts are used. Market prices are estimates; no tax is posted.'))
-            st.markdown(format_message('[§18 InvStG]({law}) · [BMF guidance]({guidance}) · [Basiszins]({source})',
-                law=LAW, guidance=GUIDANCE, source=RULES[year].source))
             st.markdown(tr('[Teilfreistellung](https://www.gesetze-im-internet.de/invstg_2018/__20.html) · [Tax formula](https://www.gesetze-im-internet.de/estg/__32d.html) · [Solidarity surcharge](https://www.gesetze-im-internet.de/solzg_1995/__4.html)'))
         cache = st.session_state.get('parsed_inputs', {})
         for stale in [k for k in cache if k.startswith('tax_market:')][:-128]:

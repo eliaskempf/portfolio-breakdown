@@ -147,7 +147,8 @@ fehlgeschlagenen Versuchs.
   Fremdwährung durch den Kurs vom jeweiligen Tag oder von höchstens sieben
   Kalendertagen zuvor. Prüfen Sie das Kursdatum. Der Abrechnungskurs Ihres
   Brokers kann abweichen.
-- Für den jährlichen Basiszins gilt [§ 18 InvStG](https://www.gesetze-im-internet.de/invstg_2018/__18.html).
+- Jährlicher Basiszins · Quelle: Deutsche Bundesbank. Das Bundesfinanzministerium
+  veröffentlicht den Satz gemäß [§ 18 InvStG](https://www.gesetze-im-internet.de/invstg_2018/__18.html).
   Vergleichen Sie die [Zeitreihe der Deutschen Bundesbank](https://statistiken.bundesbank.de/statistiken-de/zeitreihen/BBSIS/D.I.ZAR.ZI.EUR.S1311.B.A604.R15XX.R.A.A._Z._Z.A)
   mit dem Schreiben des Bundesfinanzministeriums für das gewählte Jahr, etwa [2026](https://www.bundesfinanzministerium.de/Content/DE/Downloads/BMF_Schreiben/Steuerarten/Investmentsteuer/2026-01-13-basiszins-berechnung-vorabpauschale.html).
 - [ESMA FIRDS](https://registers.esma.europa.eu/publication/searchRegister?core=esma_registers_firds_files)

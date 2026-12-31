@@ -196,7 +196,7 @@ def test_tax_fx_fallback_export_and_failed_refresh(tmp_path):
                 dialog.get_by_role('button', name='Cancel').click()
                 expect(dialog).to_have_count(0)
                 settle(page)
-                page.get_by_text('Calculation and sources', exact=True).click()
+                expect(page.get_by_text('Calculation and sources', exact=True)).to_be_visible()
                 page.streamlit_reruns.click(page, page.get_by_text('Include sources in CSV', exact=True))
                 with page.expect_download() as downloading:
                     page.get_by_text('Download fund estimates', exact=True).click()

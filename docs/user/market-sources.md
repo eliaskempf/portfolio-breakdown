@@ -131,7 +131,8 @@ keeps its original retrieval details and shows the date of the failed check.
   give foreign units per euro. The app divides a foreign amount by the fixing
   on the relevant date or up to seven calendar days earlier. Check the actual
   fixing date. Your broker may have executed a different exchange rate.
-- The German annual *Basiszins* follows [§ 18 InvStG](https://www.gesetze-im-internet.de/invstg_2018/__18.html).
+- German annual *Basiszins* · Source: Deutsche Bundesbank. The Finance Ministry
+  publishes the rate under [§ 18 InvStG](https://www.gesetze-im-internet.de/invstg_2018/__18.html).
   Check the [Deutsche Bundesbank series](https://statistiken.bundesbank.de/statistiken-de/zeitreihen/BBSIS/D.I.ZAR.ZI.EUR.S1311.B.A604.R15XX.R.A.A._Z._Z.A)
   against the ministry announcement for the selected year, for example [2026](https://www.bundesfinanzministerium.de/Content/DE/Downloads/BMF_Schreiben/Steuerarten/Investmentsteuer/2026-01-13-basiszins-berechnung-vorabpauschale.html).
 - [ESMA FIRDS](https://registers.esma.europa.eu/publication/searchRegister?core=esma_registers_firds_files)

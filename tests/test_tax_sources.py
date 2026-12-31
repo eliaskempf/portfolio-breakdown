@@ -25,6 +25,14 @@ def sources(market, *, forecast=False, price=None, **manual):
     return export_sources(item, manual, market, inputs, forecast)
 
 
+def test_basiszins_credit_is_independent_of_the_fx_publisher_and_delivery():
+    from portfolio_app.taxes.vorabpauschale import RULES
+
+    record = sources(merge_market({}, history()))
+    assert record['Basiszins source'] == 'Source: Deutsche Bundesbank · ' + RULES[2025].source
+    assert 'ECB' in record['Year-start price source'] and 'Bundesbank' not in record['Year-start price source']
+
+
 @pytest.mark.parametrize('side', ['start', 'end'])
 def test_observation_date_and_publisher_follow_the_selected_endpoint(side):
     field = side + '_price'

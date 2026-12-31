@@ -10,6 +10,7 @@ from urllib.request import urlopen
 
 import pytest
 from portfolio_app.taxes.tax_evidence import load_inputs
+from portfolio_app.taxes.vorabpauschale import RULES
 from browser_runtime import browser_session, start_server
 from tax_sample import create_tax_sample
 from browser_support import choose_appearance, open_app, select_tab, StreamlitReruns, settle, settle_layout
@@ -170,9 +171,14 @@ def test_tax_field_sources_follow_the_selected_values_and_csv(tmp_path, language
         field.press('Enter')
         playwright.expect(dialog.get_by_role('button', name=tr('Reset payouts'))).to_be_visible()
         verify_help(payouts, tr('Manually set'))
-        dialog.get_by_role('button', name=tr('Save tax inputs')).click()
+        page.streamlit_reruns.click(page, dialog.get_by_role('button', name=tr('Save tax inputs')))
         playwright.expect(dialog).to_have_count(0)
-        page.get_by_text(tr('Calculation and sources'), exact=True).click()
+        settle_layout(page)
+        playwright.expect(page.get_by_text(tr('Calculation and sources'), exact=True)).to_be_visible()
+        credit = tr('Source: {source}').format(source='Deutsche Bundesbank')
+        playwright.expect(page.get_by_text(credit, exact=True)).to_be_visible()
+        playwright.expect(page.get_by_role('link', name='Basiszins', exact=True)).to_have_attribute(
+            'href', RULES[2025].source)
         original = download()
         assert list(original['Invented Alpha ETF']) == ['Fund', 'Account', 'Vorabpauschale', 'Tax before allowance', 'Status']
         page.streamlit_reruns.click(page, page.get_by_text(tr('Include sources in CSV'), exact=True))
@@ -180,6 +186,7 @@ def test_tax_field_sources_follow_the_selected_values_and_csv(tmp_path, language
         for name, row in original.items():
             assert {key: records[name][key] for key in row} == row
         alpha = records['Invented Alpha ETF']
+        assert alpha['Basiszins source'] == 'Source: Deutsche Bundesbank · ' + RULES[2025].source
         assert '2025-01-03 · ECB reference date 2025-01-02' in alpha['Year-start price source']
         assert alpha['Year-end price source'] == 'Recorded EUR close · 2025-12-29'
         assert records['Invented Beta ETF']['Payout source'] == 'Manually set'
@@ -237,7 +244,7 @@ def test_tax_year_broker_selection_review_and_navigation(tmp_path):
             playwright.expect(allowance).to_have_value('0.00')
             page.get_by_role('button', name='Tax settings', exact=True).click()
             playwright.expect(alpha_b).to_have_count(0)
-            page.get_by_text('Calculation and sources', exact=True).click()
+            playwright.expect(page.get_by_text('Calculation and sources', exact=True)).to_be_visible()
             with page.expect_download() as downloading:
                 page.get_by_text('Download fund estimates', exact=True).click()
             with downloading.value.path().open(newline='') as exported:
@@ -330,10 +337,9 @@ def test_tax_component_grid_download_preserves_english_csv_across_display_modes(
                 year.click()
                 page.get_by_role('option', name='2025', exact=True).click()
                 settle(page)
-                page.get_by_text(translate('Calculation and sources'), exact=True).click()
+                playwright.expect(page.get_by_text(translate('Calculation and sources'), exact=True)).to_be_visible()
                 grid = page.get_by_test_id('stDataFrame')
-                panel = grid.locator('xpath=ancestor::details[1]')
-                playwright.expect(panel).to_have_css('overflow-y', 'visible')
+                playwright.expect(grid.locator('xpath=ancestor::details')).to_have_count(0)
                 grid.scroll_into_view_if_needed()
                 toolbar = grid.get_by_test_id('stElementToolbar')
                 download = grid.get_by_role('button', name=translate('Download as CSV'), exact=True)
@@ -366,6 +372,20 @@ def test_tax_component_grid_download_preserves_english_csv_across_display_modes(
                     fullscreen.click()
                     grid.get_by_role('button', name=translate('Close fullscreen'), exact=True).click()
                     playwright.expect(fullscreen).to_be_visible()
+                checkbox = page.get_by_role('checkbox', name=translate('Include sources in CSV'), exact=True)
+                checkbox.focus()
+                page.keyboard.press('Space')
+                settle(page)
+                playwright.expect(checkbox).to_be_checked()
+                download.focus()
+                with page.expect_download() as downloading:
+                    page.keyboard.press('Enter')
+                with downloading.value.path().open(newline='', encoding='utf-8-sig') as file:
+                    records = list(csv.DictReader(file))
+                assert [r['Amount'] for r in records] == [r['Amount'] for r in csv.DictReader(
+                    expected.decode('utf-8-sig').splitlines())]
+                assert [r['Source'] for r in records if r['Source']] == ['Source: Deutsche Bundesbank · ' + RULES[2025].source]
+                assert records[-1]['Component'] == 'Basiszins'
                 page.close()
         browser.close()
 

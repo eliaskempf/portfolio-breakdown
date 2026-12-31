@@ -40,6 +40,11 @@ def _join(*parts):
     return ' · '.join(filter(None, parts))
 
 
+def basiszins_source(year):
+    """Canonical attribution in both source-inclusive tax exports."""
+    return _join('Source: Deutsche Bundesbank', RULES[year].source)
+
+
 def _label(message, display):
     return tr(message) if display else message
 
@@ -184,5 +189,5 @@ def export_sources(item, manual, market, inputs, forecast):
         'Payout source': _payout_source(manual, market, inputs, forecast),
         'Distribution policy source': _policy_source(manual, market),
         'Teilfreistellung source': exemption,
-        'Basiszins source': _join('Deutsche Bundesbank', RULES[inputs.year].source),
+        'Basiszins source': basiszins_source(inputs.year),
     }

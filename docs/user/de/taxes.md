@@ -34,4 +34,10 @@ Der verfügbare Freibetrag gehört zum Zuflussjahr nach dem Berechnungsjahr. Er 
 
 ## Rechenweg
 
+Unter **Berechnung und Quellen** ergänzt **Quellen in CSV aufnehmen** die
+Herkunft der Eingaben in der Fondsübersicht. Auch die CSV-Datei mit den
+Steuerbestandteilen enthält dann die Quelle und den Link zur Zeitreihe für
+den [Basiszins](https://www.bundesbank.de/de/statistiken/banken-und-andere-finanzielle-unternehmen/investmentgesellschaften).
+Geben Sie beim Weiterleiten den Quellenhinweis mit. Quelle: Deutsche Bundesbank.
+
 Für einen Anteil berechnet die App einen Basisertrag aus dem Jahresanfangspreis, 70 % und dem Basiszins des Jahres. Er wird durch die Kursänderung einschließlich der Bruttoausschüttungen begrenzt. Nach Abzug der Ausschüttungen bleibt mindestens null. Der Betrag je Anteil wird anschließend den noch gehaltenen Anteilen und ihren Erwerbsmonaten zugeordnet. In der App finden Sie unter der Berechnung die amtlichen Quellen für das gewählte Jahr. Prüfen Sie die Eingaben bei Sonderfällen wie Fondsverschmelzungen oder Eigentümerwechseln gesondert.

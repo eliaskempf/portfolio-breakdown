@@ -1371,6 +1371,10 @@ msgstr "Handelsplan wird berechnet …"
 msgid "Calculation and sources"
 msgstr "Berechnung und Quellen"
 
+#, python-brace-format
+msgid "Basiszins {year} · **Source: Deutsche Bundesbank**"
+msgstr "Basiszins {year} · **Quelle: Deutsche Bundesbank**"
+
 msgid "Calculation year"
 msgstr "Berechnungsjahr"
 
