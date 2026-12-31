@@ -128,6 +128,10 @@ def test_trigger_dialog_acknowledgment_and_account_rule_navigation(monitoring_pa
     trigger.fill('0')
     trigger.press('Enter')
     playwright.expect(page.get_by_text('Required to save: warning percentage.',exact=True)).to_be_visible()
+    # The validation message arrives before Streamlit retires the previous
+    # form. Keep the final focus change and click on the same form instance.
+    settle_layout(page)
+    playwright.expect(page.get_by_role('button',name='Save account rule',exact=True)).to_have_count(1)
     warning = page.get_by_role('textbox',name='Warn at headroom (%)',exact=True)
     warning.fill('10')
     # Submit the last value by clicking Save directly, including its focus change.
