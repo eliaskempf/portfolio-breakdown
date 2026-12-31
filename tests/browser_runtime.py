@@ -191,8 +191,11 @@ class BrowserPool:
         for browser in self.available.values():
             if browser.is_connected():
                 browser.close()
+        self.available.clear()
+        self.uses.clear()
         if self.runner:
             self.runner.stop()
+            self.runner = None
 
 
 class Browser:

@@ -56,12 +56,8 @@ def test_reuse_recycles_process_before_trace_storage_grows_without_bound(isolate
     assert not raw[0].is_connected()
 
 
-@pytest.mark.parametrize('phase', [
-    'setup', 'call', 'teardown', 'pass', 'network', 'no_capture', 'grandchild',
-    *(['curl'] if importlib.util.find_spec('curl_cffi') else []),
-])
-def test_real_pytest_retains_failure_before_browser_cleanup(tmp_path, phase):
-    pytest.importorskip('playwright.sync_api')
+@pytest.fixture
+def project(tmp_path):
     project = tmp_path/'project'
     project.mkdir()
     (project/'conftest.py').write_text(f'''
@@ -73,7 +69,41 @@ spec.loader.exec_module(module)
 browser_pool = module.browser_pool
 browser_diagnostics = module.browser_diagnostics
 pytest_runtest_makereport = module.pytest_runtest_makereport
+pytest_runtest_setup = module.pytest_runtest_setup
 ''')
+    return project
+
+
+def test_ordinary_tests_can_run_an_event_loop_between_browser_groups(project):
+    browser = '''
+import os
+from browser_runtime import browser_session
+
+def test_open():
+    with browser_session(trace=False) as runner:
+        page = runner.chromium.launch(
+            executable_path=os.environ.get('PORTFOLIO_TEST_CHROMIUM'), args=['--no-sandbox']).new_page()
+        page.set_content('<title>Synthetic</title>')
+        assert page.title() == 'Synthetic'
+'''
+    (project/'test_a_browser.py').write_text(browser)
+    (project/'test_b_normal.py').write_text('''
+import asyncio
+
+def test_loop():
+    asyncio.run(asyncio.sleep(0))
+''')
+    (project/'test_c_browser.py').write_text(browser)
+    result = subprocess.run([sys.executable, '-m', 'pytest', '-q'], cwd=project, timeout=45,
+                            env=dict(os.environ, PORTFOLIO_BROWSER_EVIDENCE=''), capture_output=True, text=True)
+    assert result.returncode == 0 and '3 passed' in result.stdout, result.stdout + result.stderr
+
+
+@pytest.mark.parametrize('phase', [
+    'setup', 'call', 'teardown', 'pass', 'network', 'no_capture', 'grandchild',
+    *(['curl'] if importlib.util.find_spec('curl_cffi') else []),
+])
+def test_real_pytest_retains_failure_before_browser_cleanup(tmp_path, project, phase):
     (project/'test_invented_browser.py').write_text(f'''
 import os, sys
 import pytest

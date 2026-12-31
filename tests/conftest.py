@@ -11,6 +11,7 @@ from portfolio_app.portfolio.valuation import value_holdings
 
 
 _OUTBOUND = pytest.StashKey[Event]()
+_BROWSER_POOL = pytest.StashKey()
 _NETWORK_FAILURE = 'Synthetic test attempted external network access.'
 
 
@@ -153,10 +154,23 @@ def valued(holdings, service):
     return value_holdings(holdings, service)
 
 
+def _browser_test(item):
+    return item.nodeid.split('::')[0].endswith('browser.py')
+
+
+@pytest.hookimpl(tryfirst=True)
+def pytest_runtest_setup(item):
+    # Playwright's sync API owns a running asyncio loop until stop().
+    # Return the test thread before ordinary fixtures or tests need it.
+    pool = item.config.stash.get(_BROWSER_POOL, None)
+    if pool is not None and pool.runner is not None and not _browser_test(item):
+        pool.close()
+
+
 @pytest.fixture(scope='session')
-def browser_pool():
+def browser_pool(request):
     from browser_runtime import BrowserPool
-    pool = BrowserPool()
+    pool = request.config.stash[_BROWSER_POOL] = BrowserPool()
     yield pool
     pool.close()
 
@@ -164,7 +178,7 @@ def browser_pool():
 @pytest.fixture(autouse=True)
 def browser_diagnostics(request):
     import os
-    if not request.node.nodeid.split('::')[0].endswith('browser.py'):
+    if not _browser_test(request.node):
         yield
         return
     from browser_runtime import Evidence, OWNER
