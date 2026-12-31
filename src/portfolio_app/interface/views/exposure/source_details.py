@@ -21,7 +21,16 @@ def _price_source(row, evidence, account):
             return tr('Recorded transactions')
         if row.price_status == 'manual' or row.price_source == 'Manual':
             return tr('Manually set')
-        return row.price_source if isinstance(row.price_source, str) else ''
+        label = row.price_source if isinstance(row.price_source, str) else ''
+        if row.instrument_type == 'option':
+            stamp = getattr(row, 'option_retrieved', '')
+            if isinstance(stamp, str) and stamp:
+                label += ' · ' + tr('Retrieved') + ' ' + stamp
+            if row.price_status == 'cached fallback':
+                label += ' · ' + tr('Refresh failed')
+            elif getattr(row, 'option_inputs_incomplete', False):
+                label += ' · ' + tr('Incomplete model inputs')
+        return label
     if row.price_status == 'manual' or pd.isna(row.current_price):
         return ''
     return describe_source(evidence.price, status=row.price_status)

@@ -40,7 +40,7 @@ def preview_workspace(root):
     return journal,contract
 
 
-def preview_script(root):
+def preview_script(root, before_render=''):
     return f'''
 from pathlib import Path
 from types import SimpleNamespace
@@ -73,6 +73,7 @@ with write_lock(root/'.app-renders.lock'):
     next_count = str(int(count.read_text())+1 if count.exists() else 1)
     with staged_text(count, lambda handle: handle.write(next_count)) as staged:
         staged.replace(count)
+{before_render}
 render_app(root, demo=False, ignore_selection=True, price_service=PriceService(StaticProvider(root/'demo_prices.json')))
 '''
 
@@ -118,11 +119,11 @@ def chart_finish_delivery(request, monkeypatch):
 
 
 @pytest.fixture
-def futures_page(tmp_path):
+def futures_page(tmp_path, request):
     root = tmp_path/'synthetic'
     journal,contract = preview_workspace(root)
     script = tmp_path/'preview.py'
-    script.write_text(preview_script(root))
+    script.write_text(preview_script(root, getattr(request, 'param', '')))
     (root/'clock.txt').write_text(NOW.isoformat())
     with socket.socket() as sock:
         sock.bind(('127.0.0.1',0)); port=sock.getsockname()[1]

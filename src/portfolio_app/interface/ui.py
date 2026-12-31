@@ -268,6 +268,7 @@ def render_app(data_dir: Path, *, demo: bool = False, demo_dir: Path | None = No
         ValuationCostCache, immutable=True)
     with valuation_requests(price_service, historical) as valuation_history:
         accounts = None
+        option_notice = ''
         try:
             if actual_active:
                 from portfolio_app.application import AccountInputs
@@ -276,8 +277,9 @@ def render_app(data_dir: Path, *, demo: bool = False, demo_dir: Path | None = No
                 valuations, manual_fx = load_valuations(data_dir, journal, state=account_state)
                 option_marks = {}
                 if journal.option_series:
-                    from portfolio_app.interface.views.derivatives.option_refresh import portfolio_marks
-                    option_marks = portfolio_marks(data_dir, journal, account_state, online=background_prices, force=refresh)
+                    from portfolio_app.interface.views.derivatives.option_refresh import portfolio_snapshot
+                    option_marks, option_notice = portfolio_snapshot(
+                        data_dir, journal, account_state, online=background_prices, force=refresh)
                 accounts = AccountInputs(journal, account_state, valuations, manual_fx, option_marks, leverage.index_proxies)
             with st.spinner(tr('Valuing portfolio…')):
                 prepared = prepare_application(inputs, price_service, refresh=refresh, accounts=accounts,
@@ -358,6 +360,10 @@ def render_app(data_dir: Path, *, demo: bool = False, demo_dir: Path | None = No
 
     tabs = translated_tabs(tab_names, default=default_tab, key='main_tabs', on_change=remember_tab_click)
     overview, exposure, positions, rebalance = tabs[:4]
+    if option_notice:
+        for affected in (overview, exposure, positions):
+            if affected.open:
+                affected.caption(option_notice)
     if not overview.open:
         st.session_state.pop('import_complete', None)
     from portfolio_app.interface.views.monitoring.monitoring_ui import watch_monitoring, render_monitoring, render_alert_dialog

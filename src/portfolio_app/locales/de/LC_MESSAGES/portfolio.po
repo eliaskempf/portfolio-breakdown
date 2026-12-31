@@ -15868,3 +15868,18 @@ msgstr "Datenabdeckung im Januar"
 
 msgid "Exchange rate"
 msgstr "Wechselkurs"
+
+msgid "Option refresh failed. Using saved premiums."
+msgstr "Aktualisierung der Optionen fehlgeschlagen. Gespeicherte Prämien werden verwendet."
+
+msgid "Some option premiums are unavailable."
+msgstr "Einige Optionsprämien sind nicht verfügbar."
+
+msgid "Some option model inputs could not be refreshed."
+msgstr "Einige Eingabewerte für das Optionsmodell konnten nicht aktualisiert werden."
+
+msgid "The last check found gaps in option closing prices."
+msgstr "Bei der letzten Prüfung fehlten einige Optionsschlusskurse."
+
+msgid "Incomplete model inputs"
+msgstr "Unvollständige Modelleingaben"

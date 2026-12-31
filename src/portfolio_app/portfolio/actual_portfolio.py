@@ -215,6 +215,11 @@ def journal_positions(valued, journal, prices, *, reporting_currency='EUR', mark
             contract, strategy = leg.contract, leg.strategy
             result_leg = value_leg(leg, option_marks or {}, today)
             mark = result_leg.mark
+            note = 'Signed option value. Premium cash is in the account balance.'
+            if mark and mark.refresh_failed:
+                note += ' Option refresh failed. Using the saved premium.'
+            elif mark and mark.inputs_incomplete:
+                note += ' Option model inputs could not be refreshed.'
             row(leg.id, strategy.account_id, contract.currency, result_leg.value,
                 f'{strategy.name} · {contract.label}', 'option',
                 contracts=leg.quantity, strategy_id=strategy.id, option_strategy_name=strategy.name, bucket_id=strategy.bucket_id,
@@ -222,10 +227,13 @@ def journal_positions(valued, journal, prices, *, reporting_currency='EUR', mark
                 underlying_name=contract.listing, effective_shares=result_leg.effective_shares,
                 delta_exposure_reporting=converted(result_leg.market_exposure, contract.currency),
                 price_status=('unavailable' if result_leg.value is None else 'stale' if mark.date < today
-                              else 'manual' if mark.source == 'Manual' else 'fresh'),
+                              else 'manual' if mark.source == 'Manual'
+                              else 'cached fallback' if mark.refresh_failed else 'fresh'),
                 price_source=mark.source if mark else '',
+                option_retrieved=mark.retrieved if mark else '',
+                option_inputs_incomplete=bool(mark and mark.inputs_incomplete),
                 quote_date=mark.date if mark else '',
-                valuation_note='Signed option value. Premium cash is in the account balance.')
+                valuation_note=note)
     for identity, balance in state.positions.items():
         contract, spec = balance.contract, balance.spec
         valuation = valuations[identity]

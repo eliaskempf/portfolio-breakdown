@@ -10,7 +10,7 @@ from portfolio_app.ledger.account_journal import record_options, replay
 from portfolio_app.market.acquisition import Capability, Failure, Gateway, Source, fresh_request, refresh_requested
 from portfolio_app.market.contracts import Basis, DailyBars, OptionChain
 from portfolio_app.market.option_market import (
-    OptionReader, Quote, backfill, chain_series, csv_closes, current_marks, load_observations, read_quotes,
+    OptionCheck, OptionReader, Quote, backfill, chain_series, csv_closes, current_marks, load_observations, read_quotes,
     refresh_quotes, save_closes, select_quote, write_quotes,
 )
 from portfolio_app.market.option_symbols import matches_symbol
@@ -249,7 +249,7 @@ def test_forced_marks_propagate_refresh_to_the_background_request(tmp_path, monk
 
     def update(*args, **kwargs):
         flags.append(refresh_requested())
-        return True, []
+        return True, OptionCheck()
 
     monkeypatch.setattr(option_refresh, 'update_market', update)
     monkeypatch.setattr(option_refresh, 'st', SimpleNamespace(session_state={}))
@@ -266,12 +266,12 @@ def test_queued_refresh_of_option_marks_includes_history_once(tmp_path, monkeypa
     from portfolio_app.market.market_data import RequestCoordinator
 
     journal = record_options(account(), (ENTRY,), series=(CALL, OTHER), strategies=(SPREAD,))
-    series = tuple(item.provider_symbol for item in journal.option_series)
+    series = option_refresh._scope(journal, replay(journal))
     key = str(('option_refresh', str(tmp_path.resolve())))
     flags = []
     def update(*args, history):
         flags.append((refresh_requested(), history))
-        return True, []
+        return True, OptionCheck()
     jobs = RequestCoordinator(workers=1)
     release = Event()
     monkeypatch.setattr(option_refresh, 'update_market', update)

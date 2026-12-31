@@ -108,7 +108,7 @@ class Quote:
     def mark(self, contract):
         if self.contract_id != contract.id:
             raise DataError('Mismatched option series.')
-        return OptionMark(contract, self.date, self.premium, self.spot, self.delta, self.source)
+        return OptionMark(contract, self.date, self.premium, self.spot, self.delta, self.source, self.retrieved)
 
     @property
     def premium_time(self):
@@ -367,21 +367,52 @@ def _lost_inputs(old, quote):
             and (old.spot is not None and quote.spot is None or old.delta is not None and quote.delta is None))
 
 
+@dataclass(frozen=True)
+class MarkIssue:
+    """Only apply a check to the exact evidence the worker left in place."""
+    contract_id: str
+    saved: Quote | None
+    premium_failed: bool
+
+
+@dataclass(frozen=True)
+class OptionCheck:
+    marks: tuple[MarkIssue, ...] = ()
+    history_incomplete: bool | None = None  # None when only checking current quotes
+
+
+def _tracked(state, now):
+    day = now.astimezone(NY).date().isoformat()
+    return {leg.contract.id: leg.contract for leg in state.options.values()
+            if leg.quantity and leg.contract.provider_symbol and leg.contract.expiry >= day}
+
+
+def _issues(contracts, quotes, verified, incomplete):
+    return tuple(MarkIssue(key, saved, key not in verified)
+                 for key in contracts if key not in verified or key in incomplete
+                 if (saved := quotes.get(key)) is None or saved.source != 'Manual')
+
+
 def refresh_quotes(directory, state, provider, now, enrich=None):
-    quotes, revision = read_quotes(directory)
+    errors, _, _ = _refresh_quotes(directory, state, provider, now, enrich, read_quotes(directory))
+    return errors
+
+
+def _refresh_quotes(directory, state, provider, now, enrich, snapshot):
+    before, revision = snapshot
+    quotes = before.copy()
     retained = CurveEvidence()
     for mark in quotes.values():
         retained.remember(mark)
     errors, groups = [], {}
     symbols = _symbols(leg.contract for leg in state.options.values())
-    for leg in state.options.values():
-        c = leg.contract
-        if leg.quantity and c.provider_symbol and c.expiry >= now.astimezone(NY).date().isoformat():
-            if not symbols[c.provider_symbol] or not matches_contract(c):
-                errors.append(f'{c.label}: Provider terms differ from the recorded option.')
-                continue
-            groups.setdefault((c.listing, c.expiry), {})[c.provider_symbol] = c
-    before = quotes.copy()
+    tracked = _tracked(state, now)
+    verified, incomplete = set(), set()
+    for c in tracked.values():
+        if not symbols[c.provider_symbol] or not matches_contract(c):
+            errors.append(f'{c.label}: Provider terms differ from the recorded option.')
+            continue
+        groups.setdefault((c.listing, c.expiry), {})[c.provider_symbol] = c
     for (symbol, expiry), contracts in groups.items():
         try:
             chain = verified_chain(provider.chain(symbol, expiry), symbol, expiry)
@@ -422,14 +453,20 @@ def refresh_quotes(directory, state, provider, now, enrich=None):
                         # The premium advanced. The previous rate can still
                         # reject a conflicting delivery, never price this trade.
                         quotes[c.id] = replace(quotes[c.id], prior_rate=last)
+                    # Check before restoring a richer earlier model. A repeat
+                    # can confirm the premium without confirming its inputs.
+                    verified.add(c.id)
+                    if enrich and quotes[c.id].delta is None:
+                        incomplete.add(c.id)
                     if old and (_same_mark(old, quotes[c.id]) or _lost_inputs(old, quotes[c.id])):
                         quotes[c.id] = old
                     retained.remember(quotes[c.id])
         except Exception as exc:
             errors.append(f'{symbol} {expiry}: {exc}')
-    if before != quotes:
+    changed = before != quotes
+    if changed:
         write_quotes(directory, quotes, revision)
-    return errors
+    return errors, changed, _issues(tracked, quotes, verified, incomplete)
 
 
 def save_closes(directory, rows, *, manual=False, expected_revision=None, sources=None):
@@ -515,6 +552,11 @@ def held_intervals(journal, through):
 
 
 def backfill(directory, journal, provider, through):
+    count, errors, _ = _backfill(directory, journal, provider, through)
+    return count, errors
+
+
+def _backfill(directory, journal, provider, through):
     store, _ = load_observations(directory)
     known = {(o.subject, o.date) for o in store.active if o.kind == 'price' and o.side == 'close'}
     from portfolio_app.performance.history_valuation import exchange_calendar
@@ -531,6 +573,7 @@ def backfill(directory, journal, provider, through):
                 if c.currency != 'USD' or exchange_calendar('XNYS', day.year).is_session(day.isoformat()):
                     needed.setdefault(c, set()).add(day.isoformat())
             day += timedelta(days=1)
+    incomplete = False
     for c, days in needed.items():
         try:
             if not symbols[c.provider_symbol] or not matches_contract(c):
@@ -544,9 +587,13 @@ def backfill(directory, journal, provider, through):
                 if stamp in days and positive(value)
             ]
             rows.extend(additions)
+            if days.difference(stamp for _, stamp, _ in additions):
+                incomplete = True
         except Exception as exc:
+            incomplete = True
             errors.append(f'{c.label}: {exc}')
-    return save_closes(directory, rows, sources=sources), errors
+    count = save_closes(directory, rows, sources=sources) if rows else 0
+    return count, errors, incomplete
 
 
 def _curve_input(year, load=None):
@@ -670,13 +717,23 @@ class ModelInputs:
         )
 
 
-def update_market(directory, journal, state, *, history, provider=None):
+def update_market(directory, journal, state, *, history, provider=None, now=None):
+    """Keep pricing, model and history failures separate. Never publish exception text."""
     provider = provider or OptionReader(market_for(directory))
-    before = read_quotes(directory)[1]
-    now = datetime.now(timezone.utc)
-    errors = refresh_quotes(directory, state, provider, now, enrich=ModelInputs(provider))
-    count = 0
+    snapshot = read_quotes(directory)
+    now = now or datetime.now(timezone.utc)
+    try:
+        _, changed, issues = _refresh_quotes(directory, state, provider, now, ModelInputs(provider), snapshot)
+    except Exception:
+        # A failed write must not advertise an uncommitted premium. A
+        # concurrent replacement will no longer match the earlier snapshot.
+        changed = False
+        issues = _issues(_tracked(state, now), snapshot[0], set(), set())
+    gap = None
     if history:
-        count, issues = backfill(directory, journal, provider, now.astimezone(NY).date())
-        errors.extend(issues)
-    return bool(count or read_quotes(directory)[1] != before), errors
+        try:
+            count, _, gap = _backfill(directory, journal, provider, now.astimezone(NY).date())
+            changed |= bool(count)
+        except Exception:
+            gap = True
+    return changed, OptionCheck(issues, gap)
