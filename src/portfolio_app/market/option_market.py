@@ -685,6 +685,7 @@ class ModelInputs:
 
     def __call__(self, c, q):
         from portfolio_app.derivatives.option_model import with_greeks
+        from portfolio_app.market.rate_feeds import curve_eligible, pending_first_curve
 
         if not q.spot or c.currency != 'USD' or q.date >= c.expiry:
             return q
@@ -692,7 +693,6 @@ class ModelInputs:
         first = day - timedelta(days=7)
         pending = None
         if first.year != day.year and day.year not in self.loaded and day.year not in self.failed:
-            from portfolio_app.market.rate_feeds import pending_first_curve
             pending = pending_first_curve(day)
         if not pending:
             self._load_year(day.year)
@@ -724,6 +724,8 @@ class ModelInputs:
             details.append('IV · Implied by premium')
         origin = self.curve_sources[observed]
         mark_year = self.annual_sources.get(day.year) if observed.year != day.year else None
+        if not curve_eligible(observed.year, origin) or not curve_eligible(day.year, mark_year):
+            raise DataError('Missing dated Treasury yields.')
         if pending:
             # A slow download may have crossed the first possible release.
             pending = pending_first_curve(day)

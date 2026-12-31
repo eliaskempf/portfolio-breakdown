@@ -304,6 +304,10 @@ delivery is considered for the current and previous New York calendar
 years. Its qualification cannot establish the reliability of the separate
 `rates.json` archive. The archive omits an empty October 2010 publication.
 Use official files for that year and keep the full archive out of routing.
+The mirror can still report yesterday's close after the Treasury deadline.
+Restrict any use to the interval from 22:15 New York time on a Treasury
+publication day until noon on the next publication day. A cached file or
+an HTTP success still needs the entire due calendar and term set.
 
 [Treasury](https://home.treasury.gov/policy-issues/financing-the-government/interest-rate-statistics/treasury-yield-curve-methodology)
 normally publishes by 18:00 in New York. Require all due trading days

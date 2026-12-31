@@ -508,8 +508,13 @@ source fields. Revaluation replaces the map, including for manual prices.
   time for premature rows and the current time for missing publications.
   The YieldWatch candidate uses one rolling two-year file for the current
   and previous New York calendar years. Older years require an official
-  delivery. Select an entire annual curve from one file. Recheck dates
-  even on warm reads.
+  delivery. Its eligible interval runs from 22:15 on a Treasury publication
+  day until noon on the next such day, including intervening weekends and
+  holidays. The official 18:00 deadline still applies. Recheck the mirror
+  window before download, on reuse and before attaching a new estimate to
+  a premium. Keep existing recorded estimates with their input dates.
+  Select an entire annual curve from one file. Recheck dates even on
+  warm reads.
   A late official file can still expose a conflict on overlapping terms.
   It cannot supply any missing cells in a different delivery. The mirror
   omits the empty October 2010 publication, so only official files can

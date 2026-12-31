@@ -39,7 +39,7 @@ def blob(*days):
 
 
 def setup(monkeypatch, *sources):
-    current = [datetime.fromisoformat('2026-01-05T22:59:59Z')]
+    current = [datetime.fromisoformat('2026-01-05T16:59:59Z')]
     readers = feeds.Feeds(Gateway(now=lambda: current[0], pause=lambda _: None),
                           {(Capability.CURVE, 'USD'): feeds.Policy(sources)})
     wire = Mock(side_effect=AssertionError('Unexpected Treasury request'))
@@ -133,7 +133,7 @@ def test_official_host_stop_skips_xml_and_uses_an_independent_host(monkeypatch, 
 @pytest.mark.parametrize('bad', [[], [SECOND], [FIRST], [date(2026, 1, 1), FIRST, SECOND]])
 def test_first_mirror_must_cover_the_scheduled_window(monkeypatch, bad):
     clock, wire = setup(monkeypatch, feeds.YIELDWATCH)
-    clock[0] = datetime.fromisoformat('2026-01-05T23:00:00Z')
+    clock[0] = datetime.fromisoformat('2026-01-06T03:15:00Z')
     wire.side_effect = [blob(*bad) if bad else b'{}']
     result = rate_feeds.treasury(2026)
     expected = Failure.CONFLICT if len(bad) == 3 else Failure.INCOMPLETE if bad else Failure.INVALID
@@ -167,13 +167,16 @@ def test_separate_projections_share_one_snapshot_and_roll_at_new_york_deadline(m
     assert earlier.source.coverage.last == '2025-12-31'
     wire.assert_called_once()
     clock[0] = datetime.fromisoformat('2026-01-05T23:00:00Z')
+    assert rate_feeds.treasury(2026).value is None
+    wire.assert_called_once()
+    clock[0] = datetime.fromisoformat('2026-01-06T03:15:00Z')
     assert list(rate_feeds.treasury(2026).require()) == [FIRST, SECOND]
     assert wire.call_count == 2
 
 
 @pytest.mark.parametrize('utc,year', [
     ('2011-06-01T22:00:00Z', 2010),  # The mirror omitted a published empty row.
-    ('2026-01-05T23:00:00Z', 2024),  # A separate, unqualified full archive.
+    ('2026-01-05T16:00:00Z', 2024),  # A separate, unqualified full archive.
     ('2027-01-01T05:00:00Z', 2025),  # The older year just left the New York window.
     ('2027-01-01T04:59:59Z', 2027),  # Still the previous year in New York.
     ('2028-01-01T05:00:00Z', 2027),  # Next publication year not checked.
@@ -183,6 +186,55 @@ def test_snapshot_ineligible_outside_the_verified_annual_window(monkeypatch, utc
     clock[0] = datetime.fromisoformat(utc)
     assert rate_feeds.treasury(year).failures[-1].reason == Failure.UNSUPPORTED
     wire.assert_not_called()
+
+
+@pytest.mark.parametrize('utc,through', [
+    ('2026-01-02T23:15:00Z', None),                 # 18:15 New York
+    ('2026-01-03T03:14:59Z', None),
+    ('2026-01-03T03:15:00Z', FIRST),                # Friday 22:15
+    ('2026-01-03T22:00:00Z', FIRST),                # Saturday afternoon
+    ('2026-01-05T16:59:59Z', FIRST),
+    ('2026-01-05T17:00:00Z', None),                 # Monday noon
+    ('2026-01-05T23:00:00Z', None),
+    ('2026-01-06T03:15:00Z', SECOND),
+    ('2026-01-19T23:00:00Z', date(2026, 1, 16)),  # Monday holiday
+    ('2026-07-07T01:15:00Z', None),                 # Daylight saving
+    ('2026-07-07T02:15:00Z', date(2026, 7, 6)),
+    ('2026-07-07T16:00:00Z', None),
+])
+def test_snapshot_uses_only_the_late_new_york_publication_window(monkeypatch, utc, through):
+    clock, wire = setup(monkeypatch, feeds.YIELDWATCH)
+    clock[0] = datetime.fromisoformat(utc)
+    if through:
+        days = sorted(d for d in publication_dates(2026) if d <= through)
+        wire.side_effect = [blob(*days)]
+        assert sorted(rate_feeds.treasury(2026).require()) == days
+        wire.assert_called_once()
+    else:
+        assert rate_feeds.treasury(2026).failures[-1].reason == Failure.UNSUPPORTED
+        wire.assert_not_called()
+
+
+@pytest.mark.parametrize('crossing', ['official', 'mirror', 'cached'])
+def test_snapshot_does_not_cross_noon_during_fallback_or_cache_reuse(monkeypatch, crossing):
+    routes = (feeds.TREASURY_CSV, feeds.YIELDWATCH) if crossing == 'official' else (feeds.YIELDWATCH,)
+    clock, wire = setup(monkeypatch, *routes)
+    clock[0] = datetime.fromisoformat('2026-01-05T16:59:59Z')
+    noon = datetime.fromisoformat('2026-01-05T17:00:00Z')
+
+    def respond(url, **settings):
+        if crossing != 'cached':
+            clock[0] = noon
+        if 'treasury.gov' in url:
+            raise Unavailable(Failure.MISSING)
+        return blob(FIRST)
+
+    wire.side_effect = respond
+    if crossing == 'cached':
+        assert rate_feeds.treasury(2026).require()
+        clock[0] = noon
+    assert rate_feeds.treasury(2026).value is None
+    wire.assert_called_once()
 
 
 def test_year_rollover_rechecks_the_year_even_with_a_warm_two_year_file(monkeypatch):
@@ -212,7 +264,7 @@ def test_year_rollover_limits_only_the_mirror_even_when_the_official_host_refuse
 @pytest.mark.parametrize('changed', [True, False])
 def test_incomplete_official_file_still_protects_overlapping_terms(monkeypatch, changed):
     clock, wire = setup(monkeypatch, feeds.TREASURY_CSV, feeds.TREASURY_XML, feeds.YIELDWATCH)
-    clock[0] = datetime.fromisoformat('2026-01-05T23:00:00Z')
+    clock[0] = datetime.fromisoformat('2026-01-06T03:15:00Z')
     other = snapshot(FIRST, SECOND)
     if changed:
         other['data'][0]['rates'][1]['rate'] = 1.50001
@@ -226,13 +278,28 @@ def test_incomplete_official_file_still_protects_overlapping_terms(monkeypatch, 
     assert wire.call_count == 3
 
 
+def _official_xml(*days):
+    from portfolio_app.market.official_feeds import _TENORS
+
+    header, data = CSV.decode().splitlines()
+    row = dict(zip(header.split(','), data.split(','), strict=True))
+    fields = ''.join(f'<{tag}>{row[term]}</{tag}>' for tag, term in _TENORS.items())
+    records = ''.join(f'<entry><content><properties><NEW_DATE>{day}</NEW_DATE>{fields}'
+                      '</properties></content></entry>' for day in days)
+    return f'<feed>{records}</feed>'.encode()
+
+
+@pytest.mark.parametrize('early', [False, True])
 @pytest.mark.parametrize('include_early', [False, True])
-def test_curve_alternative_cannot_drop_an_early_publication_from_a_partial_official_file(monkeypatch, include_early):
-    _, wire = setup(monkeypatch, feeds.TREASURY_CSV, feeds.TREASURY_XML, feeds.YIELDWATCH)
+def test_curve_alternative_cannot_drop_an_early_publication_from_a_partial_official_file(
+        monkeypatch, include_early, early):
+    clock, wire = setup(monkeypatch, feeds.TREASURY_CSV, feeds.TREASURY_XML, feeds.YIELDWATCH)
+    clock[0] = datetime.fromisoformat('2026-01-05T22:59:59Z' if early else '2026-01-06T03:15:00Z')
     incomplete = CSV.replace(b'01/02/', b'01/05/')
-    wire.side_effect = [incomplete, b'', blob(FIRST, SECOND) if include_early else blob(FIRST)]
+    days = (FIRST, SECOND) if include_early else (FIRST,)
+    wire.side_effect = [incomplete, _official_xml(*days)] if early else [incomplete, b'', blob(*days)]
     result = rate_feeds.treasury(2026)
-    assert result.failures[0].reason == Failure.INCOMPLETE and wire.call_count == 3
+    assert result.failures[0].reason == Failure.INCOMPLETE and wire.call_count == (2 if early else 3)
     if include_early:
         assert set(result.require()) == {FIRST, SECOND}
     else:
@@ -268,19 +335,22 @@ def test_missing_maturity_cannot_hide_a_conflict_in_another_term(monkeypatch, de
         assert result.require()[FIRST][missing] == missing.split()[0]
 
 
+@pytest.mark.parametrize('early', [False, True])
 @pytest.mark.parametrize('changed', [True, False])
-def test_annual_file_losing_an_early_publication_still_constrains_mirror(monkeypatch, changed):
-    _, wire = setup(monkeypatch, feeds.TREASURY_CSV, feeds.YIELDWATCH)
+def test_annual_file_losing_an_early_publication_still_constrains_alternative(monkeypatch, changed, early):
+    alternative = feeds.TREASURY_XML if early else feeds.YIELDWATCH
+    clock, wire = setup(monkeypatch, feeds.TREASURY_CSV, alternative)
+    clock[0] = datetime.fromisoformat('2026-01-05T22:59:59Z' if early else '2026-01-06T03:15:00Z')
     full = CSV + CSV.splitlines(keepends=True)[1].replace(b'01/02/', b'01/05/')
     partial = CSV.replace(b'1,1.5,', b'1,2.5,') if changed else CSV
-    wire.side_effect = [full, partial, blob(FIRST, SECOND)]
+    wire.side_effect = [full, partial, (_official_xml if early else blob)(FIRST, SECOND)]
     assert set(rate_feeds.treasury(2026).require()) == {FIRST, SECOND}
     with fresh_request():
         second = rate_feeds.treasury(2026)
     if changed:
         assert second.value is None and second.failures[-1].reason == Failure.CONFLICT
     else:
-        assert set(second.require()) == {FIRST, SECOND} and second.source.provider == feeds.YIELDWATCH.id
+        assert set(second.require()) == {FIRST, SECOND} and second.source.provider == alternative.id
     assert second.failures[0].reason == Failure.INCOMPLETE
 
 

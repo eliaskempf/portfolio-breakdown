@@ -59,6 +59,32 @@ class Provider:
         return DailyBars(frame, 'USD', instrument=ticker, basis=Basis.DIVIDENDS, source=source)
 
 
+@pytest.mark.parametrize('cached', [True, False])
+def test_mirror_used_for_an_option_cannot_cross_noon_during_enrichment(monkeypatch, cached):
+    provider = Provider()
+    now = [NOW + timedelta(days=1, seconds=-1)]
+    reader = Feeds(Gateway(now=lambda: now[0]))
+    monkeypatch.setattr(rate_feeds, 'public_feeds', lambda: reader)
+    source = Provenance('yieldwatch', 'US Treasury', 'nominal par percent', now[0].isoformat())
+    annual = Result({NOW.date(): {'1 Mo': '3', '1 Yr': '4'}}, source)
+    inputs = options.ModelInputs(provider, lambda year: annual)
+    premium = options.select_quote(CONTRACT, quote(CONTRACT), 400, NOW, spot_time=NOW)
+    if cached:
+        assert inputs(CONTRACT, premium).curve.day == str(NOW.date())
+        now[0] += timedelta(seconds=1)
+    else:
+        dividends = provider.dividends
+
+        def delayed(ticker):
+            now[0] += timedelta(seconds=1)
+            return dividends(ticker)
+
+        monkeypatch.setattr(provider, 'dividends', delayed)
+    with pytest.raises(DataError, match='Missing dated Treasury yields'):
+        inputs(CONTRACT, premium)
+    assert premium.curve is None
+
+
 def refresh(tmp_path, provider):
     state = SimpleNamespace(options={c.id: SimpleNamespace(contract=c, quantity=1) for c in SERIES})
     errors = options.refresh_quotes(tmp_path, state, provider, TIMES[2] + provider.offset, options.ModelInputs(provider))
@@ -658,10 +684,17 @@ def test_option_credit_follows_both_annual_inputs_through_storage_and_export(
         monkeypatch, tmp_path, rate, year, expected):
     provider = Provider()
     provider.rate_provider = rate
+    # Recheck the January 7 trade after publication of the January 8 curve.
+    provider.offset = timedelta(days=2, hours=-1)
+    checked = TIMES[2] + provider.offset
+    reader = Feeds(Gateway(now=lambda: checked))
+    monkeypatch.setattr(rate_feeds, 'public_feeds', lambda: reader)
 
     def annual(requested):
         result = provider.curve(requested)
-        return replace(result, source=replace(result.source, provider=year)) if requested == 2025 else result
+        source = replace(result.source, provider=year if requested == 2025 else rate,
+                         retrieved=(TIMES[1] + provider.offset).isoformat())
+        return replace(result, source=source)
 
     monkeypatch.setattr(ui, 'tr', lambda text: text)
     monkeypatch.setattr(rate_feeds, 'treasury', annual)

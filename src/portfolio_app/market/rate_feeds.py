@@ -11,9 +11,9 @@ from io import StringIO
 import json
 from urllib.parse import urlencode
 
-from portfolio_app.market.acquisition import Capability, Coverage, Failure, Request, Result, Unavailable
+from portfolio_app.market.acquisition import Capability, Coverage, Failure, Provenance, Request, Result, Unavailable
 from portfolio_app.market.agent_data_hub import estr_history
-from portfolio_app.market.curve_mirror import yieldwatch
+from portfolio_app.market.curve_mirror import snapshot_window, yieldwatch
 from portfolio_app.market.feeds import (ADH_EUR, BOE_CSV, BOE_XML, ECB_ESTR, ECB_SNAPSHOT, NY_FED, OFR, TREASURY_CSV,
                                         TREASURY_XML, YIELDWATCH, public_feeds)
 from portfolio_app.market.official_feeds import (_MONTHS, _TENORS, _boe_date, _check_range, _daily,
@@ -363,13 +363,22 @@ def pending_first_curve(day: date):
     return now.isoformat() if before_first_curve(day, now) else None
 
 
+def curve_eligible(year: int, delivery: Provenance | None, *, now: datetime | None = None) -> bool:
+    """Recheck a mirror after transport, cache reuse and model enrichment."""
+    if not delivery or delivery.provider != YIELDWATCH.id:
+        return True
+    current = now or public_feeds().gateway.now()
+    started = delivery.request_time
+    return (started <= current and snapshot_window(year, started) and snapshot_window(year, current)
+            and curve_cutoff(started) == curve_cutoff(current))
+
+
 def treasury(year: int) -> Result[dict[date, dict[str, str]]]:
     """Project one whole year. Different years may share the same public snapshot."""
     if type(year) is not int or not 1990 <= year <= date.today().year:
         raise DataError('Invalid Treasury curve year.')
     feeds = public_feeds()
     now = feeds.gateway.now()
-    today = now.astimezone(NEW_YORK).date()
     scheduled = year <= THROUGH
     edition = min(curve_cutoff(now), date(year, 12, 31)) if scheduled else None
     key = year, edition
@@ -377,13 +386,12 @@ def treasury(year: int) -> Result[dict[date, dict[str, str]]]:
     if scheduled:
         publications[TREASURY_XML] = (key, lambda: treasury_xml(year, lambda url: get_bytes(
             url, hosts={_TREASURY}, limit=2 * 1024**2, timeout=8, redirects=False), allow_missing=True))
-    # Only the rolling two-year delivery is eligible for qualification.
-    # The full archive is a different contract. Neither can account for
-    # the all-blank Treasury publication on October 11, 2010.
-    if year != 2010 and today.year - 1 <= year <= today.year <= THROUGH:
+    if snapshot_window(year, now):
         path = 'rates/2y.json'
 
         def snapshot():
+            if not snapshot_window(year, feeds.gateway.now()):
+                raise Unavailable(Failure.UNSUPPORTED)
             blob = get_bytes('https://yieldwatch.io/api/' + path, hosts={'yieldwatch.io'},
                              limit=8 * 1024**2, timeout=10, redirects=False)
             return yieldwatch(blob, feeds.gateway.now().astimezone(NEW_YORK).date())
@@ -400,6 +408,8 @@ def treasury(year: int) -> Result[dict[date, dict[str, str]]]:
             raise Unavailable(Failure.INCOMPLETE)
         points = {day.isoformat(): treasury_terms(row) for day, row in rows.items()}
         current = feeds.gateway.now()
+        if not curve_eligible(year, document.source, now=current):
+            raise Unavailable(Failure.UNSUPPORTED)
         if max(rows) > curve_latest(document.source.as_of(current)):
             raise Unavailable(Failure.CONFLICT)
         dated = False

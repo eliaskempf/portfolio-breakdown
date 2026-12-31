@@ -1,9 +1,10 @@
 """YieldWatch static US Treasury nominal par yield snapshots, in percent."""
-from datetime import date
+from datetime import date, datetime, time
 from decimal import Decimal
 
 from portfolio_app.market.official_feeds import _day, _percent, _published_terms, _TENORS
 from portfolio_app.market.provider_json import decode_json
+from portfolio_app.market.us_publications import NEW_YORK, THROUGH, publication_dates
 from portfolio_app.portfolio.holdings import DataError
 
 _TERMS = {name.replace(' Mo', 'MO').replace(' Yr', 'YR'): name for name in _TENORS.values()
@@ -28,6 +29,19 @@ def _points(day, values):
     if not points or set(points) != _published_terms(day):
         raise DataError('Unexpected maturities for this Treasury publication date.')
     return {'Date': day.strftime('%m/%d/%Y'), **points}
+
+
+def snapshot_window(year: int, now: datetime) -> bool:
+    """Consider the rolling file only between settled publication windows.
+
+    The mirror can lag the Treasury close. Its separate long archive also
+    lacks the all-blank October 2010 publication. Never route to that file.
+    """
+    local = now.astimezone(NEW_YORK)
+    if year == 2010 or year < 1990 or not local.year - 1 <= year <= local.year <= THROUGH:
+        return False
+    return (local.time() < time(12) or local.time() >= time(22, 15)
+            or local.date() not in publication_dates(local.year))
 
 
 def yieldwatch(content: bytes, today: date) -> dict[date, dict[str, str]]:
