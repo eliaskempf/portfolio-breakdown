@@ -101,9 +101,11 @@ def no_background_network(monkeypatch):
         lambda product: tuple(make_contract(product, day) for day in ('2027-03-19','2027-06-18')))
 
 
-@pytest.fixture(scope="session")
-def sample_data_dir(tmp_path_factory):
-    return create_sample_data(tmp_path_factory.mktemp("synthetic-portfolio"))
+@pytest.fixture
+def sample_data_dir(tmp_path):
+    # Views persist their selections. Sharing this directory can activate a
+    # different set of background readers in a later, unrelated test.
+    return create_sample_data(tmp_path / "synthetic-portfolio")
 
 
 @pytest.fixture

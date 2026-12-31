@@ -427,7 +427,26 @@ def test_empty_holdings(tmp_path):
     assert by_label(app.button, 'Import')
 
 
-def test_provider_failures_do_not_crash_app(sample_data_dir):
+@pytest.mark.parametrize("analytics", [False, True])
+def test_provider_failures_do_not_crash_app(sample_data_dir, monkeypatch, analytics):
+    from threading import Event
+
+    from portfolio_app.analytics import fundamental_refresh
+    from portfolio_app.market.market_data import RequestCoordinator
+    from portfolio_app.workspace.display_preferences import save_overview_view
+
+    requested = Event()
+
+    class OfflineMetrics:
+        def fetch(self, ticker):
+            requested.set()
+            raise ConnectionError("test fundamentals offline")
+
+    if analytics:
+        save_overview_view(sample_data_dir, "Analytics")
+    workers = RequestCoordinator()
+    monkeypatch.setattr(fundamental_refresh, "coordinator", workers)
+    monkeypatch.setattr(fundamental_refresh, "MetricsReader", lambda market: OfflineMetrics())
     app = AppTest.from_string(
         "from pathlib import Path\n"
         "from portfolio_app.interface.ui import render_app\n"
@@ -439,7 +458,12 @@ def test_provider_failures_do_not_crash_app(sample_data_dir):
         "        raise ConnectionError('test provider offline')\n"
         f"render_app(Path({str(sample_data_dir)!r}), price_service=PriceService(OfflineProvider()))\n",
         default_timeout=15,
-    ).run()
+    )
+    try:
+        app.run()
+    finally:
+        workers.close()
+    assert requested.is_set() == analytics
     assert not app.exception
     app.session_state['exposure_sources_open'] = True
     assert missing_prices(app) == "7"
