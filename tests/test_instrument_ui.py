@@ -179,6 +179,32 @@ def test_existing_exact_listing_reuses_identity(monkeypatch, tmp_path):
     assert load_holdings(path)["id"].tolist() == ["existing", "existing"]
 
 
+def test_picker_details_reuse_only_the_same_listing_and_workspace(monkeypatch, tmp_path):
+    from types import SimpleNamespace
+    from portfolio_app.interface.shared import instrument_ui
+    calls = []
+
+    class Search:
+        def __init__(self, directory):
+            self.directory = directory
+
+        def details(self, item):
+            calls.append(item.ticker)
+            return Instrument(item.ticker, item.name, isin=item.isin, currency='USD')
+
+    monkeypatch.setattr(instrument_ui, 'InstrumentSearch', Search)
+    monkeypatch.setattr(instrument_ui, 'st', SimpleNamespace(session_state={}))
+    query = Instrument('SYN', 'Example', 'Example exchange')
+    assert instrument_ui.listing_details(query, tmp_path).currency == 'USD'
+    held = instrument_ui.held_listing('SYN', 'Saved name', 'stored', 'EQUITY', query)
+    result = instrument_ui.listing_details(held, tmp_path)
+    assert (result.name, result.isin, result.currency) == ('Saved name', 'stored', 'USD')
+    assert calls == ['SYN']
+    instrument_ui.listing_details(held, tmp_path/'another')
+    instrument_ui.listing_details(Instrument('OTHER', 'Another'), tmp_path/'another')
+    assert calls == ['SYN', 'SYN', 'OTHER']
+
+
 def test_purchase_selection_keeps_fields_and_shows_saved_allocation(monkeypatch, tmp_path):
     stub_search(monkeypatch)
     path = tmp_path / 'holdings.csv'

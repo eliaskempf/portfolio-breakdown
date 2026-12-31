@@ -1,6 +1,7 @@
 """Session-local search with grouped listings and explicit selection."""
 
 from portfolio_app.interface.shared.language import format_message, option_labels, tr
+from dataclasses import replace
 from html import escape
 from pathlib import Path
 import re
@@ -71,6 +72,24 @@ def cached_search(query: str, cache_dir: Path, *, disabled: bool = False):
     return results, error
 
 
+def listing_details(listing: Instrument, cache_dir: Path) -> Instrument:
+    """Reuse the last confirmed ticker’s optional metadata between the two pickers."""
+    key = 'position_edit_listing_details'
+    previous = st.session_state.get(key)
+    if previous:
+        directory, quote = previous
+        if directory == cache_dir and quote.ticker == listing.ticker and (
+            not listing.isin or not quote.isin or listing.isin == quote.isin
+        ):
+            return replace(listing, currency=listing.currency or quote.currency, isin=listing.isin or quote.isin)
+    try:
+        quote = InstrumentSearch(cache_dir).details(listing)
+    except Exception:
+        return listing
+    st.session_state[key] = (cache_dir, quote)
+    return quote
+
+
 def _draft_destination(matches, identity, draft):
     """Keep the current destination unless the user has entered allocation details."""
     if draft.get('target') is not None:
@@ -120,11 +139,8 @@ def render_instrument_search(prefix: str, holdings: pd.DataFrame, cache_dir: Pat
             listing = next((item for item in results if item.ticker == selected.get("ticker")), None)
             if listing is not None:
                 if not disabled:
-                    try:
-                        with st.spinner(tr("Getting listing details…")):
-                            listing = InstrumentSearch(cache_dir).details(listing)
-                    except Exception:
-                        pass
+                    with st.spinner(tr("Getting listing details…")):
+                        listing = listing_details(listing, cache_dir)
                 requested_isin = valid_isin(query)
                 if requested_isin and listing.isin and listing.isin.upper() != requested_isin:
                     st.warning(format_message('{ticker} has ISIN {isin}, which differs from {requested_isin}. Choose another result.',

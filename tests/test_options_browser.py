@@ -98,6 +98,7 @@ def exercise_options(page, root):
     playwright.expect(popup.get_by_role('button', name='Continue to trade details')).to_be_disabled()
     popup.get_by_role('button', name='Select AMZN · Example issuer').click()
     settle(page)
+    playwright.expect(popup.locator('.listing-summary')).to_contain_text('USD')
     playwright.expect(popup.get_by_text('Structure', exact=True)).to_have_count(0)
     grid = popup.locator('.st-key-option_expiry_grid_1')
     playwright.expect(grid).to_be_visible()
@@ -304,6 +305,7 @@ def test_option_review_mark_close_reload(tmp_path):
         'from portfolio_app.market.option_market import NY, YahooOptions\n'
         f'{inspect.getsource(listed_chain)}\n'
         'InstrumentSearch.search = lambda self, q: [Instrument("AMZN", "Example issuer")] if q == "amzn" else []\n'
+        'InstrumentSearch.details = lambda self, item: Instrument(item.ticker, item.name, currency="USD")\n'
         'from datetime import datetime, timedelta\n'
         'today = datetime.now(NY).date()\n'
         'dates = tuple((today + timedelta(days=n)).isoformat() for n in (0, 7, 45, 200, 400))\n'

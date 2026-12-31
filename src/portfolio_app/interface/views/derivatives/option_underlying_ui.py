@@ -5,7 +5,9 @@ import re
 
 import streamlit as st
 
-from portfolio_app.interface.shared.instrument_ui import cached_search, held_listing, option_symbol, selected_listing
+from portfolio_app.interface.shared.instrument_ui import (
+    cached_search, held_listing, listing_details, option_symbol, selected_listing,
+)
 from portfolio_app.interface.shared.language import tr
 from portfolio_app.interface.shared.search_widget import render_search_box
 from portfolio_app.market.instruments import Instrument, merge_search_results, normalized_query, result_groups
@@ -53,7 +55,10 @@ def _listed_underlying(eligible, key, directory):
         choice = st.session_state.get(search_key, {}).get('selected') or {}
         # A click from a previous response can arrive with a newer query.
         if current_query() == query == choice.get('query') and choice.get('ticker') in candidates:
-            st.session_state[chosen_key] = candidates[choice['ticker']]
+            selected = candidates[choice['ticker']]
+            if selected.ticker in quotes:
+                selected = listing_details(selected, directory / '.cache' / 'yahoo')
+            st.session_state[chosen_key] = selected
 
     message = error or (tr('No matching listings.') if not groups else '')
     if not groups and option_symbol(query):
