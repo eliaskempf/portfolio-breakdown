@@ -13,7 +13,9 @@ from urllib.error import HTTPError
 from urllib.parse import urljoin, urlsplit
 from urllib.request import build_opener, HTTPCookieProcessor, HTTPRedirectHandler, Request
 
-from portfolio_app.market.acquisition import Failure, Unavailable, reject_response, remaining_timeout, wire_timeout
+from portfolio_app.market.acquisition import (
+    Failure, Unavailable, header_items, reject_response, remaining_timeout, wire_timeout,
+)
 
 
 def _check_url(url, hosts):
@@ -25,9 +27,8 @@ def _check_url(url, hosts):
 
 def redirect_location(code, headers):
     """Check individual fields before a client can join duplicate locations."""
-    items = headers.multi_items() if hasattr(headers, 'multi_items') else headers.items()
     targets = []
-    for key, value in items:
+    for key, value in header_items(headers):
         if key.lower() == 'retry-after':
             reject_response(code, headers)
         if key.lower() == 'location':

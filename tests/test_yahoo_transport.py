@@ -241,3 +241,14 @@ def test_raw_listing_data_must_not_silently_discard_duplicate_symbols(wire):
     response = fetch(wire).require()
     with pytest.raises(DuplicateField):
         response.json()
+
+@pytest.mark.parametrize('status', [302, 429, 503])
+@pytest.mark.parametrize('delays', [('1', '900'), ('900', '1')])
+def test_longest_provider_delay_survives_sdk_header_merging(wire, status, delays):
+    from urllib3._collections import HTTPHeaderDict
+
+    headers = HTTPHeaderDict([('Retry-After', delays[0]), ('retry-after', delays[1]), ('Location', OTHER)])
+    wire.replies = [(status, headers, b'')]
+    with pytest.raises(Unavailable) as error:
+        wire.session.get(URL, timeout=3.)
+    assert error.value.retry_after == 900 and len(wire.calls) == 1

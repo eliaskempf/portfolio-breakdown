@@ -24,7 +24,7 @@ from portfolio_app.market._yahoo_fields import (
 )
 from portfolio_app.market._yahoo_response import _Chart, _ListingData, _match_terms, _positive_number, _underlying
 from portfolio_app.market.acquisition import (
-    Failure, Unavailable, refresh_group, reject_response, remaining_timeout, wire_timeout,
+    Failure, Unavailable, refresh_group, reject_response, remaining_timeout, response_headers, wire_timeout,
 )
 from portfolio_app.market.contracts import Basis, DailyBars, DailyRequest, FXPair, ListingDetails, OptionChain
 from portfolio_app.market.listing_quality import quote_issue
@@ -96,7 +96,7 @@ def _read_once(send, curl, url, kwargs, timeout):
         if status == 404 and urlsplit(url).hostname == 'fc.yahoo.com':
             return
         if status != 200 and status not in _REDIRECTS:
-            reject_response(status, response.headers)
+            reject_response(status, response_headers(response))
 
     def append(chunk):
         nonlocal aborted
@@ -153,7 +153,7 @@ def _read_once(send, curl, url, kwargs, timeout):
             raise Unavailable(Failure.INVALID)
     if urlsplit(url).path == '/v1/test/getcrumb' and b'Too Many Requests' in content:
         # yfinance otherwise saves this notice as a crumb and proceeds.
-        reject_response(429, response.headers)
+        reject_response(429, response_headers(response))
     if hasattr(response, 'content'):
         # Both backends otherwise accept duplicate keys before the SDK (or
         # even get_raw_json) can check the symbol or any quoted amount.
@@ -197,9 +197,7 @@ def _instrument_session(session):
                 raise
             if response.status_code not in _REDIRECTS:
                 return response
-            # Requests has already joined duplicate fields in response.headers.
-            raw = getattr(response, 'raw', None)
-            location = redirect_location(response.status_code, getattr(raw, 'headers', None) or response.headers)
+            location = redirect_location(response.status_code, response_headers(response))
             if not follow:
                 raise Unavailable(Failure.INVALID)
             url = urljoin(url, location)

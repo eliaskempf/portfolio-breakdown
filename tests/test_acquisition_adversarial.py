@@ -474,3 +474,46 @@ def test_eviction_of_a_cooldown_does_not_restore_a_failed_cache_entry(gateway):
     assert not projected.cached and projected.require() == (3,)
     renewed = bars(gateway, BROAD, lambda: (3, 5))
     assert not renewed.cached and renewed.require() == (3, 5)
+
+@pytest.mark.parametrize('representation', ['email', 'urllib3', 'curl', 'joined'])
+@pytest.mark.parametrize('values', [('1', '900'), ('900', '1')])
+def test_longest_repeated_retry_delay_applies_across_workspaces(gateway, representation, values):
+    from email.message import Message
+    from urllib3._collections import HTTPHeaderDict
+
+    from portfolio_app.market.transport import redirect_location
+
+    pairs = [('Location', '/next'), ('Retry-After', values[0]), ('retry-after', values[1])]
+    if representation == 'email':
+        headers = Message()
+        for name, value in pairs:
+            headers[name] = value
+    elif representation == 'urllib3':
+        headers = HTTPHeaderDict(pairs)
+    elif representation == 'curl':
+        headers = pytest.importorskip('curl_cffi.requests.headers').Headers(pairs)
+    else:
+        headers = {'Location': '/next', 'Retry-After': ', '.join(values)}
+
+    def delayed():
+        redirect_location(302, headers)
+
+    assert bars(gateway, BRIEF, delayed).failures[0].reason == Failure.INVALID
+    gateway.clock.advance(61)
+    other = Gateway(admission=gateway.admission, clock=gateway.clock)
+    assert bars(other, BROAD, unexpected, refresh=True).failures[0].suppressed
+    gateway.clock.advance(840)
+    assert bars(other, BROAD, lambda: (5,), refresh=True).require() == (5,)
+
+def test_delay_comparison_preserves_http_dates_with_commas_and_ignores_invalid_fields():
+    from datetime import datetime, timezone
+    from email.message import Message
+
+    from portfolio_app.market.acquisition import status_failure
+
+    headers = Message()
+    headers['Retry-After'] = '15'
+    headers['rETRY-aFTER'] = 'Thu, 01 Jan 2026 10:25:00 GMT'
+    headers['Retry-After'] = 'invalid'
+    now = datetime(2026, 1, 1, 10, tzinfo=timezone.utc)
+    assert status_failure(503, headers, now).retry_after == 1500

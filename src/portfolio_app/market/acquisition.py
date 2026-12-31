@@ -253,6 +253,16 @@ def retry_after(value, now):
         return 0
 
 
+def response_headers(response):
+    """Prefer the original fields before an SDK merges duplicate values."""
+    raw = getattr(response, 'raw', None)
+    return getattr(raw, 'headers', None) or getattr(response, 'headers', None) or {}
+
+
+def header_items(headers):
+    return headers.multi_items() if hasattr(headers, 'multi_items') else headers.items()
+
+
 def status_failure(status: int, headers, now):
     reason = Failure.INVALID
     if status in {401, 403, 407, 451}:
@@ -263,9 +273,15 @@ def status_failure(status: int, headers, now):
         reason = Failure.TEMPORARY
     elif status in {404, 410}:
         reason = Failure.MISSING
-    # urllib and the SDK expose different case-insensitive header containers.
-    hint = next((v for k, v in (headers or {}).items() if k.lower() == 'retry-after'), None)
-    return Unavailable(reason, retry_after(hint, now))
+    # Do not let a shorter duplicate cancel a provider's wait instruction.
+    # Some wrappers already joined delta-seconds. HTTP dates contain commas.
+    delay = 0.
+    for key, value in header_items(headers or {}):
+        if key.lower() == 'retry-after':
+            parts = str(value).split(',')
+            hints = parts if all(x.strip().isdecimal() for x in parts) else (value,)
+            delay = max(delay, max(retry_after(hint, now) for hint in hints))
+    return Unavailable(reason, delay)
 
 
 def classify(exc, now):
@@ -277,7 +293,7 @@ def classify(exc, now):
         return status_failure(exc.code, exc.headers, now)
     response = getattr(exc, 'response', None)
     if response is not None and type(getattr(response, 'status_code', None)) is int:
-        return status_failure(response.status_code, getattr(response, 'headers', None), now)
+        return status_failure(response.status_code, response_headers(response), now)
     if isinstance(exc, (TimeoutError, ConnectionError, URLError)):
         return Unavailable(Failure.TEMPORARY)
     return Unavailable(Failure.INVALID)
