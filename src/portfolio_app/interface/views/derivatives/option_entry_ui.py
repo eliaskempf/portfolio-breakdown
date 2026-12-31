@@ -1,14 +1,14 @@
 """Contract selection, execution details and review in the shared position dialog."""
 
 from datetime import date, timedelta
+from html import escape
 
 import streamlit as st
 
 from portfolio_app.derivatives.derivative_types import CURRENCIES, money
-from portfolio_app.interface.shared.language import format_message, option_labels, tr
+from portfolio_app.interface.shared.language import display_date, format_message, option_labels, tr
 from portfolio_app.interface.shared.money import format_money
 from portfolio_app.interface.views.derivatives.option_trade_ui import (
-    _charges,
     leg_editor,
     review,
     trade_candidate,
@@ -119,16 +119,14 @@ def _fills(contracts):
     for i, (contract, quantity) in enumerate(contracts, 1):
         side = tr('Buy') if quantity > 0 else tr('Sell')
         kind = tr('Call') if contract.right == 'call' else tr('Put')
-        label = (
-            f'{side} {abs(quantity)} × {contract.listing} {contract.strike.normalize():f} {kind}'
-            f' · {contract.expiry} · {contract.multiplier} {tr("units")}'
+        label = f'{side} {abs(quantity)} × {contract.listing} {contract.strike.normalize():f} {kind}'
+        terms = f'{display_date(date.fromisoformat(contract.expiry))} · {contract.multiplier} {tr("units")}'
+        leg, premium = (st, None) if net else st.columns([2, 1], vertical_alignment='center')
+        leg.html(
+            f'<div class="option-fill"><strong>{escape(label)}</strong><span>{escape(terms)}</span></div>'
         )
-        if net:
-            st.write(label)
-            price = None
-        else:
-            leg, premium = st.columns([2, 1], vertical_alignment='center')
-            leg.write(label)
+        price = None
+        if premium is not None:
             price = premium.number_input(
                 f'{tr("Premium per unit")} {i} ({currency})',
                 min_value=0.0,
@@ -174,9 +172,11 @@ def _trade_name(contracts, column):
 
 
 def _costs(rows, net, total, currency):
-    charges, result = st.columns([2, 1])
-    with charges:
-        fee, tax = _charges(FIELDS)
+    inputs, result = st.columns([2, 1])
+    dates, fees, taxes = inputs.container(key='option_cost_inputs').columns([1.7, 1, 1])
+    day = dates.date_input(tr('Trade date'), max_value=date.today(), key=FIELDS + 'day')
+    fee = fees.number_input(tr('Fees'), min_value=0.0, key=FIELDS + 'fee')
+    tax = taxes.number_input(tr('Taxes'), min_value=0.0, key=FIELDS + 'tax')
     cash = None
     if total is not None or (not net and all(price for _, _, price, _ in rows)):
         try:
@@ -187,26 +187,48 @@ def _costs(rows, net, total, currency):
             # Keep invalid drafts editable. Review runs the full trade validation.
             pass
     result.metric(tr('Net cash'), format_money(cash, currency, signed=True))
-    return fee, tax
+    return day, fee, tax
+
+
+def _settlement(day):
+    if not st.session_state.get(FIELDS + 'settlement'):
+        st.button(
+            tr('Set settlement date or trade ID'), type='tertiary', icon=':material/add:',
+            on_click=st.session_state.update, args=({FIELDS + 'settlement': True},),
+        )
+        return None, ''
+    dates, ids = st.columns(2)
+    due = dates.date_input(
+        tr('Deferred cash date'), None, min_value=day, key=FIELDS + 'due',
+        help=tr('Leave blank to post cash on the trade date.'),
+    )
+    reference = ids.text_input(
+        tr('Broker trade ID'), placeholder=tr('Optional'), key=FIELDS + 'ref',
+        help=tr('The order or execution number on your trade confirmation.'),
+    )
+    return due, reference.strip()
+
+
+def _choice(label, choices, suffix):
+    def literal(key):
+        return ''.join('\\' + ch if ch in '\\[]!<>' else ch for ch in choices[key])
+
+    return st.radio(label, list(choices), format_func=literal, horizontal=True, key=FIELDS + suffix)
 
 
 def _trade_details(journal, contracts, allocation):
     currency = contracts[0][0].currency
-    with st.container(border=True, key='option_premiums'):
+    with st.container(key='option_premiums'):
         rows, net, total = _fills(contracts)
-        fee, tax = _costs(rows, net, total, currency)
+        day, fee, tax = _costs(rows, net, total, currency)
     brokers = {a.id: a.name for a in journal.accounts if a.kind == 'broker'}
-    dates, settlement, accounts, reference_box = st.columns(4)
-    day = dates.date_input(tr('Trade date'), max_value=date.today(), key=FIELDS + 'day')
-    due = settlement.date_input(
-        tr('Deferred cash date (optional)'), None, min_value=day, key=FIELDS + 'due',
-        help=tr('Leave blank to post cash on the trade date.'),
-    )
+    title_box, account_box = st.columns([2, 1]) if brokers else (st, None)
+    title = _trade_name(contracts, title_box)
     account = ''
     if brokers:
         brokers[''] = tr('New broker account')
-        account = accounts.selectbox(tr('Broker'), list(brokers), format_func=brokers.get, key=FIELDS + 'broker')
-    reference = reference_box.text_input(tr('Broker reference'), placeholder=tr('Optional'), key=FIELDS + 'ref').strip()
+        with account_box:
+            account = _choice(tr('Broker'), brokers, 'broker')
     cash = next(
         (
             e
@@ -217,12 +239,10 @@ def _trade_details(journal, contracts, allocation):
     )
     name = None
     if cash is None:
-        if brokers and not account:
-            broker_name, a, b = st.columns(3)
-        else:
-            broker_name = accounts
+        if account:
             a, b = st.columns(2)
-        if not account:
+        else:
+            broker_name, a, b = st.columns(3)
             name = broker_name.text_input(tr('Account name'), key=FIELDS + 'account').strip()
         cutoff = (day or date.today()) - timedelta(days=1)
         if (st.session_state.get(FIELDS + 'cash_day') or date.today()) > cutoff:
@@ -234,22 +254,17 @@ def _trade_details(journal, contracts, allocation):
             key=FIELDS + 'opening_' + account + currency,
             help=tr('Use cash already held at this broker. Avoid duplicating an existing balance.'),
         )
-    if allocation:
-        trade_name, category_box, funding = st.columns([2, 1, 1])
-    else:
-        trade_name, funding = st.columns([2, 1])
-    title = _trade_name(contracts, trade_name)
     category = ''
+    if allocation and not st.session_state.get(FIELDS + 'settlement'):
+        categories, settlement = st.columns([2, 1], vertical_alignment='bottom')
+    else:
+        categories = settlement = st.container()
     if allocation:
         choices = {'': tr('Unassigned'), **category_labels(allocation)}
-        category = category_box.selectbox(
-            tr('Category'), list(choices), format_func=choices.get, key=FIELDS + 'category'
-        )
-    capital = funding.number_input(
-        f'{tr("Capital for returns")} ({currency})',
-        min_value=0.0, value=None, placeholder=tr('Optional'), key=FIELDS + 'capital',
-        help=tr('Uses existing cash for performance tracking only.'),
-    )
+        with categories:
+            category = _choice(tr('Category'), choices, 'category')
+    with settlement:
+        due, reference = _settlement(day)
     with st.container(horizontal=True):
         submit = st.button(tr('Review transaction'), type='primary')
         if st.button(tr('Edit contracts')):
@@ -284,7 +299,7 @@ def _trade_details(journal, contracts, allocation):
     strategy = OptionStrategy(uid(), title, account, currency, category)
     extra = dict(value_date=due.isoformat() if due else '', reference=reference)
     return trade_candidate(
-        journal, strategy, rows, day.isoformat(), total, fee, tax, extra, new=True, capital=capital
+        journal, strategy, rows, day.isoformat(), total, fee, tax, extra, new=True
     )
 
 

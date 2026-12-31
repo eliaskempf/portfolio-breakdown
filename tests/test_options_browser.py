@@ -160,7 +160,20 @@ def exercise_options(page, root):
     fill('Account name', 'Example broker')
     fill('Actual opening cash (USD)', 10000)
     fill('Strategy name', 'Synthetic spread')
-    fill('Capital for returns (USD)', 2000)
+    playwright.expect(dialog.get_by_label('Capital for returns (USD)')).to_have_count(0)
+    playwright.expect(dialog.get_by_label('Broker trade ID')).to_have_count(0)
+    playwright.expect(dialog.get_by_label('Deferred cash date')).to_have_count(0)
+    fee = dialog.get_by_label('Fees', exact=True).bounding_box()
+    premium = dialog.get_by_label('Premium per unit 1 (USD)', exact=True).bounding_box()
+    assert fee['width'] < premium['width'] * 0.7
+    page.set_viewport_size({'width': 390, 'height': 844})
+    settle(page)
+    fee, tax = [dialog.get_by_label(label, exact=True).bounding_box() for label in ('Fees', 'Taxes')]
+    assert abs(fee['y'] - tax['y']) < 2 and fee['x'] < tax['x']
+    assert min(fee['width'], tax['width']) > 110
+    assert fee['y'] > dialog.get_by_text('Trade date', exact=True).first.bounding_box()['y']
+    page.set_viewport_size({'width': 1360, 'height': 1000})
+    settle(page)
     fill('Premium per unit 1 (USD)', 35)
     fill('Premium per unit 2 (USD)', 15)
     click('Net premium')
@@ -201,6 +214,12 @@ def exercise_options(page, root):
     click('Save transaction')
     content('3,000.00')
     assert page.locator('[data-testid=stPlotlyChart]').count()
+    assert not load_journal(root)[0].option_strategies[0].funding
+    choose('Capital')
+    fill('Allocate + / release −', 2000)
+    click('Review allocation')
+    click('Save transaction')
+    assert load_journal(root)[0].option_strategies[0].funding[0].amount == 2000
     choose('Prices & Greeks')
     for i, (price, delta) in enumerate([(55, 0.8), (23, 0.45)]):
         if i:

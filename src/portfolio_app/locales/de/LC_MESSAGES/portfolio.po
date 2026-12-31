@@ -15528,6 +15528,15 @@ msgstr "Zuordnung prüfen"
 msgid "Confirm posting"
 msgstr "Buchung bestätigen"
 
+msgid "Set settlement date or trade ID"
+msgstr "Valuta oder Handels-ID angeben"
+
+msgid "Broker trade ID"
+msgstr "Handels-ID des Brokers"
+
+msgid "The order or execution number on your trade confirmation."
+msgstr "Die Auftrags- oder Ausführungsnummer auf Ihrer Abrechnung."
+
 msgid "Settlement date and reference"
 msgstr "Valuta und Referenz"
 

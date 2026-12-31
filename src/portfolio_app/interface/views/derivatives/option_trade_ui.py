@@ -608,7 +608,7 @@ def trade_fills(rows, fee, tax):
     )
 
 
-def trade_candidate(journal, strategy, rows, stamp, total, fee, tax, extra, *, new=False, capital=None):
+def trade_candidate(journal, strategy, rows, stamp, total, fee, tax, extra, *, new=False):
     fills = trade_fills(rows, fee, tax)
     event = OptionEvent(
         uid(),
@@ -628,7 +628,4 @@ def trade_candidate(journal, strategy, rows, stamp, total, fee, tax, extra, *, n
         series=tuple(c for c, *_ in rows if c.id not in known),
         strategies=(strategy,) if new else (),
     )
-    if capital:
-        candidate = fund_strategy(candidate, strategy.id, stamp, capital)
-        strategy = next(s for s in candidate.option_strategies if s.id == strategy.id)
     return candidate, strategy

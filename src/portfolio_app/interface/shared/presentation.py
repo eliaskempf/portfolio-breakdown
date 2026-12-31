@@ -18,17 +18,31 @@ CSS = """
 <style>
 [data-stale="true"][data-portfolio-superseded] {display:none!important;}
 [class*="st-key-position_dialog_dismissal_"] {display:none;}
-/* Keep the entry frame steady. The final option review fits its summary and fills. */
+/* Contract selection keeps a steady frame. Shorter trade and review steps fit their contents. */
 .stDialog:has([class*="st-key-position_dialog_"][class*="_Add-position"]) {padding:0;}
 .stDialog > div:has([class*="st-key-position_dialog_"][class*="_Add-position"]) {margin:24px auto;}
 [role="dialog"]:has([class*="st-key-position_dialog_"][class*="_Add-position"]) {
   display:flex;flex-direction:column;box-sizing:border-box;overflow:hidden;height:min(56rem,calc(100dvh - 48px));
 }
-[role="dialog"]:has([class*="st-key-position_dialog_"][class*="_Add-position"]):has(.option-review) {
+[role="dialog"]:has([class*="st-key-position_dialog_"][class*="_Add-position"]):has(.option-review, .st-key-option_premiums) {
   height:auto;max-height:calc(100dvh - 48px);
 }
 [role="dialog"]:has([class*="st-key-position_dialog_"][class*="_Add-position"]) > div:last-child {
   min-height:0;overflow-y:auto;scrollbar-gutter:stable;overscroll-behavior:contain;
+}
+.option-fill {display:flex;align-items:baseline;gap:4px 18px;flex-wrap:wrap;overflow-wrap:anywhere;}
+.option-fill strong {font-weight:550;}
+.option-fill span {opacity:.72;font-size:.875rem;}
+.st-key-option_cost_inputs [data-testid^="stNumberInputStep"] {display:none;}
+@media (max-width:700px) {
+  .st-key-option_cost_inputs [data-testid="stHorizontalBlock"] {
+    display:grid;grid-template-columns:repeat(2,minmax(0,1fr));
+  }
+  .st-key-option_cost_inputs [data-testid="stColumn"] {min-width:0!important;width:100%!important;}
+  .st-key-option_cost_inputs [data-testid="stColumn"]:first-child {grid-column:1/-1;}
+}
+:is(.st-key-position_edit_fields_option_broker, .st-key-position_edit_fields_option_category) [role="radiogroup"] {
+  max-height:9rem;overflow-y:auto;overflow-wrap:anywhere;padding:2px;
 }
 .st-key-option_premiums [data-testid="stMetric"] {border:none;padding:0;}
 .st-key-option_premiums [data-testid="stMetricValue"] {font-size:1.3rem;line-height:40px;}

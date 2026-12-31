@@ -54,7 +54,7 @@ def review_summary(strategy, account, previous, prior, state, events, contracts)
         if isinstance(event, OptionEvent):
             identity.append(_field(tr('Trade date'), _date(event.date)))
             if event.reference:
-                details.append(_field(tr('Broker reference'), event.reference))
+                details.append(_field(tr('Broker trade ID'), event.reference))
             if event.value_date:
                 details.append(_field(tr('Deferred cash date'), _date(event.value_date)))
             cash = execution_cash(event, contracts)
