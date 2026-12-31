@@ -1,18 +1,13 @@
 """Synthetic 2025 tax estimate with real FX document parsing, fallback and reuse."""
-from contextlib import contextmanager
 import csv
 from decimal import Decimal
-import inspect
 import os
-import socket
-import subprocess
-import sys
 import time
-from urllib.request import urlopen
 
 import pytest
 
-from browser_runtime import browser_session, start_server
+from browser_runtime import browser_session
+from synthetic_view import synthetic_view
 from browser_support import open_app, settle
 from portfolio_app.ledger.account_journal import Journal, save_journal
 from portfolio_app.ledger.security_history import SecurityBook, SecurityEvent
@@ -98,35 +93,6 @@ def _render():
     render_taxes(directory, read_snapshot(directory / 'holdings.csv').holdings, load_journal(directory)[0])
 
 
-@contextmanager
-def _server(tmp_path):
-    app = tmp_path / 'tax_app.py'
-    app.write_text(inspect.getsource(_render) + '\n_render()\n')
-    with socket.socket() as sock:
-        sock.bind(('127.0.0.1', 0))
-        port = sock.getsockname()[1]
-    url = f'http://127.0.0.1:{port}'
-    process = start_server([sys.executable, '-m', 'streamlit', 'run', str(app), '--server.address=127.0.0.1',
-                            f'--server.port={port}', '--server.headless=true', '--server.fileWatcherType=none',
-                            '--browser.gatherUsageStats=false'], cwd=tmp_path, stdout=subprocess.DEVNULL,
-                           stderr=subprocess.DEVNULL,
-                           env=dict(os.environ, PORTFOLIO_STATE_DIR=str(tmp_path / 'state')))
-    try:
-        for _ in range(120):
-            assert process.poll() is None
-            try:
-                with urlopen(url + '/_stcore/health', timeout=1):
-                    break
-            except OSError:
-                time.sleep(.1)
-        else:
-            pytest.fail('Synthetic tax server failed to start')
-        yield url
-    finally:
-        process.terminate()
-        process.wait(timeout=10)
-
-
 def test_tax_fx_fallback_export_and_failed_refresh(tmp_path):
     data = tmp_path / 'invented'
     _holdings(data)
@@ -140,7 +106,7 @@ def test_tax_fx_fallback_export_and_failed_refresh(tmp_path):
                                          args=['--no-sandbox', '--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1'])
         # A fresh server and context must reopen the saved observation without a second acquisition.
         for reopen in (False, True):
-            with _server(tmp_path) as url:
+            with synthetic_view(tmp_path, _render) as url:
                 page = browser.new_page(viewport={'width': 1440, 'height': 950})
 
                 def guard(route):

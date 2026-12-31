@@ -316,7 +316,7 @@ def test_year_without_a_published_rule_never_borrows_a_prior_annual_rate(tmp_pat
 def test_search_updates_matching_rows_without_discarding_earlier_selections():
     app = AppTest.from_string("""
 import streamlit as st
-from portfolio_app.interface.views.taxes.tax_scope import select_scope
+from portfolio_app.interface.shared.visible_choices import select_scope
 options = {i: 'Fund ' + str(i) for i in range(12)}
 chosen, _ = select_scope('ETFs', options, 'tax_funds_example')
 st.session_state.selected = chosen

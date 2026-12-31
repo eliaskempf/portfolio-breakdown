@@ -19,7 +19,7 @@ from portfolio_app.taxes.tax_service import candidates, result_for, combined, ob
 from portfolio_app.taxes.vorabpauschale import RULES, CHURCH_RATES, GUIDANCE, LAW, number, estimate_tax, cents
 
 from portfolio_app.interface.views.taxes.tax_editor import close_edit, edit_inputs, legacy_zero
-from portfolio_app.interface.views.taxes.tax_scope import select_scope
+from portfolio_app.interface.shared.visible_choices import select_scope
 from portfolio_app.interface.views.taxes.tax_sources import basiszins_source, export_sources, merge_market, quote_evidence
 
 

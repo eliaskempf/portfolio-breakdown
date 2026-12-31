@@ -3,7 +3,7 @@
 Overview Analytics follows the selected strategic category and optional account
 filter. Position search and Exposure filters do not change that scope. Positions
 also offers Valuation, Yield & fund fees and Risk views, with definitions and sources
-under Key metrics. Choose **Visible metrics** under **Columns** (or **Risk settings** in Risk) to save each view’s columns
+under Key metrics. Choose **Visible metrics** above the position list to save each view’s columns
 for this portfolio. Blank metrics mean unavailable, not zero.
 For an individual trade's recorded charges, open the holding and choose **Transactions**.
 
@@ -14,18 +14,32 @@ iShares MSCI ACWI ETF (`IUSQ.DE`). The calculation uses adjusted exchange prices
 in the reporting currency. ETF costs and tracking differences affect returns.
 Currency translation does not hedge currency risk.
 
-**Risk settings** offers a custom benchmark ticker and one-, three- or five-year
-windows. Each benchmark uses one history. If the selected ticker has insufficient
+Use **Benchmark ticker** and **History window** to change the comparison or
+choose one, three or five years. **Accounts** narrows the calculation in Overview.
+Each benchmark uses one history. If the selected ticker has insufficient
 coverage, try a longer window or choose another benchmark.
 
 Coverage and exclusions appear in a compact status beside **Details**, which
 contains the sample dates, calculation basis and sources. The correlation heatmap
 is visible above the holdings risk table; **Expand** enlarges it and shows full
 names. Full names remain available on hover in compact mode. Blank cells mean
-undefined correlation, not zero. **Columns** controls the table's risk measures.
+undefined correlation, not zero. **Risk columns** controls the table's risk measures.
 Positions with no defined correlations, such as cash in the reporting currency,
 are omitted from the heatmap but remain in the risk calculations and holdings
 table. Foreign-currency cash remains visible when its FX returns vary.
+
+Open **Details** in Overview or **Metric sources & coverage** in Positions
+to see which histories entered the estimate. A cached fallback means a
+refresh failed. A partial history can be freshly retrieved while missing a
+scheduled close. Excluded histories are listed separately from included inputs.
+
+**As of** is the last observed price or exchange rate. **Confirmed through**
+is the last session covered by the evidence. **Retrieved** records when the
+provider returned the data. A current valuation can use a newer price.
+For currency conversion, check each pair and whether the calculation multiplies
+or divides by the rate. A futures proxy and the FX used for variation can
+have different dates. Foreign cash, debt and unsettled claims have separate
+roles even when they use the same history.
 
 The calculation applies **today's weights held constant** to historical weekly
 returns. It is a hypothetical allocation, not your personal historical portfolio

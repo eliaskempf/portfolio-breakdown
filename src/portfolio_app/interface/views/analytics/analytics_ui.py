@@ -47,20 +47,18 @@ def display_value(metric, key):
 
 
 def benchmark_required():
-    return format_message('Enter a benchmark ticker in Risk settings. Use {ticker} for the MSCI ACWI ETF.',
+    return format_message('Enter a benchmark ticker. Use {ticker} for the MSCI ACWI ETF.',
                           ticker=DEFAULT_BENCHMARK)
 
 
 def risk_settings(key):
-    benchmark = st.text_input(tr('Benchmark ticker'), DEFAULT_BENCHMARK, help=tr('IUSQ.DE tracks MSCI ACWI. Enter another ticker to change the comparison without adding a holding.'), key=key + '_benchmark').strip().upper()
-    years = st.selectbox(tr('History window'), [1, 3, 5], help=tr('Historical period used to estimate returns and risk; insufficient data remains visible.'), index=1,
-                         format_func=lambda years: f'{years} year' + ('s' if years != 1 else ''), key=key + '_years')
+    benchmark = st.text_input(tr('Benchmark ticker'), DEFAULT_BENCHMARK, help=tr('IUSQ.DE tracks MSCI ACWI. Enter another ticker to change the comparison without adding a holding.'), width=200, key=key + '_benchmark').strip().upper()
+    years = st.segmented_control(tr('History window'), [1, 3, 5], default=3, required=True,
+        help=tr('Historical period used to estimate returns and risk; insufficient data remains visible.'),
+        format_func={1: tr('1 year'), 3: tr('3 years'), 5: tr('5 years')}.__getitem__, key=key + '_years')
     if benchmark.startswith('MSCI:'):
         st.warning(benchmark_required())
         benchmark = ''
-    elif benchmark == DEFAULT_BENCHMARK:
-        st.caption(format_message('MSCI ACWI · ETF proxy · Adjusted prices in {reporting_currency}',
-                                  reporting_currency=reporting_currency()))
     return benchmark, years
 
 

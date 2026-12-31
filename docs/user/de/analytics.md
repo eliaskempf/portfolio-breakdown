@@ -4,7 +4,7 @@
 
 Wählen Sie in der Übersicht **Kennzahlen → Risiko berechnen**. Die Analyse verwendet die heutigen Gewichte und historische Wochenrenditen. Sie beschreibt, wie die heutige Zusammensetzung im betrachteten Zeitraum geschwankt hätte. Die persönliche historische Rendite finden Sie unter [Wertentwicklung](performance.md#performance).
 
-Die Voreinstellung vergleicht drei Jahre mit dem MSCI ACWI Net Return in Berichtswährung. Für die gemeinsame Stichprobe sind mindestens 52 Wochenrenditen erforderlich. Wird ersatzweise eine ETF-Zeitreihe verwendet, steht dies bei der Benchmark. Die Umrechnung in die Berichtswährung lässt das Währungsrisiko bestehen.
+Die Voreinstellung nutzt drei Jahre bereinigter Börsenkurse des iShares MSCI ACWI ETF (`IUSQ.DE`) in Berichtswährung. Fondskosten und Abweichungen vom Index beeinflussen die Rendite. Über **Benchmark-Ticker**, **Betrachtungszeitraum** und **Konten** ändern Sie den Vergleich und die Auswahl. Für die gemeinsame Stichprobe sind mindestens 52 Wochenrenditen erforderlich. Die Umrechnung in die Berichtswährung lässt das Währungsrisiko bestehen.
 
 Volatilität beschreibt die Schwankungsbreite. Beta misst die Sensitivität gegenüber der gewählten Benchmark. Die Korrelationsmatrix zeigt den Gleichlauf von Renditen. Ein leeres Feld bedeutet, dass die Korrelation nicht definiert oder die Datenbasis unzureichend ist.
 
@@ -13,5 +13,11 @@ Volatilität beschreibt die Schwankungsbreite. Beta misst die Sensitivität gege
 Prüfen Sie unter **Positionen** die Kennzahlen der Anlage. Achten Sie bei Durchschnittswerten auf die Abdeckung. Bei Fonds unterscheiden sich laufende Fondskosten von den Gebühren einer einzelnen Transaktion.
 
 ## Quellen {#sources}
+
+Unter **Details** in der Übersicht oder **Kennzahlen: Quellen und Abdeckung** in der Positionsliste sehen Sie die einbezogenen und ausgeschlossenen Zeitreihen. Schlägt die Aktualisierung fehl, kann die Berechnung ältere gespeicherte Daten verwenden. Auch bei einer neu abgerufenen Reihe kann ein erwarteter Schlusskurs fehlen.
+
+**Stand** nennt den letzten vorliegenden Kurs. **Bestätigt bis** zeigt, bis zu welchem Handelstag die Daten reichen. **Abgerufen** bezeichnet den Abrufzeitpunkt. Für die aktuelle Bewertung kann bereits ein neuerer Kurs vorliegen.
+
+Prüfen Sie bei einer Umrechnung jedes Währungspaar und den Rechenschritt. Der Referenzwert eines Futures und der Wechselkurs für die Variation Margin können unterschiedliche Datenstände haben. Geldbestände, Schulden und offene Forderungen erscheinen getrennt, auch wenn sie dieselbe Kursreihe verwenden.
 
 In den Kennzahlendetails stehen Datenquelle und Berechnungsgrundlage. Prüfen Sie den Datenstand und die betroffene Anteilklasse, bevor Sie eine abweichende laufende Gebühr hinterlegen.

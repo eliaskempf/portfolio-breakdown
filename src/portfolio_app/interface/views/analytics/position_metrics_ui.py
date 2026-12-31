@@ -10,6 +10,9 @@ import pandas as pd
 import streamlit as st
 
 from portfolio_app.analytics.analytics import metric_value
+from portfolio_app.interface.shared.dialog_runtime import close_dialog_button
+from portfolio_app.interface.shared.listing_picker import literal_label
+from portfolio_app.interface.views.analytics.risk_source_ui import history_notices, render_histories
 from portfolio_app.interface.views.analytics.risk_updates import view_risk
 from portfolio_app.interface.views.analytics.metric_updates import view_metrics
 from portfolio_app.interface.views.analytics.analytics_ui import (benchmark_required, benchmark_name, context_key, data_quality_caption, display_value,
@@ -40,9 +43,8 @@ def position_metric_toolbar(holdings, data_dir, *, demo=False, account_valued=No
                                     key=key + '_view', label_visibility='collapsed') or 'Holdings'
     if view in {'Holdings', 'History'}:
         return view, [], {}, None
-    panel_label = tr('Risk settings') if view == 'Risk' else tr('Columns')
-    panel_help = tr('Choose columns, benchmark and history window.') if view == 'Risk' else tr('Choose visible columns.')
-    with toolbar, st.popover(panel_label, help=panel_help, icon=':material/tune:', width='content'):
+    with st.container(horizontal=True, vertical_alignment='top'):
+        benchmark, years = risk_settings(key) if view == 'Risk' else ('', 3)
         choices = list(PRESETS[view])
         choices += (['price_book', 'price_sales', 'market_cap', 'fund_pb', 'revenue_growth',
                      'earnings_growth', 'profit_margin', 'return_equity'] if view == 'Valuation' else
@@ -61,9 +63,9 @@ def position_metric_toolbar(holdings, data_dir, *, demo=False, account_valued=No
             except (DataError, OSError) as exc:
                 st.warning(str(exc))
 
-        chosen = st.multiselect(tr('Visible metrics'), choices, help=tr('Metric columns saved for this view in this portfolio.'),
-                                format_func=LABELS.get, key=columns_key, on_change=remember_columns)
-        benchmark, years = risk_settings(key) if view == 'Risk' else ('', 3)
+        chosen = st.pills(tr('Visible metrics'), choices, selection_mode='multi', wrap=True,
+                          help=tr('Metric columns saved for this view in this portfolio.'),
+                          format_func=LABELS.get, key=columns_key, on_change=remember_columns)
     with toolbar:
         if view == 'Risk':
             reason = '' if benchmark and 'current_value_reporting' in holdings else 'Choose a benchmark and include valued holdings.'
@@ -92,13 +94,13 @@ def position_metric_toolbar(holdings, data_dir, *, demo=False, account_valued=No
             benchmark_label = benchmark_name(status.attrs.get('benchmark_symbol', benchmark))
             st.caption(format_message('{benchmark_label} · {years}-year window · {reporting_currency} weekly returns · {observations}'
                 ' common observations',
-                benchmark_label=benchmark_label, years=years, reporting_currency=reporting_currency(), observations=risk.observations))
+                benchmark_label=literal_label(benchmark_label), years=years, reporting_currency=reporting_currency(), observations=risk.observations))
             if risk.excluded:
                 st.caption(format_message('{excluded_count} instruments lack comparable history or valuation. Open data details for '
                     'exclusions.',
                     excluded_count=len(risk.excluded)))
-            if status.Status.eq('stale').any():
-                st.warning(tr('Risk estimates include cached fallback histories.'))
+            if notices := history_notices(status):
+                st.caption(' · '.join(notices))
             if risk.status == 'unavailable':
                 st.info(risk.note)
     else:
@@ -138,7 +140,11 @@ def position_metric_toolbar(holdings, data_dir, *, demo=False, account_valued=No
 def render_position_metric_sources(detail):
     if not detail:
         return
-    with st.expander(tr('Metric sources & coverage')):
+    if not st.button(tr('Metric sources & coverage'), icon=':material/receipt_long:'):
+        return
+
+    @st.dialog(tr('Metric sources & coverage'), width='large')
+    def inspect_sources():
         if 'snapshots' in detail:
             render_sources(detail['snapshots'])
         else:
@@ -146,7 +152,10 @@ def render_position_metric_sources(detail):
             st.caption(risk.note)
             if risk.excluded:
                 st.dataframe(pd.DataFrame(risk.excluded.items(), columns=['Instrument', 'Reason']), column_config=column_labels('Instrument', 'Reason'), hide_index=True)
-            st.dataframe(detail['status'], hide_index=True, width='stretch')
+            render_histories(detail['status'])
+        close_dialog_button(tr('Close sources'), key='metric_sources_close')
+
+    inspect_sources()
 
 
 def render_instrument_metrics(row, data_dir, *, demo=False):

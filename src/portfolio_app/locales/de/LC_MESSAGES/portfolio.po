@@ -15965,3 +15965,135 @@ msgstr "Bonität"
 
 msgid "{count} ETF breakdown(s) unavailable · See Exposure → ETF sources to retry"
 msgstr "ETF breakdown · {count} nicht verfügbar · Unter Exposure → ETF-Quellen erneut versuchen"
+
+msgid "Enter a benchmark ticker. Use {ticker} for the MSCI ACWI ETF."
+msgstr "Geben Sie das Kürzel der Benchmark ein. Für den MSCI ACWI ETF verwenden Sie {ticker}."
+
+msgid "1 year"
+msgstr "1 Jahr"
+
+msgid "3 years"
+msgstr "3 Jahre"
+
+msgid "5 years"
+msgstr "5 Jahre"
+
+msgid "{ratio} coverage"
+msgstr "{ratio} abgedeckt"
+
+msgid "Coverage unavailable"
+msgstr "Abdeckung unbekannt"
+
+msgid "Incomplete valuation"
+msgstr "Bewertung unvollständig"
+
+msgid "Risk coverage & sources"
+msgstr "Risiko – Abdeckung und Quellen"
+
+msgid "Futures position · no account assigned"
+msgstr "Futures-Position · kein Konto zugeordnet"
+
+msgid "Estimate unavailable"
+msgstr "Schätzung nicht verfügbar"
+
+msgid "Close sources"
+msgstr "Quellen schließen"
+
+msgid "Partial estimate"
+msgstr "Teilschätzung"
+
+msgid "Each row identifies a price or exchange rate. The last observation, confirmed session and retrieval time can differ."
+msgstr "Jede Zeile zeigt einen Kurs oder Wechselkurs. Der letzte beobachtete Kurs, der bestätigte Handelstag und der Abruf können auf verschiedene Tage fallen."
+
+msgid "Cached fallback data"
+msgstr "Ältere gespeicherte Daten"
+
+msgid "Partial history"
+msgstr "Unvollständige Kursreihe"
+
+msgid "No historical inputs available."
+msgstr "Keine historischen Daten verfügbar."
+
+msgid "modeled weight amounts (absolute)"
+msgstr "Modellgewichte in absoluten Beträgen"
+
+msgid "portfolio value"
+msgstr "Portfoliowert"
+
+msgid "known valued assets; whole-portfolio coverage unavailable"
+msgstr "bewertete Anlagen mit bekanntem Wert. Für das Gesamtportfolio ist die Abdeckung unbekannt"
+
+msgid "Role"
+msgstr "Rolle"
+
+msgid "Use"
+msgstr "Verwendung"
+
+msgid "As of"
+msgstr "Stand"
+
+msgid "Confirmed through"
+msgstr "Bestätigt bis"
+
+msgid "Operation"
+msgstr "Rechenschritt"
+
+msgid "Basis"
+msgstr "Grundlage"
+
+msgid "Provider"
+msgstr "Anbieter"
+
+msgid "Origin"
+msgstr "Ursprung"
+
+msgid "Fallback"
+msgstr "Ersatzquelle"
+
+msgid "Debt"
+msgstr "Schulden"
+
+msgid "Unsettled claim"
+msgstr "Offene Forderung"
+
+msgid "Futures risk"
+msgstr "Futures-Risiko"
+
+msgid "Variation"
+msgstr "Variation Margin"
+
+msgid "Multiply"
+msgstr "Multiplizieren"
+
+msgid "Divide"
+msgstr "Dividieren"
+
+msgid "Included"
+msgstr "Einbezogen"
+
+msgid "Excluded"
+msgstr "Ausgeschlossen"
+
+msgid "pending"
+msgstr "ausstehend"
+
+msgid "unavailable"
+msgstr "nicht verfügbar"
+
+msgid "stale"
+msgstr "veraltet"
+
+msgid "fresh"
+msgstr "neu abgerufen"
+
+msgid "provided"
+msgstr "bereitgestellt"
+
+msgid "cached"
+msgstr "gespeichert"
+
+msgid "partial"
+msgstr "unvollständig"
+
+msgid "Dates omitted"
+msgstr "Tage ohne gemeinsamen Kurs ausgelassen"
