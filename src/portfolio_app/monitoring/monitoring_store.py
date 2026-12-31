@@ -4,7 +4,7 @@ from hashlib import sha256
 import json
 from uuid import uuid4
 
-from portfolio_app.workspace.atomic_file import replace_when_readers_close, staged_text
+from portfolio_app.workspace.atomic_file import read_optional_bytes, replace_when_readers_close, staged_text
 from portfolio_app.portfolio.holdings import DataError
 from portfolio_app.monitoring.monitoring import Rule, SeriesSpec, Evaluation, retired_index, utc_now
 from portfolio_app.workspace.storage import load_finite_json, revision as file_revision, save_document
@@ -30,11 +30,13 @@ def rule_from_dict(raw):
 
 
 def load_monitoring(directory):
-    path = directory / FILE
-    if not path.exists():
+    try:
+        content = read_optional_bytes(directory / FILE)
+    except OSError as exc:
+        raise DataError('Cannot read monitoring.json. Check file access and try again.') from exc
+    if content is None:
         return empty_document(), None
     try:
-        content = path.read_bytes()
         raw = load_finite_json(content)
         if not isinstance(raw, dict) or raw.get('version') != 1:
             raise ValueError('Unsupported monitoring version')
@@ -70,7 +72,7 @@ def load_monitoring(directory):
             if state.get('condition', 'normal') not in {'normal','approaching','triggered'}:
                 raise ValueError('Invalid rule condition')
         return raw, sha256(content).hexdigest()
-    except (OSError, ValueError, TypeError, KeyError, AttributeError) as exc:
+    except (ValueError, TypeError, KeyError, AttributeError) as exc:
         raise DataError('Invalid monitoring.json; restore it from a backup. The existing file was retained.') from exc
 
 

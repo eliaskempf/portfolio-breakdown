@@ -239,6 +239,96 @@ def pending_event_id(tmp_path):
     return load_monitoring(tmp_path)[0]['events'][0]['id']
 
 
+@pytest.mark.parametrize('winerror', [5, 32, None, 87])
+def test_monitoring_read_busy_or_denied(tmp_path, pending_event_id, monkeypatch, winerror):
+    from hashlib import sha256
+    from pathlib import Path
+    from portfolio_app.workspace import atomic_file
+
+    path = tmp_path / 'monitoring.json'
+    read = Path.read_bytes
+    document = load_monitoring(tmp_path)[0]
+    document['notice_seen'].append('invented-after-edit')
+    attempts, delays = [], []
+
+    def busy(candidate):
+        if candidate == path and not attempts:
+            attempts.append(candidate)
+            error = PermissionError(errno.EACCES, 'Synthetic access conflict')
+            if winerror is not None:
+                error.winerror = winerror
+            raise error
+        return read(candidate)
+
+    def publish(delay):
+        delays.append(delay)
+        path.write_text(json.dumps(document), encoding='utf-8')
+
+    monkeypatch.setattr(Path, 'read_bytes', busy)
+    monkeypatch.setattr(atomic_file, 'sleep', publish)
+    if winerror in (5, 32) or (winerror is None and sys.platform == 'win32'):
+        loaded, revision = load_monitoring(tmp_path)
+        assert loaded == document and revision == sha256(read(path)).hexdigest()
+        assert len(delays) == 1
+    else:
+        with pytest.raises(DataError, match='Cannot read monitoring.json') as exc:
+            load_monitoring(tmp_path)
+        assert isinstance(exc.value.__cause__, PermissionError)
+        assert not delays
+    assert attempts == [path]
+
+
+def test_failed_monitoring_read_keeps_evidence_and_cannot_acknowledge(tmp_path, pending_event_id, monkeypatch):
+    from pathlib import Path
+    from portfolio_app.workspace import atomic_file
+
+    path = tmp_path / 'monitoring.json'
+    original = path.read_bytes()
+    read = Path.read_bytes
+    delays = []
+
+    def busy(candidate):
+        if candidate == path:
+            error = PermissionError(errno.EACCES, 'Synthetic access conflict')
+            error.winerror = 32
+            raise error
+        return read(candidate)
+
+    monkeypatch.setattr(Path, 'read_bytes', busy)
+    monkeypatch.setattr(atomic_file, 'sleep', delays.append)
+    with pytest.raises(DataError, match='Cannot read monitoring.json') as exc:
+        mark_events(tmp_path, [pending_event_id], acknowledge=True)
+    assert 'backup' not in str(exc.value) and isinstance(exc.value.__cause__, PermissionError)
+    assert 0 < sum(delays) < .5 and len(delays) <= 5
+    assert read(path) == original
+
+
+@pytest.mark.skipif(sys.platform != 'win32', reason='requires Windows file sharing')
+def test_monitoring_waits_for_a_windows_writer(tmp_path, pending_event_id, monkeypatch):
+    import _winapi
+    from portfolio_app.workspace import atomic_file
+
+    path = tmp_path / 'monitoring.json'
+    expected = load_monitoring(tmp_path)
+    handle = _winapi.CreateFile(str(path), _winapi.GENERIC_WRITE, 0, _winapi.NULL,
+                                _winapi.OPEN_EXISTING, 0, _winapi.NULL)
+
+    def release(delay):
+        nonlocal handle
+        _winapi.CloseHandle(handle)
+        handle = None
+
+    try:
+        with pytest.raises(PermissionError):
+            path.read_bytes()
+        monkeypatch.setattr(atomic_file, 'sleep', release)
+        assert load_monitoring(tmp_path) == expected
+        assert handle is None
+    finally:
+        if handle is not None:
+            _winapi.CloseHandle(handle)
+
+
 @pytest.mark.parametrize('winerror, transient', [(5, True), (32, True), (5, False), (None, False)])
 def test_acknowledgement_replaces_busy_monitoring_file(tmp_path, pending_event_id, monkeypatch, winerror, transient):
     from pathlib import Path
