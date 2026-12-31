@@ -122,7 +122,10 @@ def test_one_in_flight_export_per_fund_and_no_raw_cache(monkeypatch, gateway):
             download(url, holdings=Holdings(FUND, 'iShares', url, 'proxy'))
         finally:
             release.set()
-        assert first.result() == second.result()
+        original, follower = first.result(), second.result()
+        assert not original.cached and follower.cached
+        assert follower == original.reused()
+        assert follower.require() == original.require() == b'invented'
     assert len(calls) == 3
     result = read_document(url, holdings=expected)
     assert len(calls) == 4 and result.require() == b'invented' and not result.cached

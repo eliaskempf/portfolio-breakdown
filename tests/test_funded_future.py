@@ -140,7 +140,8 @@ def test_futures_beta_integration_category_and_account_filters(tmp_path):
     assert by_label(app.metric,'Subset beta').value!='—'
     contribution=next(item.value for item in app.caption if 'Portfolio contribution' in item.value)
     assert '—' not in contribution
-    accounts=by_label(app.multiselect,'Accounts')
+    accounts=by_label(app.get('button_group'),'Accounts')
+    assert any(x.startswith('__future_overlay__') for x in accounts.value)
     accounts.set_value([x for x in accounts.value if not x.startswith('__future_overlay__')]).run()
     assert not app.exception
     table=next(item.value for item in app.dataframe if 'Contribution to subset beta' in item.value)
