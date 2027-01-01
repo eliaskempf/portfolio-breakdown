@@ -59,7 +59,8 @@ def test_snapshot_then_new_trade_is_one_save_without_history_review(tmp_path, mo
     by_label(app.date_input, 'Holding as of').set_value(date(2026, 1, 1)).run()
     by_label(app.button, 'Save position').click().run()
     assert not app.exception and not app.error
-    assert not load_journal(tmp_path)[0].securities
+    starting, = load_journal(tmp_path)[0].securities
+    assert starting.active and [event.kind for event in starting.records] == ['opening']
     by_label(app.button, 'Add position').click().run()
     search(app, 'Invented starting holding')
     by_label(app.button, 'Select Invented starting holding').click().run()
@@ -429,21 +430,29 @@ def test_backfill_after_new_trade_does_not_double_count_generated_opening(tmp_pa
     enter_trade(app, 'buy', date(2024, 2, 2), '1', '10')
     by_label(app.button, 'Save purchase').click().run()
     from test_history_ui import transaction_rows, edit_selection
-    assert list(transaction_rows(tmp_path).Transaction) == ['Buy']
+    assert list(transaction_rows(tmp_path).Transaction) == ['Opening position', 'Buy']
     by_label(app.button, 'Review against portfolio').click().run()
     assert balance_values(app, 'after') == ['11', '€110.00', '€10.00']
     edit_selection(app)
-    assert list(app.dataframe[0].value.Transaction) == ['Buy']
+    assert list(app.dataframe[0].value.Transaction) == ['Opening position', 'Buy']
     by_label(app.button, 'Back to transactions').click().run()
     enter_trade(app, 'buy', date(2024, 2, 1), '10', '10')
     by_label(app.button, 'Save and review').click().run()
-    assert balance_values(app, 'before') == balance_values(app, 'after') == ['11', '€110.00', '€10.00']
     assert any('saved opening balance excluded' in w.value for w in app.warning)
-    edit_selection(app, omitted=[1])
+    assert not any(b.label == 'Apply history' for b in app.button)
+    by_label(app.checkbox, 'Zero holdings before the first transaction').check().run()
+    assert balance_values(app, 'before') == balance_values(app, 'after') == ['11', '€110.00', '€10.00']
+    edit_selection(app)
+    grid = next(item for item in app.dataframe if 'Include' in item.value)
+    assert list(grid.value.Include) == [False, True, True]
+    app.session_state[grid.proto.id.split('-', 2)[2]] = {
+        'edited_rows': {0: {'Include': True}, 2: {'Include': False}}, 'added_rows': [], 'deleted_rows': []}
+    app.run()
     by_label(app.button, 'Review against portfolio').click().run()
     assert balance_values(app, 'after') == ['11', '€110.00', '€10.00']
     by_label(app.button, 'Back to transactions').click().run()
     by_label(app.button, 'Review against portfolio').click().run()
+    by_label(app.checkbox, 'Zero holdings before the first transaction').check().run()
     by_label(app.button, 'Apply history').click().run()
     assert not app.exception and not app.error
     book, = load_journal(tmp_path)[0].securities
@@ -568,7 +577,8 @@ def test_later_trade_defaults_to_direct_save_after_setting_opening_date(tmp_path
     by_label(app.button, 'Save opening balance').click().run()
     row, = read_snapshot(path).holdings.itertuples()
     assert (row.holdings_confirmed_on, row.shares, row.acquisition_price) == ('2024-02-01', 1500, 100)
-    assert not load_journal(tmp_path)[0].securities
+    starting, = load_journal(tmp_path)[0].securities
+    assert starting.active and [event.kind for event in starting.records] == ['opening']
     assert any('1,500 → 2,500' in m.value for m in app.markdown)
     by_label(app.button, 'Save purchase').click().run()
     assert not app.exception and not app.error
@@ -623,7 +633,8 @@ def test_opening_must_precede_sale_without_switching_to_history(tmp_path):
     assert len(app.date_input) == 1
     by_label(app.button, 'Record as new sale').click().run()
     assert not any(b.label == 'Set opening balance' for b in app.button)
-    assert not load_journal(tmp_path)[0].securities
+    starting, = load_journal(tmp_path)[0].securities
+    assert starting.active and [event.kind for event in starting.records] == ['opening']
     by_label(app.button, 'Save sale').click().run()
     assert not app.exception and not app.error
     book, = load_journal(tmp_path)[0].securities

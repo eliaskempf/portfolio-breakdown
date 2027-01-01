@@ -150,6 +150,21 @@ previous chart range and category.
 
 ## Personal history {#personal-history}
 
+Suppose 50 units cost €150 each, closed at €180 on the first day and closed at
+€190 the next day. Both records give €9,500 ending value and €2,000 known gain.
+
+| Starting evidence | Payment | Gain already present at the start | Period gain |
+| --- | ---: | ---: | ---: |
+| First purchase from zero, no fees | €7,500 | €0 | €2,000 |
+| Confirmed holding at the first close | None | €1,500 | €500 |
+
+A later purchase leaves these earlier figures intact. The holding date supplies
+no information about earlier cash flows. A missing opening price can prevent a
+return calculation even when the acquisition cost is known. Missing acquisition
+FX can instead leave gain on cost unknown while the market return remains available.
+A replacement interrupts returns across that date. Start a new interval at the
+confirmed close to measure subsequent changes.
+
 CSV, PDF and manually entered transactions use the same history and controls.
 Source details are available with each transaction; they do not change its
 calculations or editability. Exchanges and transfers are single economic events

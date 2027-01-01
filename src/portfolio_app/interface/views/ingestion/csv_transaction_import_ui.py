@@ -252,7 +252,27 @@ def _select_transactions(directory, *, demo):
             if r.identity in selected and r.facts['event_type'] in ('opening', 'checkpoint')}
         needs_start = [p for p in sorted(positions) if p not in supplied_starts and
             (p not in books or not any(e.kind in ('opening', 'checkpoint') for e in selected_events(books[p])))]
+        from portfolio_app.ledger.security_history import CONFIRMED_SOURCES
+        from portfolio_app.ingestion.transaction_matching import holding_label
+        replaced = []
         zero = False
+        for pos in sorted(positions & books.keys()):
+            for opening in selected_events(books[pos]):
+                if opening.source not in CONFIRMED_SOURCES:
+                    continue
+                new = [event for r, event in valid if r.identity not in active and
+                       any(mapping.get(pair) == pos for pair in r.pairs)]
+                supply = any(e.kind == 'opening' for e in new)
+                if not supply and not any(e.date <= opening.date and e.kind != 'checkpoint' for e in new):
+                    continue
+                name = holding_label(proposed_holdings.loc[proposed_holdings.position_id.eq(pos)].iloc[0])
+                label = format_message('Replace the opening for {name} on {date}', name=name, date=opening.date)
+                if not supply:
+                    label += ' · ' + tr('Zero holdings before the first transaction')
+                if control(st.checkbox, label, key=token+'replace_'+opening.id):
+                    replaced.append(opening.id)
+                    if not supply:
+                        zero = True
         if needs_start:
             names = proposed_holdings.set_index('position_id')['name']
             start = control(st.radio, format_message('Starting balance · {names}', names=', '.join(names[p] for p in needs_start)),
@@ -262,7 +282,7 @@ def _select_transactions(directory, *, demo):
         # Collapse multiple owned locations only for genuinely unmapped legacy
         # files; existing bindings and linked cash keep their reviewed semantics.
         aggregate = tuple(sorted({a for a, _ in mapping})) if len({a for a, _ in mapping}) > 1 and not any(b.custody_id for b in books.values() if b.position_id in positions) else ()
-        options = dict(selected_ids=selected, starts_at_zero=zero, allow_incomplete=True,
+        options = dict(selected_ids=selected, starts_at_zero=zero, replace_openings=tuple(replaced), allow_incomplete=True,
                        correction_ids=corrections, keep_ids=keep_ids, reconsider_ids=reconsider_ids, aggregate_accounts=aggregate)
         blockers = []
         if errors:
@@ -420,6 +440,8 @@ def _review_import(directory, draft):
         if preview is None:
             preview = prepare_import(journal, holdings, draft['rows'], draft['mapping'], target=target,
                 historical=ObservationFX(observations), include_activity=True, **options(excluded))
+        if 'Saved opening excluded from reconstructed history.' in preview.warnings:
+            warnings.warning(tr('Saved opening excluded from reconstructed history.'))
         if preview.matches:
             from portfolio_app.interface.views.ingestion.transaction_checklist import similar_rows
             matches = similar_rows(preview, draft['rows'], eligible, order)

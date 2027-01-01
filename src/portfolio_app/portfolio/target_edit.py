@@ -79,7 +79,11 @@ def prepare_target_edit(directory, config, scope, *, market=False, exposure_resu
         files = (*FILES, 'futures-sandbox.json', 'leverage-settings.json') if market else FILES
         stamps = {name: revision(directory/name) for name in files}
         snapshot = read_snapshot(directory/'holdings.csv')
-        holdings = target_holdings(snapshot.holdings)
+        from portfolio_app.ledger.account_journal import load_journal
+        from portfolio_app.ledger.security_history import effective_holdings
+        journal, _ = load_journal(directory)
+        holdings = target_holdings(effective_holdings(snapshot.holdings, journal.securities)
+                                   if journal.securities else snapshot.holdings)
         current = load_allocation(directory/'allocation.yaml', holdings)
         legacy_view = current is None and (config is None or config == migration_preview(holdings)[0])
         empty_hierarchy = current is not None and not current.buckets and current == config and not scope

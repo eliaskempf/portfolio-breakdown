@@ -126,7 +126,9 @@ def render_import(path, snapshot, funds, *, demo=False):
     uploads = import_files()
     if not uploads:
         return
+    from portfolio_app.workspace.storage import revision
     st.session_state.setdefault('import_revision', snapshot.revision)
+    st.session_state.setdefault('import_snapshot_journal', revision(path.parent / 'account-journal.json'))
     drafts = []
     failed = False
     awaiting_units = False
@@ -165,7 +167,10 @@ def render_import(path, snapshot, funds, *, demo=False):
                 with st.expander(tr('Optional identifiers, snapshot prices and buy-ins')):
                     mapping.update(_mapping_controls([field for field in FIELD_LABELS if field not in {'name', 'shares', 'account'}],
                                                      table, suggestions, prefix))
-                defaults = {}
+                from datetime import date
+                confirmed = review_control(st.date_input, tr('Holding as of'), value=None, max_value=date.today(),
+                                           key=prefix+'confirmed', help=tr('Leave blank for undated holdings without performance history.'))
+                defaults = {'holdings_confirmed_on': confirmed.isoformat() if confirmed else ''}
                 with st.expander(tr('Optional values for blank cells')):
                     st.caption(tr('These values apply to this file only. Leave unknown information blank.'))
                     for field, label in [('account', 'Account / depot for this file'), ('price_currency', 'Snapshot currency'),
@@ -206,7 +211,7 @@ def render_import(path, snapshot, funds, *, demo=False):
             for warning in draft.warnings:
                 st.warning(warning)
     if not draft.positions.empty:
-        st.dataframe(draft.positions[['name', 'shares', 'account', 'isin', 'wkn', 'ticker', 'manual_price',
+        st.dataframe(draft.positions[['name', 'shares', 'holdings_confirmed_on', 'account', 'isin', 'wkn', 'ticker', 'manual_price',
                                      'manual_price_currency', 'manual_price_date', 'acquisition_price', 'acquisition_currency']],
                      hide_index=True, width='stretch')
         priced = draft.positions.manual_price.ne('').sum()
@@ -221,6 +226,7 @@ def render_import(path, snapshot, funds, *, demo=False):
     if submit:
         try:
             save_import(path, draft, expected_revision=st.session_state['import_revision'],
+                        expected_journal_revision=st.session_state['import_snapshot_journal'],
                         validate=lambda frame: validate_fund_listings(frame, funds))
         except (DataError, OSError) as exc:
             st.error(str(exc))

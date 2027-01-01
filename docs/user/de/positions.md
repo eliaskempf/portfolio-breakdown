@@ -32,6 +32,10 @@ Kennen Sie nur den Bestand, geben Sie die Stückzahl und wahlweise die durchschn
 
 Unter **Positionen** können Sie über die weiteren Aktionen mehrere Bestände aktualisieren. Tragen Sie die Stückzahlen und gegebenenfalls Einstandskosten ein. In der Vorschau sehen Sie die Abweichungen vom gespeicherten Bestand. Das Speichern ersetzt die eingegebenen Bestände. Für einen Kauf mit eigener Buchung verwenden Sie die Transaktionserfassung. Bei einem verknüpften Konto führt die Bestandsverwaltung zum zuständigen Kontoauszug oder Verlauf.
 
+Über **Bestände mit Stichtag prüfen** können Sie ältere Bestände übernehmen. Prüfen Sie für jedes Depot Stichtag, Stückzahl und Kosten. Wählen Sie nur bestätigte Zeilen und dann **Ausgewählte Anfangsbestände übernehmen**. Bei offenen Buchungen prüfen Sie zuerst den Verlauf unter **Transaktionen**. Bei fehlendem Stichtag können Sie das bestätigte Datum in der Tabelle ergänzen.
+
+Für einen späteren Bestandsabgleich wählen Sie einen Stichtag nach der letzten Buchung. Nur geänderte Zeilen werden gespeichert. Der neue Gesamtbestand ersetzt die verbleibenden Lose. Die Rendite über diesen Wechsel bleibt offen. Für die Korrektur eines Fehlers bearbeiten Sie den ursprünglichen Eintrag unter **Transaktionen** und prüfen die Auswirkungen auf spätere Buchungen. Unter **Details** ändern Sie die Stammdaten.
+
 ## Kauf oder Verkauf buchen {#purchases-single}
 
 Unter **Position hinzufügen** öffnet sich auch bei der Ersteinrichtung das Kaufformular. Geben Sie das ursprüngliche Handelsdatum an. Prüfen Sie beim ausgewählten Instrument Börse, Ticker und Handelswährung. Geben Sie Ausführungstag, Stückzahl, Preis und Gebühren ein. Mit dem Speichern entstehen die Position und ihre Kaufbuchung zusammen. Bei einem weiteren Kauf derselben Anlage wählen Sie die vorhandene Position im richtigen Depot. Legen Sie einen separaten Bestand an, wenn der Kauf zu einem anderen Konto oder Portfolio gehört.
@@ -40,7 +44,7 @@ In den Positionsdetails können Sie weitere Käufe und Verkäufe buchen. Bei ein
 
 ## Vorhandenen Bestand erfassen {#edit}
 
-Über **Ohne Kaufhistorie erfassen** geben Sie den Gesamtbestand an einem Stichtag ein. Einstandskosten helfen bei der Gewinnberechnung. Für den Renditeverlauf ergänzen Sie unter **Transaktionen** die Käufe oder einen Anfangsbestand. Mit **Kauf erfassen** kehren Sie zu Ihren Kaufangaben zurück. Die Suche findet neue und gespeicherte Anlagen, auch über Namen ohne Ticker. Bei einem Neukauf mit mehreren passenden Beständen wählen Sie das Zielkonto. Bei einem Bestand ohne Stichtag prüfen Sie zuerst, ob der Kauf bereits im Bestand enthalten ist.
+Über **Ohne Kaufhistorie erfassen** geben Sie den Gesamtbestand an einem Stichtag ein. Einstandskosten helfen bei der Gewinnberechnung. Beim Speichern entsteht unter **Transaktionen** ein Anfangsbestand zum Tagesende. Die Renditeberechnung beginnt mit dem Schlusswert am Stichtag, auch ohne späteren Kauf. Frühere Renditen bleiben ohne Belege unbekannt. Die Einbuchung löst keine Zahlung aus. Ein verknüpftes Konto berücksichtigt erst spätere Zahlungen. Mit **Kauf erfassen** kehren Sie zu Ihren Kaufangaben zurück. Die Suche findet neue und gespeicherte Anlagen, auch über Namen ohne Ticker. Bei einem Neukauf mit mehreren passenden Beständen wählen Sie das Zielkonto. Bei einem Bestand ohne Stichtag prüfen Sie zuerst, ob der Kauf bereits im Bestand enthalten ist.
 
 Verwenden Sie für Zielgewichte und Rebalancing Kategorien. Das ältere Portfolio-Feld kann Bestände im selben Konto trennen. Ohne Kategoriebaum lässt sich das Exposure nach diesem Feld filtern.
 
@@ -82,7 +86,7 @@ Wenn Sie einen bereits übernommenen Kauf oder Verkauf bearbeiten, zeigt **Besta
 
 Für Geschäfte nach dem Bestandsstichtag sind **Kauf speichern** und **Verkauf speichern** auch ohne frühere Buchungen voreingestellt, sofern keine Buchungen offen sind. Sie aktualisieren den Bestand direkt. Das gilt auch für neue Geschäfte nach der Übernahme des Verlaufs. Mit **Als früheres Geschäft nachtragen**, **Als neuen Kauf erfassen** oder **Als neuen Verkauf erfassen** wechseln Sie die Vorschau. Ihre Eingaben bleiben erhalten. Während des Abgleichs und bei Geschäften bis einschließlich zum Bestandsstichtag ändert sich der Bestand erst mit **Verlauf übernehmen**.
 
-Ohne Stichtag ist unklar, ob das Geschäft bereits im Bestand enthalten ist. Wählen Sie für einen neuen Kauf oder Verkauf **Anfangsbestand festlegen** und geben Sie einen Tag vor dem Handelstag an, an dem Sie die angezeigte Stückzahl hielten. **Anfangsbestand speichern** speichert nur den Stichtag. Stückzahl und Anschaffungskosten bleiben unverändert. Prüfen Sie anschließend Ihren Entwurf und wählen Sie **Kauf speichern** oder **Verkauf speichern**. Der Stichtag bleibt auch dann gespeichert, wenn Sie das Geschäft abbrechen. Steht der Abgleich eines Anfangsbestands noch aus, können Sie unter **Speichern und abgleichen** beide Buchungen gemeinsam prüfen.
+Ohne Stichtag ist unklar, ob das Geschäft bereits im Bestand enthalten ist. Wählen Sie für einen neuen Kauf oder Verkauf **Anfangsbestand festlegen** und geben Sie einen Tag vor dem Handelstag an, an dem Sie die angezeigte Stückzahl hielten. **Anfangsbestand speichern** übernimmt den Bestand zum Tagesende in den Verlauf. Stückzahl und Anschaffungskosten bleiben unverändert. Prüfen Sie anschließend Ihren Entwurf und wählen Sie **Kauf speichern** oder **Verkauf speichern**. Der Stichtag bleibt auch dann gespeichert, wenn Sie das Geschäft abbrechen. Steht der Abgleich eines Anfangsbestands noch aus, können Sie unter **Speichern und abgleichen** beide Buchungen gemeinsam prüfen.
 
 Fehlen die früheren Belege, können Sie unter **Sonstige Transaktion → Einbuchung (Anfangsbestand)** den bekannten Bestand zum Stichtag und die vorhandenen Einstandskosten erfassen. Im Abgleich finden Sie diese Funktion unter **Auswahl bearbeiten → Anfangsbestand einbuchen**. Für einen tatsächlichen Zugang von außen wählen Sie **Einlieferung**.
 
@@ -90,7 +94,7 @@ Bei einem PDF-Import von Consorsbank-Kauf- und Verkaufsabrechnungen wählen Sie 
 
 Automatisch übernommene Bestände bleiben in der Transaktionsliste und bei der Auswahl ausgeblendet. Eine selbst erfasste **Einbuchung (Anfangsbestand)** erscheint in der Liste. Solange gespeicherte Transaktionen auf die Übernahme warten, steht **Mit dem Portfolio abgleichen** über der Liste.
 
-Für eine Bestandskorrektur bei aktivem Verlauf wählen Sie **Position bearbeiten → Bestand korrigieren**. Geben Sie Stichtag, Gesamtmenge und Anschaffungskosten ein. Mit **Korrektur prüfen** sehen Sie den neuen Bestand. Erst **Korrektur übernehmen** beginnt einen neuen Zeitraum. Frühere Transaktionen bleiben gespeichert.
+Für einen späteren Bestandsabgleich bei aktivem Verlauf wählen Sie **Position bearbeiten → Bestand ersetzen**. Geben Sie Stichtag, Gesamtmenge und Anschaffungskosten ein. Mit **Ersatzbestand prüfen** sehen Sie den neuen Bestand. Erst **Ersatzbestand übernehmen** beginnt einen neuen Zeitraum. Frühere Transaktionen bleiben gespeichert.
 
 Wählen Sie bei einer einzelnen Transaktion **Bearbeiten**, um die Quelle, eine vorhandene CSV-Referenz und weitere Angaben zu sehen oder die Buchung zu korrigieren. Bei Verkäufen ermittelt die App die Kosten der abgegangenen Stücke nach FIFO. Umbuchungen zwischen Depots können den bisherigen Einstand erhalten. Ein Anfangsbestand ohne bekannte Kosten lässt daher die betreffenden monetären Gewinne offen. Zahlungsdatum, Ausführungstag und die Reihenfolge mehrerer Vorgänge am selben Tag sind unterschiedliche Angaben.
 

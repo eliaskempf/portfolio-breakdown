@@ -55,9 +55,11 @@ Für einen Umzug beenden Sie die laufende App und sichern den gesamten bisherige
 
 ### Verlauf, Futures und Konten {#futures-and-account-records-development}
 
-Die Positionsübersicht in `holdings.csv` enthält den aktuellen Bestand. Je nach genutzter Funktion gehören weitere Dateien zum selben Arbeitsbereich. Das Kontojournal enthält unter anderem Kontrakte, Buchungen, Korrekturen und die Zuordnung von Guthaben. Historische Marktbeobachtungen und die gesondert archivierten Abrechnungskurse gehören ebenfalls zur Sicherung. Ein gerollter oder geschlossener Kontrakt kann weiterhin für die vergangene Wertentwicklung erforderlich sein.
+Die Datei `holdings.csv` enthält Stammdaten und ursprüngliche Bestandsangaben. Bei aktivem Verlauf liefert das Journal Stückzahl und Kosten. Je nach genutzter Funktion gehören weitere Dateien zum selben Arbeitsbereich. Das Kontojournal enthält unter anderem Kontrakte, Buchungen, Korrekturen und die Zuordnung von Guthaben. Historische Marktbeobachtungen und die gesondert archivierten Abrechnungskurse gehören ebenfalls zur Sicherung. Ein gerollter oder geschlossener Kontrakt kann weiterhin für die vergangene Wertentwicklung erforderlich sein.
 
 ### Kompatibilität historischer Buchungen {#transaction-history-compatibility}
+
+Das Öffnen eines älteren Portfolios übernimmt keine Bestände automatisch. Sichern Sie vor der Übernahme den gesamten Arbeitsbereich. Bestätigte Anfangsbestände verwenden mindestens Journalversion 5 und behalten höhere Versionen bei. Die Versionen 1 bis 9 bleiben lesbar. Bei einem unterbrochenen Speichervorgang stellt die App beim nächsten Zugriff den vorherigen Stand wieder her. Prüfen Sie nach einer externen Änderung beide Dateien und stellen Sie die vollständige Sicherung separat wieder her.
 
 Das Zusammenfassen von Futures-Anlagen zu einer Strategie erfordert mindestens Journalversion 8. Die Trennung einer Strategie erhält den Verlauf und die Journalversion. Ziele für Sicherheiten und Finanzierungsregeln stehen separat in `futures-policy.json`.
 

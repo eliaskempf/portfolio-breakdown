@@ -4,7 +4,7 @@ from dataclasses import replace
 from uuid import NAMESPACE_URL, uuid5
 
 from portfolio_app.portfolio.holdings import DataError
-from portfolio_app.ledger.security_history import affected_positions, selected_events
+from portfolio_app.ledger.security_history import CONFIRMED_SOURCES, affected_positions, selected_events
 
 
 class OrderReviewRequired(DataError):
@@ -71,6 +71,25 @@ def order_conflicts(journal, books):
 
 
 def validate_order(journal, books):
+    books = tuple(books)
+    # A confirmed close already includes all movements that day, even those
+    # recorded on a counterparty. Preserve accepted legacy ordering on reload.
+    accepted = {i for book in journal.securities for i in book.active_ids}
+    entries = [(book, e) for book in books for e in selected_events(book)]
+    starts = {b.position_id: e for b, e in entries if e.kind == 'opening' and e.source in CONFIRMED_SOURCES}
+    closes = {(b.position_id, e.date): e for b, e in entries if e.source == 'confirmed_replacement'}
+    if starts or closes:
+        for book, event in entries:
+            if event.kind in ('note', 'cost'):
+                continue
+            for key in affected_positions(book, event):
+                start = starts.get(key)
+                if start and (event.date <= start.date or event.kind == 'opening' and event.source != 'balance_correction'):
+                    if event.id != start.id and not {event.id, start.id} <= accepted:
+                        raise DataError('This balance already includes earlier trades. Use Edit selection to exclude it or the overlapping trades.')
+                close = closes.get((key, event.date))
+                if close and event.id != close.id and not {event.id, close.id} <= accepted:
+                    raise DataError('A replacement balance covers the entire day. Exclude it or the same-day entries.')
     conflicts = order_conflicts(journal, books)
     if conflicts:
         raise OrderReviewRequired(conflicts)

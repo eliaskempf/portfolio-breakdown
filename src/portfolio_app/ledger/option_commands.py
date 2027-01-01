@@ -1,7 +1,6 @@
 """Reviewed option lifecycle commands. Return immutable journal candidates for one save."""
 
 from dataclasses import replace
-from datetime import date, timedelta
 from uuid import uuid4
 
 from portfolio_app.derivatives.derivative_types import ZERO, decimal, money
@@ -101,8 +100,7 @@ def deliver(
     net to the same signed option transfer, with the cover price retained as evidence.
     """
     from portfolio_app.ledger.history_commands import book_for, proposed_journal
-    from portfolio_app.ledger.security_history import opening_costs
-    from portfolio_app.performance.cost_basis import opening_cost_row
+    from portfolio_app.ledger.security_history import recorded_balance
 
     balance = replay(journal, as_of=day).options.get((strategy_id, contract_id))
     if type(count) is not int or count <= 0 or balance is None or count > abs(balance.quantity):
@@ -158,24 +156,27 @@ def deliver(
         raise DataError('Choose the exact underlying holding.')
     row = selected.iloc[0]
     book = book_for(journal, row)
+    if book.active and not book.account_id and all(e.kind in ('opening', 'checkpoint') for e in selected_events(book)):
+        # Delivery identifies the broker explicitly. No prior payment can move accounts.
+        book = replace(book, account_id=strategy.account_id)
     if book.active and book.account_id != strategy.account_id:
         raise DataError('Select a holding linked to this broker account.')
+    if book.active and any(e.kind in ('opening', 'checkpoint') and e.date >= day for e in selected_events(book)):
+        raise DataError('Confirm the share balance date before delivery.')
     if not book.active:
         if book.records:
             raise DataError('Resolve pending share history first.')
         stamp = row.get('holdings_confirmed_on', '') or opening_date
-        quantity = decimal(row.shares)
-        if not quantity:
-            stamp = (date.fromisoformat(day) - timedelta(days=1)).isoformat()
-        if not stamp or stamp >= day:
+        quantity, costs = recorded_balance(row, None)
+        if not stamp or stamp >= day or any(part.get('date', '') > stamp for part in costs):
             raise DataError('Confirm the share balance date before delivery.')
         start = SecurityEvent(
             uuid4().hex,
             'opening',
             stamp,
             quantity=quantity,
-            costs=opening_costs(opening_cost_row(row), quantity) if quantity else (),
-            source='holding_snapshot' if quantity else 'confirmed_zero_start',
+            costs=costs if quantity else (),
+            source='holding_snapshot',
         )
         book = replace(append_evidence(book, (start,)), account_id=strategy.account_id, active_ids=(start.id,))
     record = SecurityEvent(

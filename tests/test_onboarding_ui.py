@@ -212,7 +212,10 @@ def test_guided_categories_targets_and_first_physical_position(tmp_path):
     assert row.manual_price == 2000.
     assert value_holdings(saved, PriceService(UnavailableProvider())).current_value_reporting.iloc[0] == 5000.
     assert app.session_state['onboarding_step'] == 'done'
-    assert not list(personal.glob('*.json'))
+    from portfolio_app.ledger.account_journal import load_journal
+    book, = load_journal(personal)[0].securities
+    assert book.position_id == row.position_id and book.active
+    assert book.records[0].kind == 'opening' and book.records[0].quantity == 2.5
 
 
 def test_guided_first_purchase_can_use_original_date(tmp_path):
@@ -317,7 +320,7 @@ def test_physical_unit_change_clears_amounts_and_edit_keeps_unit(tmp_path):
     position_action(app, 'Edit position')
     assert by_label(app.selectbox, 'Quantity unit').disabled
     assert by_label(app.selectbox, 'Quantity unit').value == 'grams'
-    by_label(app.button, 'Save position').click().run()
+    by_label(app.button, 'Save valuation').click().run()
     assert not app.exception
     assert read_snapshot(personal / 'holdings.csv').holdings.manual_price.iloc[0] == 60.
 
@@ -401,7 +404,7 @@ def test_physical_gold_spot_save_edit_and_explicit_manual_switch(tmp_path):
     assert by_label(app.selectbox, 'Quantity unit').disabled
     by_label(app.selectbox, 'Valuation method').set_value('Manual price').run()
     by_label(app.number_input, 'Current unit price (optional)').set_value(60000.)
-    by_label(app.button, 'Save position').click().run()
+    by_label(app.button, 'Save valuation').click().run()
     assert not app.exception and not app.error
     saved = read_snapshot(personal / 'holdings.csv').holdings
     assert saved.price_source.tolist() == ['']
@@ -410,7 +413,7 @@ def test_physical_gold_spot_save_edit_and_explicit_manual_switch(tmp_path):
     position_action(app, 'Edit position')
     assert by_label(app.selectbox, 'Valuation method').value == 'Manual price'
     by_label(app.selectbox, 'Valuation method').set_value('Gold spot price').run()
-    by_label(app.button, 'Save position').click().run()
+    by_label(app.button, 'Save valuation').click().run()
     assert not app.exception and not app.error
     saved = read_snapshot(personal / 'holdings.csv').holdings
     assert saved.price_source.tolist() == ['gold_spot'] and saved.manual_price.isna().all()

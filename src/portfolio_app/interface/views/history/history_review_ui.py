@@ -118,7 +118,9 @@ def render_history_review(build_preview, *, key, apply, keep, removal=False, app
     with balances:
         unchanged, quantity_warning = holding_balances(
             preview.comparisons, preview.known_positions, key+'balances')
-        if not removal and not correction:
+        if correction or removal:
+            purchase_details(preview.comparisons, preview.known_positions, key)
+        else:
             from portfolio_app.interface.views.history.review_transactions import render_review_transactions
             from portfolio_app.ingestion.transaction_matching import holding_label
             from portfolio_app.ledger.review_activity import reviewed_activity

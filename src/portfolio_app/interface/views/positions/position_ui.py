@@ -552,6 +552,7 @@ def render_position_form(path, snapshot, funds, *, demo=False, allocation=None, 
     editing = action == "Edit position"
     position_id = None
     purchase = False
+    metadata_only = False
     if not editing and st.session_state.get('position_edit_option_contracts'):
         from portfolio_app.interface.views.derivatives.option_entry_ui import option_entry
         return option_entry(path.parent, snapshot, allocation, demo=demo)
@@ -568,28 +569,32 @@ def render_position_form(path, snapshot, funds, *, demo=False, allocation=None, 
         from portfolio_app.ledger.security_history import effective_holdings
         history_journal, _ = load_journal(path.parent)
         if any(b.position_id == position_id and b.active for b in history_journal.securities):
-            if is_unit_based_physical(row):
-                view = st.segmented_control(tr('Edit position'), ['Valuation', 'Transactions'], format_func=option_labels(), default='Valuation',
-                    required=True, key=f'position_edit_fields_active_view_{position_id}')
-                if view == 'Valuation':
-                    _edit_physical_valuation(path, snapshot, row)
-                    return True
-            from portfolio_app.interface.views.history.history_ui import discard_position_history_draft, render_position_history
-            current = effective_holdings(holdings, history_journal.securities)
-            render_position_history(path.parent, current.loc[current.position_id == position_id].iloc[0],
-                                    editing_position=True)
-            if st.button(tr('Close position editor'), help=tr('Close without saving this transaction.'),
-                         on_click=discard_position_history_draft, args=(path.parent, position_id)):
-                _clear_editor()
-                st.rerun()
-            return True
+            physical = is_unit_based_physical(row)
+            choices = ['Valuation', 'Transactions', 'Details'] if physical else ['Transactions', 'Details']
+            view = st.segmented_control(tr('Edit position'), choices, format_func=option_labels(), default=choices[0],
+                required=True, key=f'position_edit_fields_active_view_{position_id}')
+            if view == 'Valuation':
+                _edit_physical_valuation(path, snapshot, row)
+                return True
+            if view == 'Transactions':
+                from portfolio_app.interface.views.history.history_ui import discard_position_history_draft, render_position_history
+                current = effective_holdings(holdings, history_journal.securities)
+                render_position_history(path.parent, current.loc[current.position_id == position_id].iloc[0],
+                                        editing_position=True)
+                if st.button(tr('Close position editor'), help=tr('Close without saving this transaction.'),
+                             on_click=discard_position_history_draft, args=(path.parent, position_id)):
+                    _clear_editor()
+                    st.rerun()
+                return True
+            metadata_only = True
         from portfolio_app.portfolio.csv_summary import CostRow, source_for
         row = CostRow(row.to_dict(), source_for(row))
         identity = row["id"]
         raw = read_opening(path, snapshot.revision, position_id)
         row.update({key: raw.get(key, "") for key in ("shares", "acquisition_price")})
-        render_purchase_history(row)
-        if row.get('balance_replaced_at') and row.get('purchase_history'):
+        if not metadata_only:
+            render_purchase_history(row)
+        if not metadata_only and row.get('balance_replaced_at') and row.get('purchase_history'):
             st.caption(tr('The current quantity was replaced from a balance snapshot. Retained purchase batches are not a complete ledger.'))
     else:
         from portfolio_app.interface.views.positions.position_type_ui import position_type
@@ -635,7 +640,7 @@ def render_position_form(path, snapshot, funds, *, demo=False, allocation=None, 
         # search and amount widgets while Streamlit reconciles the dialog.
         context_row = st.container(horizontal=True, vertical_alignment='center')
         if not purchase:
-            context_row.caption(tr('This saves the total you held. To track returns, add the purchases or a starting position in Transactions.'))
+            context_row.caption(tr('Performance starts at the closing value on the holding date. Earlier returns are unknown.'))
         elif st.session_state.get('onboarding_step') == 'position':
             context_row.caption(tr('2 of 2 · Use the original trade date to include earlier performance.'), width='content')
             if not physical and context_row.button(tr('Import transaction CSV'), type='tertiary'):
@@ -731,10 +736,12 @@ def render_position_form(path, snapshot, funds, *, demo=False, allocation=None, 
     if st.session_state.get("position_edit_context") != context:
         st.session_state["position_edit_context"] = context
         st.session_state["position_edit_revision"] = snapshot.revision
+        from portfolio_app.workspace.storage import revision as document_revision
+        st.session_state["position_edit_fields_journal_revision"] = document_revision(path.parent / "account-journal.json")
     if st.session_state["position_edit_revision"] != snapshot.revision:
         _reload_stale_position(action)
         return
-    if purchase:
+    if not editing:
         from portfolio_app.ledger.account_journal import load_journal
         from portfolio_app.workspace.storage import revision as file_revision
         trade_journal, trade_revision = load_journal(path.parent)
@@ -808,7 +815,12 @@ def render_position_form(path, snapshot, funds, *, demo=False, allocation=None, 
                 pricing_box=entry_controls if chosen and not st.session_state.get(prefix + 'rename') else None,
                 quantity_unit=quantity_unit if physical else row.get('quantity_unit', ''), ticker=ticker,
             )
+        cash_account_id = ''
         with amounts_slot:
+            if not editing and trade_journal.accounts and not searching and details.get('instrument_type') != 'cash':
+                accounts = {'': tr('Do not change cash balances'), **{a.id:a.name for a in trade_journal.accounts}}
+                cash_account_id = st.selectbox(tr('Linked cash account'), list(accounts), format_func=accounts.get,
+                    key=prefix+('purchase_cash' if purchase else 'holding_cash'))
             if purchase:
                 from portfolio_app.interface.views.positions.trade_entry_ui import trade_inputs
                 trade_event, trade_error = trade_inputs(purchase_prefix, trade_journal)
@@ -819,6 +831,8 @@ def render_position_form(path, snapshot, funds, *, demo=False, allocation=None, 
                 amount_errors = [trade_error] if trade_error else []
                 if trade_error and (st.session_state.get(purchase_prefix+'trade_quantity') or st.session_state.get(purchase_prefix+'trade_price')):
                     st.caption(trade_error)
+            elif metadata_only:
+                shares, buy_in, currency, amount_errors = None, None, '', []
             else:
                 amounts = None
                 if not editing:
@@ -832,12 +846,15 @@ def render_position_form(path, snapshot, funds, *, demo=False, allocation=None, 
         from portfolio_app.interface.views.workspace.currency_ui import cost_conversion_controls, ui_prices
         parts, conversion_error = [], None
         unchanged_cost = False
-        if not amount_errors and not purchase:
+        if not amount_errors and not purchase and not metadata_only:
             try:
                 cost_row = dict(shares=shares, acquisition_price=buy_in,
                                 acquisition_currency=currency if buy_in is not None else '')
                 unchanged_cost = editing and same_summary(fingerprint(row), fingerprint(cost_row))
                 parts = active_components(row) if unchanged_cost else [aggregate_component(cost_row)]
+                if not unchanged_cost and buy_in is not None and st.session_state.get(prefix+'cost_source') == 'total':
+                    from portfolio_app.portfolio.position_entry import decimal_input
+                    parts[0]['amount'] = str(decimal_input(st.session_state[prefix+'total_buy_in'], 'Buy-in'))
                 if len(parts) > 1:
                     st.caption(tr('Changing quantity or buy-in replaces the cost basis. Record new purchases in Transactions.'))
                 with amounts_slot:
@@ -881,7 +898,7 @@ def render_position_form(path, snapshot, funds, *, demo=False, allocation=None, 
                 values['holdings_confirmed_on'] = snapshot_date.isoformat()
             if purchase:
                 from portfolio_app.ledger.trade_commands import save_trade
-                asset_id = save_trade(path.parent, trade_event, fields=values,
+                asset_id = save_trade(path.parent, trade_event, fields=values, cash_account_id=cash_account_id,
                     expected_holdings_revision=trade_expected[0], expected_journal_revision=trade_expected[1],
                     expected_allocation_revision=trade_expected[2],
                     validate=lambda frame: validate_fund_listings(frame, funds))
@@ -891,7 +908,12 @@ def render_position_form(path, snapshot, funds, *, demo=False, allocation=None, 
                         values.pop(target_field)
                     if optional_number(values['manual_price']) == optional_number(row.get('manual_price')):
                         values.pop('manual_price')
-                if unchanged_cost:
+                if metadata_only:
+                    for field in ('shares', 'acquisition_price', 'acquisition_currency'):
+                        values.pop(field)
+                    if details['instrument_type'] == 'cash':
+                        raise DataError('Record cash movements in Accounts & futures.')
+                elif unchanged_cost:
                     # The form displays normalized decimals. Preserve exact CSV
                     # spellings and the saved cost evidence on metadata edits.
                     for field in ('shares', 'acquisition_price', 'acquisition_currency'):
@@ -903,6 +925,7 @@ def render_position_form(path, snapshot, funds, *, demo=False, allocation=None, 
                     values[FIELD] = encode_components(parts, values, csv_values=True)
                 asset_id = save_position(
                     path, values, expected_revision=st.session_state['position_edit_revision'], position_id=position_id,
+                    expected_journal_revision=st.session_state['position_edit_fields_journal_revision'], cash_account_id=cash_account_id,
                     validate=lambda frame: validate_fund_listings(frame, funds),
                 )
         except (DataError, OSError, UnicodeError) as exc:

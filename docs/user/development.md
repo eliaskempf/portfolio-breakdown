@@ -190,8 +190,9 @@ for debugging, expose them only inside an explicitly opened internal diagnostics
 view, never in the normal import or transaction-review workflow.
 Show overwrite confirmation only when a value will actually be replaced.
 
-For new positions and dated holdings, one save creates or updates the holding and its applied
-transaction. New positions start at zero before their first purchase. Default
+For securities and unit-based physical assets, use the same security book for
+opening inventory and purchases. Only a confirmed first purchase starts at zero
+before the trade. A confirmed holding starts with the actual end-of-day units. Default
 to a direct save for trades after a confirmed holding date or an applied opening
 balance, even when the opening was created automatically. Undated holdings and
 positions with unapplied changes default to review. Show the resulting quantity
@@ -199,8 +200,7 @@ before saving. A secondary action
 switches the preview while preserving inputs. Existing summary holdings use a
 dated starting snapshot, retaining unknown costs and prior-history limitations.
 For an undated holding, block the direct trade and explain that the current
-quantity might already include it. A separate opening balance step dates
-only the existing holding. Require a day before the trade, retain the trade
+quantity might already include it. A separate opening balance step applies only the existing holding. Require a day before the trade, retain the trade
 draft and preview it again before the user saves it. Review pending opening
 entries with the trade.
 Trades overlapping a saved boundary require review. Pending evidence is never implicitly applied
@@ -230,6 +230,23 @@ metric-specific limitations. Do not infer evidence before a starting snapshot or
 claim that applied records prove the absence of omitted real-world transactions.
 Legacy completeness records remain readable but do not gate results. Market-data
 correction stays separate from transaction reconciliation.
+
+### Security balances and compatibility
+
+Use `read_snapshot` for the original CSV cells and document revision. Use
+`effective_holdings` with the matching journal for valuation, exposure, targets,
+exports and performance. Each active book replaces one position by stable key.
+Keep metadata and original cost evidence in the CSV. Replay all selected events
+together, including transfer destinations, before projecting remaining costs.
+
+`ledger.holding_commands` prepares confirmed openings and later checkpoints.
+The existing journal format stores each opening's source, original cost components
+and review. A user-confirmed checkpoint has a known closing date without an
+invented observation timestamp. An imported checkpoint without observation
+evidence retains its coverage limit. A new review can replace an opening with
+earlier trades, retaining the original record. Check both document revisions
+under the workspace lock. Publish frozen keys, journal and any affected category
+document through `publish_account_documents`. Reads never initiate conversion.
 
 ## Interface languages
 

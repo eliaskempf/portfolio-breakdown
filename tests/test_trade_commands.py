@@ -229,9 +229,12 @@ def test_date_existing_holding_requires_current_inputs_and_keeps_exact_values(tm
         set_date(before)
     assert path.read_bytes() == original
     journal = load_journal(tmp_path)
-    revision = set_date(before, journal=journal[1])
+    revision, journal_revision = set_date(before, journal=journal[1])
+    assert load_journal(tmp_path)[1] == journal_revision != journal[1]
     assert read_snapshot(path).revision == revision != snapshot.revision
     assert '1.234567890123456789,2.123456789123456789,EUR,2024-01-01' in path.read_text()
-    assert load_journal(tmp_path) == journal
+    opening, = load_journal(tmp_path)[0].securities[0].records
+    assert opening.quantity == D('1.234567890123456789')
+    assert opening.kind == 'opening' and opening.date == before.isoformat()
     with pytest.raises(DataError, match='changed'):
         set_date(date(2023, 12, 31), expected=revision, journal=journal[1])

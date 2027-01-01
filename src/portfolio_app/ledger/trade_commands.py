@@ -13,9 +13,8 @@ from portfolio_app.ledger.history_commands import book_for, proposed_journal, re
 from portfolio_app.ledger.history_publication import publish_positions_and_history
 from portfolio_app.ledger.security_history import (
     SecurityBook, SecurityEvent, append_evidence, cash_postings, current_records, duplicate_candidates, effective_holdings,
-    opening_costs, replay_securities, selected_events,
+    recorded_balance, replay_securities, selected_events,
 )
-from portfolio_app.performance.cost_basis import opening_cost_row
 from portfolio_app.portfolio.holdings import DataError, parse_holdings
 from portfolio_app.portfolio.positions import EMPTY_CSV, position_content, read_snapshot, save_position
 from portfolio_app.workspace.storage import revision as file_revision
@@ -39,8 +38,8 @@ def pending_opening(book: SecurityBook) -> bool:
 
 
 def save_opening_date(directory: Path, position_id: str, balance_date: date, trade_date: date, *,
-                      expected_holdings_revision, expected_journal_revision) -> str:
-    """Date the existing summary only. The draft trade still requires a separate save."""
+                      expected_holdings_revision, expected_journal_revision) -> tuple[str, str]:
+    """Apply the existing balance as an opening. The draft trade still requires a separate save."""
     if balance_date >= trade_date or balance_date > date.today():
         raise DataError('Choose a balance date before the trade date.')
     path = directory/'holdings.csv'
@@ -58,7 +57,7 @@ def save_opening_date(directory: Path, position_id: str, balance_date: date, tra
             raise DataError('History or holdings changed. Reopen the form before saving.')
         save_position(path, {'holdings_confirmed_on': balance_date.isoformat()},
                       expected_revision=expected_holdings_revision, position_id=position_id)
-        return file_revision(path)
+        return file_revision(path), file_revision(directory/'account-journal.json')
 
 
 def default_to_history(book: SecurityBook, *, opening_date: str = '') -> bool:
@@ -84,7 +83,7 @@ class TradePreview:
 
 
 def preview_trade(journal: Journal, holdings: pd.DataFrame, position_id: str, event: SecurityEvent, *,
-                  opening_date='', new_position=False, accept_duplicate=False, opening_row=None) -> TradePreview:
+                  opening_date='', new_position=False, accept_duplicate=False, opening_row=None, cash_account_id='') -> TradePreview:
     """Validate the direct save and return the actual result, including later splits and cash flows."""
     if event.kind not in ('buy', 'sell') or not event.date or event.quantity <= 0 or event.replaces:
         raise DataError('Supply a dated buy or sell with a positive quantity.')
@@ -95,6 +94,10 @@ def preview_trade(journal: Journal, holdings: pd.DataFrame, position_id: str, ev
     if row.get('instrument_type') == 'cash' or any(x.position_id == position_id for x in journal.cash_links):
         raise DataError('Record cash movements in Accounts & futures.')
     book = book_for(journal, row)
+    if cash_account_id:
+        if not new_position or book.active or book.records:
+            raise DataError('History identity and active cash binding cannot change.')
+        book = replace(book, account_id=cash_account_id)
     if any(e.id == event.id for b in journal.securities for e in b.records):
         raise DataError('This trade has already been saved. Reopen the position for another trade.')
     if not book.active and not new_position:
@@ -114,10 +117,13 @@ def preview_trade(journal: Journal, holdings: pd.DataFrame, position_id: str, ev
                 opening_date = (date.fromisoformat(event.date) - timedelta(days=1)).isoformat()
             except OverflowError:
                 raise DataError('The purchase date needs a preceding day.') from None
-        source = opening_cost_row(opening_row if opening_row is not None else row)
-        quantity = Decimal(str(source['shares']))
+        quantity, costs = recorded_balance(opening_row if opening_row is not None else row, None)
+        if new_position and quantity:
+            raise DataError('Start a new position with a purchase.')
+        if any(p.get('date', '') > opening_date for p in costs):
+            raise TradeReviewRequired('The holding date precedes a recorded cost. Check the starting balance.')
         opening = SecurityEvent(uuid4().hex, 'opening', opening_date,
-            quantity=quantity, costs=opening_costs(source, quantity) if quantity else (),
+            quantity=quantity, costs=costs if quantity else (),
             source='confirmed_zero_start' if new_position else 'holding_snapshot',
             note='Zero units before the first purchase.' if new_position else 'Existing holding before new trades.')
         book = append_evidence(book, (opening,))
@@ -147,15 +153,15 @@ def preview_trade(journal: Journal, holdings: pd.DataFrame, position_id: str, ev
 
 
 def prepare_trade(journal: Journal, holdings: pd.DataFrame, position_id: str, event: SecurityEvent, *,
-                  opening_date='', new_position=False, accept_duplicate=False, opening_row=None) -> Journal:
+                  opening_date='', new_position=False, accept_duplicate=False, opening_row=None, cash_account_id='') -> Journal:
     """Keep pending historical evidence separate from this explicitly saved trade."""
     return preview_trade(journal, holdings, position_id, event, opening_date=opening_date,
-                         new_position=new_position, accept_duplicate=accept_duplicate, opening_row=opening_row).journal
+                         new_position=new_position, accept_duplicate=accept_duplicate, opening_row=opening_row, cash_account_id=cash_account_id).journal
 
 
 def save_trade(directory: Path, event: SecurityEvent, *, expected_holdings_revision, expected_journal_revision,
                position_id=None, fields=None, opening_date='', accept_duplicate=False,
-               expected_allocation_revision=..., validate=None) -> str:
+               expected_allocation_revision=..., validate=None, cash_account_id='') -> str:
     """Revision guards and recoverable two-document publication prevent half saves."""
     directory = Path(directory)
     with workspace_lock(directory):
@@ -201,7 +207,7 @@ def save_trade(directory: Path, event: SecurityEvent, *, expected_holdings_revis
                 opening_row[column] = exact[column]
         proposed = prepare_trade(journal, holdings, position_id, event,
             opening_date=opening_date, new_position=new_position, accept_duplicate=accept_duplicate,
-            opening_row=opening_row)
+            opening_row=opening_row, cash_account_id=cash_account_id)
         from portfolio_app.ledger.transaction_import_commands import _validate_categories
         _validate_categories(directory, holdings)
         proposed = record_reviews(proposed, {position_id}, date.today().isoformat(), resolution='record')

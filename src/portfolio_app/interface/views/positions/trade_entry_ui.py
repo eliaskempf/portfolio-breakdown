@@ -89,12 +89,12 @@ def _opening_balance(directory, book, prefix, draft, quantity, expected, cancel_
             cancel_button()
     if save and stamp and not invalid:
         try:
-            revision = save_opening_date(directory, book.position_id, stamp, draft['date'],
+            revisions = save_opening_date(directory, book.position_id, stamp, draft['date'],
                 expected_holdings_revision=expected[0], expected_journal_revision=expected[1])
         except (DataError, OSError, ValueError) as exc:
             st.error(str(exc))
             return
-        st.session_state[prefix+'trade_revisions'] = (revision, expected[1])
+        st.session_state[prefix+'trade_revisions'] = revisions
         draft['setting_opening'] = False
         st.rerun()
 

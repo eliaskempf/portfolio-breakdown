@@ -222,7 +222,7 @@ render_app(Path(__file__).parent, demo=True)
     with history_page(script) as page:
         page.get_by_role('button', name='Edit Invented', exact=True).click()
         dialog = page.get_by_role('dialog')
-        dialog.get_by_role('button', name='Correct balance', exact=True).click()
+        dialog.get_by_role('button', name='Replace balance', exact=True).click()
         playwright.expect(dialog.get_by_role('textbox', name='Total quantity')).to_have_value('10')
         dialog.get_by_role('button', name='Back to position', exact=True).click()
         opening_row = dialog.get_by_role('row').filter(has_text='Opening position')

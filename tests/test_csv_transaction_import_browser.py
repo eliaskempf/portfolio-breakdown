@@ -707,3 +707,30 @@ def test_two_cost_metrics_for_new_and_existing_holdings(import_page):
     journal, _ = load_journal(path.parent)
     assert len(journal.transaction_imports) == 5
     assert not page.get_by_test_id('stException').count()
+
+
+def test_backfill_replaces_confirmed_close_once(import_page):
+    from portfolio_app.portfolio.positions import save_position
+    page, path = import_page
+    save_position(path, dict(name='Invented stock', ticker='AUR', shares='10', instrument_type='equity',
+                             holdings_confirmed_on='2024-01-02', account='Invented depot'), expected_revision=None)
+    original, revision = load_journal(path.parent)
+    saved, = original.securities[0].records
+    open_existing_import(page)
+    page.locator('input[type=file]').set_input_files({
+        'name':'invented-transactions.csv', 'mimeType':'text/csv',
+        'buffer': b'reference,date,type,asset,quantity,amount,currency,fee\nb,2024-01-02,buy,AUR,10,80,EUR,0\n'})
+    settle(page)
+    consent = page.get_by_text(re.compile('Replace the opening for .*2024-01-02'))
+    playwright.expect(consent).to_be_visible()
+    assert load_journal(path.parent)[1] == revision
+    page.streamlit_reruns.click(page, consent)
+    page.streamlit_reruns.click(page, page.get_by_role('button', name='Review against portfolio', exact=True))
+    playwright.expect(page.get_by_text('Saved opening excluded from reconstructed history.')).to_be_visible()
+    assert load_journal(path.parent)[1] == revision
+    page.streamlit_reruns.click(page, page.get_by_role('button', name='Apply import', exact=True))
+    journal, _ = load_journal(path.parent)
+    book, = journal.securities
+    assert saved in book.records and saved.id not in book.active_ids
+    assert replay_securities(journal.securities).positions[book.position_id].quantity == 10
+    assert not page.get_by_test_id('stException').count()

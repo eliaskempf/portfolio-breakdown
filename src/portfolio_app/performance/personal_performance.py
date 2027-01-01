@@ -869,7 +869,7 @@ def coverage_reasons(journal, scope, observations, start, end, *, events_by_posi
             reasons.append(Issue(f'{identity}: inventory origin or purpose unresolved', 'transaction'))
         opening = next((e for e in reversed(events)
                         if e.kind in ('opening', 'checkpoint') and e.date <= start), None)
-        if opening and opening.kind == 'checkpoint' and not opening.observed_at:
+        if opening and opening.kind == 'checkpoint' and not opening.observed_at and opening.source != 'confirmed_replacement':
             reasons.append(Issue(f'{identity}: checkpoint observation date unknown', 'transaction'))
         if any(e.kind in ('buy', 'sell', 'distribution', 'swap', 'reward') and inside(e.date) and not e.charges_known for e in events):
             reasons.append(Issue(f'{identity}: charges have not been confirmed', 'transaction'))

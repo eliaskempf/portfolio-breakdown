@@ -15948,9 +15948,6 @@ msgstr "Ohne Kaufhistorie erfassen"
 msgid "Enter a purchase"
 msgstr "Kauf erfassen"
 
-msgid "This saves the total you held. To track returns, add the purchases or a starting position in Transactions."
-msgstr "Sie speichern den Gesamtbestand. Für die Renditeberechnung ergänzen Sie unter Transaktionen die Käufe oder einen Anfangsbestand."
-
 msgid "Use the total units you hold if you cannot reconstruct the purchases."
 msgstr "Geben Sie die gesamte Stückzahl an, wenn die einzelnen Käufe unbekannt sind."
 
@@ -16082,3 +16079,111 @@ msgstr "Für diesen Zeitraum liegen vor dem Einstieg keine passenden Kontraktsch
 
 msgid "Dates without historical FX are omitted."
 msgstr "Tage ohne historischen Wechselkurs werden ausgelassen."
+
+msgid "Correct this entry and review the effect on later transactions."
+msgstr "Korrigieren Sie diesen Eintrag und prüfen Sie die Auswirkungen auf spätere Buchungen."
+
+msgid "Replace the saved opening with the selected history"
+msgstr "Gespeicherten Anfangsbestand durch die ausgewählten Buchungen ersetzen"
+
+msgid "Zero holdings before the first transaction"
+msgstr "Kein Bestand vor der ersten Buchung"
+
+msgid "Replace the opening for {name} on {date}"
+msgstr "Anfangsbestand für {name} vom {date} ersetzen"
+
+msgid "Saved opening excluded from reconstructed history."
+msgstr "Der gespeicherte Anfangsbestand ist im rekonstruierten Verlauf ausgeschlossen."
+
+msgid "Leave blank for undated holdings without performance history."
+msgstr "Ohne Stichtag bleibt der Bestand ohne Renditeverlauf."
+
+msgid "Only changed rows are saved. A later balance restarts performance and replaces the remaining lots. Cash stays unchanged."
+msgstr "Nur geänderte Zeilen werden gespeichert. Ein späterer Bestand beginnt einen neuen Zeitraum und ersetzt die verbleibenden Lose. Der Kontostand bleibt unverändert."
+
+msgid "History or holdings changed. Reload and review again."
+msgstr "Verlauf oder Bestände wurden geändert. Laden Sie die Daten neu und prüfen Sie sie erneut."
+
+msgid "Manage linked balances in Cash & financing."
+msgstr "Verknüpfte Kontostände verwalten Sie unter Guthaben & Finanzierung."
+
+msgid "Review dated holdings"
+msgstr "Bestände mit Stichtag prüfen"
+
+msgid "Confirm the closing quantities and dates. Earlier returns remain unknown. No payment is recorded."
+msgstr "Bestätigen Sie Tagesendbestände und Stichtage. Frühere Renditen bleiben unbekannt. Es wird keine Zahlung gebucht."
+
+msgid "Apply selected openings"
+msgstr "Ausgewählte Anfangsbestände übernehmen"
+
+msgid "Performance starts at the closing value on the holding date. Earlier returns are unknown."
+msgstr "Die Wertentwicklung beginnt mit dem Schlusswert am Stichtag. Frühere Renditen sind unbekannt."
+
+msgid "Applied history"
+msgstr "Aktiver Verlauf"
+
+msgid "Review in Transactions"
+msgstr "Unter Transaktionen prüfen"
+
+msgid "Undated holding"
+msgstr "Bestand ohne Stichtag"
+
+msgid "Verify replacement date"
+msgstr "Stichtag der Ersetzung prüfen"
+
+msgid "Verify holding date"
+msgstr "Stichtag prüfen"
+
+msgid "Dated holding"
+msgstr "Bestand mit Stichtag"
+
+msgid "Confirmed holding"
+msgstr "Bestätigter Bestand"
+
+msgid "The holding date precedes a recorded cost. Check the starting balance."
+msgstr "Der Stichtag liegt vor einem erfassten Kauf. Prüfen Sie den Anfangsbestand."
+
+msgid "Choose a date after the latest activity. Edit the original entry in Transactions to correct it."
+msgstr "Wählen Sie einen Stichtag nach der letzten Buchung. Korrigieren Sie den ursprünglichen Eintrag unter Transaktionen."
+
+msgid "Enter the confirmation date for the replacement balance."
+msgstr "Geben Sie den Stichtag des neuen Bestands ein."
+
+msgid "Enter the currency for the acquisition cost."
+msgstr "Geben Sie die Währung der Anschaffungskosten ein."
+
+msgid "Review replacement of the saved opening or exclude overlapping transactions."
+msgstr "Prüfen Sie die Ersetzung des Anfangsbestands oder schließen Sie bereits enthaltene Buchungen aus."
+
+msgid "Review the existing starting balance in Transactions."
+msgstr "Prüfen Sie den vorhandenen Anfangsbestand unter Transaktionen."
+
+msgid "Review the holding date and any pending transactions before conversion."
+msgstr "Prüfen Sie vor der Übernahme den Stichtag und die ausstehenden Buchungen."
+
+msgid "The selected holding no longer matches its history."
+msgstr "Die ausgewählte Position passt nicht mehr zu ihrem Verlauf."
+
+msgid "Confirm a dated security holding before starting history."
+msgstr "Bestätigen Sie den Bestand zum Stichtag, bevor der Verlauf beginnt."
+
+msgid "Choose an existing security holding."
+msgstr "Wählen Sie eine vorhandene Anlageposition."
+
+msgid "Applied history with pending changes"
+msgstr "Aktiver Verlauf mit offenen Änderungen"
+
+msgid "Replacement balance"
+msgstr "Ersatzbestand"
+
+msgid "Converted holding"
+msgstr "Übernommener Bestand"
+
+msgid "A replacement balance covers the entire day. Exclude it or the same-day entries."
+msgstr "Ein Ersatzbestand umfasst den gesamten Tag. Schließen Sie ihn oder die Buchungen dieses Tages aus."
+
+msgid "Review replacement"
+msgstr "Ersatzbestand prüfen"
+
+msgid "Apply replacement"
+msgstr "Ersatzbestand übernehmen"
