@@ -11,6 +11,7 @@ from portfolio_app.derivatives.strategy_rules import active_limits, combinations
 from portfolio_app.exposure.exposure_targets import leaf_composition
 from portfolio_app.exposure.mixed_exposure_targets import source_target_key
 from portfolio_app.portfolio.holdings import DataError
+from portfolio_app.portfolio.rebalancing import PlanMessage
 from portfolio_app.portfolio.reserve_planning import FundingShortfall, Purchases, route_cash
 
 
@@ -123,6 +124,7 @@ class Planner:
             if pid in values and values[pid]:
                 self.ordinary_cells[pid] = key
                 self.factors[pid] = value / values[pid]
+        self.notionals = {leg.spec.id: leg.unit for leg in self.legs}
         self.trigger = 0
         self.held = {p.reserve.id: coverage(p, {}) for p in self.pools}
 
@@ -133,15 +135,31 @@ class Planner:
     @trigger.setter
     def trigger(self, value):
         self._trigger = value
-        self.limits = tuple(active_limits(self.policy.rules, value))
+        self.limits = tuple(active_limits(self.policy.rules, value, self.notionals))
+
+    def _violations(self, quantities):
+        for limit in self.limits:
+            if not limit.accepts(quantities):
+                yield limit.rule
 
     def _rules(self, quantities):
-        return all(limit.accepts(quantities) for limit in self.limits)
+        return not any(self._violations(quantities))
+
+    def _rule_issue(self, rule):
+        if rule.kind == 'quantity':
+            return 'The contract quantities do not meet the active rules.'
+        names = {leg.spec.id: leg.name for leg in self.legs}
+        if not names.keys() >= set(rule.products):
+            return 'The contract quantities do not meet the active rules.'
+        primary, *others = (names[k] for k in rule.products)
+        if rule.kind == 'share':
+            return PlanMessage('Advanced rules require {product} to hold at least {share:g}% of long exposure across {group}.',
+                               product=primary, share=rule.minimum, group=', '.join([primary, *others]))
+        return PlanMessage('Advanced rules require at least {count} long contracts in {product} per long contract in {others}.',
+                           count=rule.minimum, product=primary, others=', '.join(others))
 
     def _checks(self, levels, additions, released, quantities):
-        issues = []
-        if not self._rules(quantities):
-            issues.append('The contract quantities do not meet the active rules.')
+        issues = [self._rule_issue(r) for r in dict.fromkeys(self._violations(quantities))]
         for leg in self.legs:
             q = quantities[leg.spec.id]
             if leg.bucket in self.protected and q < leg.quantity:

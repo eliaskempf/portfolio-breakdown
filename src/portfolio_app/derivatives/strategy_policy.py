@@ -66,11 +66,17 @@ class Reserve:
 
 @dataclass(frozen=True)
 class Rule:
+    """Relative rules compare the first product with the remaining products.
+
+    For share, minimum is a percentage of combined long notional. For ratio,
+    it is the number of long contracts per other long contract.
+    """
     products: tuple[str, ...]
-    minimum: int
+    minimum: int | float
     condition: str = 'always'
     threshold: float = 0
     direction: str = 'long'
+    kind: str = 'quantity'
 
 
 @dataclass(frozen=True)
@@ -161,10 +167,16 @@ def validate(policy):
             products[p.id] = p
     for rule in policy.rules:
         if (rule.direction not in ('long', 'short', 'gross') or rule.condition not in ('always', '>', '>=')
-                or not _positive(rule.threshold) or type(rule.minimum) is not int or rule.minimum < 1
+                or rule.kind not in ('quantity', 'share', 'ratio')
+                or not _positive(rule.threshold, rule.minimum) or rule.minimum <= 0
+                or (rule.kind != 'share' and type(rule.minimum) is not int)
+                or (rule.kind == 'share' and not .01 <= rule.minimum <= 100)
+                or (rule.kind != 'quantity' and (rule.direction != 'long' or len(rule.products) < 2))
                 or not rule.products or len(set(rule.products)) != len(rule.products)
                 or set(rule.products) - products.keys()):
             raise DataError('Review the products, direction and minimum in each rule.')
+        if rule.kind != 'quantity':
+            continue
         selected = [products[i] for i in rule.products]
         if all(p.eligible for p in selected) and sum(max(
                 units(p.lower, rule.direction), units(p.highest, rule.direction)) for p in selected) < rule.minimum:
@@ -199,4 +211,8 @@ def load_policy(directory):
 
 def save_policy(directory, policy, revision):
     validate(policy)
-    save_document(directory / FILE, json.dumps(asdict(policy), indent=2, allow_nan=False) + '\n', revision)
+    doc = asdict(policy)
+    for rule in doc['rules']:
+        if rule['kind'] == 'quantity':
+            del rule['kind']  # Keep ordinary group minima readable by earlier releases.
+    save_document(directory / FILE, json.dumps(doc, indent=2, allow_nan=False) + '\n', revision)

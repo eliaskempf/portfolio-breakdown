@@ -1,10 +1,11 @@
 """Filter futures quantities before pricing and funding combinations."""
 from bisect import bisect_left, bisect_right
 from dataclasses import dataclass
+from decimal import Decimal
 from itertools import product
 
 from portfolio_app.derivatives.strategy_cash import cents
-from portfolio_app.derivatives.strategy_policy import units
+from portfolio_app.derivatives.strategy_policy import Rule, units
 
 
 @dataclass(frozen=True)
@@ -12,6 +13,7 @@ class Minimum:
     weights: dict[str, int]
     direction: str
     minimum: int
+    rule: Rule
 
     def accepts(self, quantities):
         return all(k in quantities for k in self.weights) and sum(
@@ -19,13 +21,27 @@ class Minimum:
         ) >= self.minimum
 
 
-def active_limits(rules, trigger):
+def active_limits(rules, trigger, notionals):
     for rule in rules:
         if rule.condition == '>' and trigger <= cents(rule.threshold):
             continue
         if rule.condition == '>=' and trigger < cents(rule.threshold):
             continue
-        yield Minimum(dict.fromkeys(rule.products, 1), rule.direction, rule.minimum)
+        if rule.kind == 'quantity':
+            yield Minimum(dict.fromkeys(rule.products, 1), rule.direction, rule.minimum, rule)
+            continue
+        primary, *others = rule.products
+        if rule.kind == 'ratio':
+            yield Minimum({primary: 1, **dict.fromkeys(others, -rule.minimum)}, 'long', 0, rule)
+            continue
+
+        # A zero denominator cannot meet a positive share. Use integer cents
+        # and cross multiplication to preserve equality even at fractional %.
+        yield Minimum({primary: notionals.get(primary, 0)}, 'long', 1, rule)
+        numerator, denominator = Decimal(str(rule.minimum)).as_integer_ratio()
+        weights = {k: -numerator * notionals.get(k, 0) for k in others}
+        weights[primary] = (100 * denominator - numerator) * notionals.get(primary, 0)
+        yield Minimum(weights, 'long', 0, rule)
 
 
 def _allowed(values, terms, slack):
@@ -33,6 +49,11 @@ def _allowed(values, terms, slack):
     start, stop, absolute = 0, len(values), 0
     for i, weight, direction, best in terms:
         needed = best - slack[i]
+        if weight < 0:
+            # Only long quantities on the other side of a relative rule
+            # carry negative weights. More contracts consume the surplus.
+            stop = bisect_right(values, needed // weight, start, stop)
+            continue
         if needed <= 0:
             continue
         count = (needed + weight - 1) // weight

@@ -15035,3 +15035,67 @@ msgstr "Prioritäten gespeichert."
 
 msgid "Saving a 100% split replaces buy and sell priorities with member targets."
 msgstr "Wenn Sie die Aufteilung von 100 % speichern, ersetzen die Zielanteile der Positionen die Kauf- und Verkaufsprioritäten."
+
+msgid "Rules use saved strategies. Save futures targets to update the available products."
+msgstr "Für Regeln gelten die gespeicherten Strategien. Speichern Sie die Futures-Ziele, um die Produktauswahl zu aktualisieren."
+
+msgid "Minimum contracts"
+msgstr "Mindestanzahl"
+
+msgid "Minimum exposure share"
+msgstr "Mindestanteil am Exposure"
+
+msgid "Contract ratio"
+msgstr "Kontraktverhältnis"
+
+msgid "Rule type"
+msgstr "Regeltyp"
+
+#, python-brace-format
+msgid "{product} ≥ {share:g}% of long exposure"
+msgstr "{product} ≥ {share:g} % des Long-Exposures"
+
+#, python-brace-format
+msgid "{product} ≥ {count} × other long contracts"
+msgstr "{product} ≥ {count} × übrige Long-Kontrakte"
+
+msgid "Primary product"
+msgstr "Hauptprodukt"
+
+msgid "Other products"
+msgstr "Weitere Produkte"
+
+msgid "The positive exposure gap after estimated purchases and fixed futures, before rounding."
+msgstr "Die positive Exposure-Lücke nach geschätzten Käufen und festen Futures, vor der Rundung."
+
+msgid "Minimum share (%)"
+msgstr "Mindestanteil (%)"
+
+msgid "Requires a long position in the primary product. Its share uses the combined long notional of the selected products."
+msgstr "Das Hauptprodukt muss eine Long-Position haben. Sein Anteil bezieht sich auf den gesamten Long-Nominalwert der gewählten Produkte."
+
+msgid "Primary contracts per other long contract"
+msgstr "Kontrakte des Hauptprodukts je weiterem Long-Kontrakt"
+
+msgid "Requirement"
+msgstr "Vorgabe"
+
+msgid "Delete this rule from futures targets?"
+msgstr "Diese Regel aus den Futures-Zielen löschen?"
+
+msgid "Save rule"
+msgstr "Regel speichern"
+
+msgid "Select at least one product."
+msgstr "Wählen Sie mindestens ein Produkt."
+
+msgid "Select at least one other product."
+msgstr "Wählen Sie mindestens ein weiteres Produkt."
+
+#, python-brace-format
+msgid "Advanced rules require {product} to hold at least {share:g}% of long exposure across {group}."
+msgstr "Laut den erweiterten Regeln muss {product} mindestens {share:g} % des Long-Exposures von {group} ausmachen."
+
+#, python-brace-format
+msgid "Advanced rules require at least {count} long contracts in {product} per long contract in {others}."
+msgstr "Die erweiterten Regeln verlangen mindestens {count} Long-Kontrakte in {product} je Long-Kontrakt in {others}."

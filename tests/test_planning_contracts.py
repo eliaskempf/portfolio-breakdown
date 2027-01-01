@@ -384,3 +384,38 @@ if data is not None:
         assert by_label(app.number_input, 'Manual input').value == 42.
     finally:
         ui._request.clear()
+
+
+def test_conditional_rule_save_keeps_pending_sizing_and_cancel_discards_draft(tmp_path):
+    journal = _contribution_workspace(tmp_path)
+    pid = journal.investments[0].id
+    reserve = Reserve(pid, (BAND,), (Product(pid, margin=500), replace(AUTO, bucket='core')))
+    policy = Policy((reserve,), sizing='dynamic')
+    save_policy(tmp_path, policy, None)
+    app = launch_actual(tmp_path)
+    activate(app, 'Rebalance', 'Targets')
+
+    def groups(label):
+        return by_label(app.get('button_group'), label)
+
+    groups('Targets to edit').set_value('Futures targets').run()
+    by_label(app.radio, 'Position sizing').set_value('advisory').run()
+    groups('Strategy settings').set_value('Advanced rules').run()
+    by_label(app.button, 'Add rule').click().run()
+    assert not any('Threshold' in n.label for n in app.number_input)
+    groups('Desired futures notional').set_value('>=').run()
+    by_label(app.number_input, 'Threshold (EUR)').set_value(100000.).run()
+    next(c for c in app.checkbox if 'FMEU' in c.label).check().run()
+    by_label(app.button, 'Save rule').click().run()
+    assert not app.exception
+    saved, revision = load_policy(tmp_path)
+    assert saved == replace(policy, rules=(Rule((AUTO.id,), 1, '>=', 100000.),))
+    assert by_label(app.radio, 'Position sizing').value == 'advisory'
+    by_label(app.button, 'Add rule').click().run()
+    groups('Rule type').set_value('share').run()
+    by_label(app.button, 'Cancel').click().run()
+    assert load_policy(tmp_path)[1] == revision
+    by_label(app.button, 'Add rule').click().run()
+    assert groups('Rule type').value == 'quantity'
+    assert not any(c.value for c in app.checkbox if 'FMEU' in c.label)
+    assert not app.exception
