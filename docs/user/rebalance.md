@@ -104,8 +104,8 @@ Recording a trade still requires an exact contract. When a new holding uniquely 
 
 Under **Rebalance → Plan**, enter the contribution and select **Calculate plan**.
 With category targets active, the planner distributes the contribution through every
-funded category as far as the saved targets or buy priorities allow. **Contribution breakdown** keeps top-level categories in their saved order. Within each category, positions and subgroups start in descending order of contribution. Column sorting applies within categories. A category with multiple proposed purchases opens down to those
-positions. You can expand or collapse each branch. Parent rows are
+funded category as far as the saved targets or buy priorities allow. **Contribution breakdown** keeps top-level categories in their saved order. Within each category, positions and subgroups start in descending order of contribution. Column sorting applies within categories. Every funded branch opens down to the proposed
+purchases, even when a nested group has just one. You can expand or collapse each branch. Parent rows are
 subtotals. **To assign** shows unused category budgets, including a branch with
 missing targets. **Show unfunded** includes categories receiving zero. **View impact**
 opens on the category selected for planning, or on the whole portfolio for a portfolio plan. **Share of** changes the preview scope. The table

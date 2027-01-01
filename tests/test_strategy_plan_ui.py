@@ -377,7 +377,9 @@ def test_dynamic_cash_and_ordinary_purchases_share_one_budget(tmp_path):
     assert not app.exception
     assert any(m.label == 'Final leverage' for m in app.metric), [i.value for i in app.info]
     from list_helpers import list_data
-    leaf, = list_data(app, 'Contribution breakdown')['children']['category:core']
+    tree = list_data(app, 'Contribution breakdown')
+    assert tree['initialExpanded'] == ['category:core']
+    leaf, = tree['children']['category:core']
     assert (leaf['name'], leaf['note']) == ('Invented stock', 'Example')
     assert by_label(app.metric, 'Allocated').value == '€2,000.00'
     assert leaf['actions'] == {'edit': 'Edit purchase', 'skip': 'Skip purchase'}
