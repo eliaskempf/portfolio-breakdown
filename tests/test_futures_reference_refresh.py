@@ -314,3 +314,73 @@ def test_shared_snapshot_download_respects_each_saved_constraint(monkeypatch, re
         assert rejected.result().failures[-1].reason == Failure.CONFLICT
         assert accepted.result().require() == {expected: Decimal('1.25')}
     assert calls == [1]
+
+
+@pytest.mark.parametrize('boundary', ['08:00', '09:00', 'rollback'])
+@pytest.mark.parametrize('during', ['margin', 'lock'])
+@pytest.mark.parametrize('alternate', [False, True])
+def test_fresh_snapshot_still_due_when_the_margin_pair_is_saved(
+        monkeypatch, tmp_path, boundary, during, alternate):
+    from contextlib import contextmanager
+    from datetime import datetime, timedelta
+    from portfolio_app.market.target_calendar import estr_edition
+
+    start = '07:59:59' if boundary == '08:00' else '08:59:59'
+    clock = datetime.fromisoformat('2026-01-06T' + start + '+01:00')
+    registry = Feeds(Gateway(now=lambda: clock))
+    html, ibkr = synthetic_reference_html()
+    lock = futures_reference.workspace_lock
+    advance = False
+
+    class Clock(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return clock.astimezone(tz)
+
+    def move(step):
+        nonlocal clock
+        if advance and step == during:
+            clock += timedelta(seconds=-1 if boundary == 'rollback' else 2)
+
+    def portal(*args, **kwargs):
+        if alternate:
+            raise Unavailable(Failure.DENIED)
+        day = estr_edition(clock)[0]
+        return f'KEY,TIME_PERIOD,OBS_VALUE\nEST.B.EU000A2X2A25.WT,{day},1.25\n'.encode()
+
+    def page(*args, **kwargs):
+        assert alternate
+        return html.replace('02-01-2025', estr_edition(clock)[0].strftime('%d-%m-%Y')).encode()
+
+    def margins_at_refresh(*, refresh):
+        assert refresh
+        move('margin')
+        return margins.parse_overnight(ibkr, observed=clock)
+
+    @contextmanager
+    def waiting(directory):
+        with lock(directory):
+            move('lock')
+            yield
+
+    monkeypatch.setattr(futures_reference, 'datetime', Clock)
+    monkeypatch.setattr(futures_reference, 'public_feeds', lambda: registry)
+    monkeypatch.setattr(futures_reference, 'download_overnight', margins_at_refresh)
+    monkeypatch.setattr(futures_reference, 'workspace_lock', waiting)
+    monkeypatch.setattr(futures_reference, 'get_bytes', page)
+    monkeypatch.setattr('portfolio_app.market.rate_feeds.get_bytes', portal)
+    clock -= timedelta(seconds=10)
+    original = futures_reference.refresh_references(tmp_path)
+    clock += timedelta(seconds=10)
+    assert original['rate_provenance']['provider'] == (ECB_SNAPSHOT if alternate else ECB_ESTR).id
+    path = tmp_path / futures_reference.REFERENCE_FILE
+    before = path.read_bytes()
+    advance = True
+    with pytest.raises(DataError, match='current ECB rate'):
+        futures_reference.refresh_references(tmp_path)
+    assert path.read_bytes() == before and futures_reference.load_references(tmp_path) == original
+    advance = False
+    clock += timedelta(seconds=5)
+    updated = futures_reference.refresh_references(tmp_path)
+    assert updated['estr_reference_date'] == str(estr_edition(clock)[0])
+    assert datetime.fromisoformat(updated['rate_provenance']['retrieved']) == clock

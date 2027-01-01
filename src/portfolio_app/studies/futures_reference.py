@@ -4,7 +4,6 @@ from decimal import Decimal, InvalidOperation
 from datetime import datetime, timezone
 import json
 import math
-from zoneinfo import ZoneInfo
 
 from portfolio_app.derivatives.contract_margin import IBKR_URL, download_overnight, parse_overnight
 from portfolio_app.market.acquisition import Failure, Unavailable, read_source
@@ -12,6 +11,7 @@ from portfolio_app.market.feeds import ECB_SNAPSHOT, public_feeds
 from portfolio_app.market.html_tables import tables
 from portfolio_app.market.rate_evidence import can_supersede
 from portfolio_app.market.rate_feeds import as_annual_fraction, estr_publication
+from portfolio_app.market.target_calendar import FRANKFURT, estr_edition
 from portfolio_app.market.transport import get_bytes
 from portfolio_app.portfolio.holdings import DataError
 from portfolio_app.studies.estr_evidence import (
@@ -71,7 +71,7 @@ def _origin(source):
     return ECB_URL if source.provider == ECB_SNAPSHOT.id else BENCHMARKS['EUR'][2]
 
 
-def _publication(today, previous=None, history=None):
+def _publication(today, previous=None, history=None, *, feeds=None):
     def page():
         raw = get_bytes(ECB_URL, hosts={'www.ecb.europa.eu'}, limit=2*1024**2, timeout=15, redirects=False)
         return _parse_estr(raw.decode('utf-8'))
@@ -87,7 +87,7 @@ def _publication(today, previous=None, history=None):
             except DataError:
                 raise Unavailable(Failure.CONFLICT) from None
 
-    return estr_publication(public_feeds(), today, page, accept=accept)
+    return estr_publication(feeds or public_feeds(), today, page, accept=accept)
 
 
 def _snapshot(today):
@@ -142,7 +142,9 @@ def refresh_references(directory, fetch=None):
         result = parse_references(fetch(ECB_URL), fetch(IBKR_URL))
         check_estr_pair(history, result)
     else:
-        raw = _publication(datetime.now(ZoneInfo('Europe/Berlin')).date(), previous, history)
+        feeds = public_feeds()
+        today = feeds.gateway.now().astimezone(FRANKFURT).date()
+        raw = _publication(today, previous, history, feeds=feeds)
         point = as_annual_fraction(raw)
         if point.value is None:
             raise DataError('Could not verify the current ECB rate.')
@@ -157,6 +159,15 @@ def refresh_references(directory, fetch=None):
     with workspace_lock(directory):
         if revision(directory / HISTORY_FILE) != checked_revision:
             check_estr_pair(load_history(directory), result)
+        if fetch is None:
+            # The margin download or a waiting writer can cross the next
+            # publication or revision. Never save a stale pair as current.
+            received = datetime.fromisoformat(point.source.retrieved)
+            now = feeds.gateway.now()
+            due = estr_edition(now)
+            if (now < received or due != estr_edition(received)
+                    or result['estr_reference_date'] != due[0].isoformat()):
+                raise DataError('Could not verify the current ECB rate.')
         save_document(path, json.dumps(result, indent=2) + '\n', expected)
     return result
 
