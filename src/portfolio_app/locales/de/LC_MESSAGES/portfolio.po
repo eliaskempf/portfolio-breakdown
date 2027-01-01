@@ -16895,3 +16895,124 @@ msgstr "Sehen Sie den Gewinn je Kontrakt und, falls verfügbar, TWR und XIRR der
 
 msgid "No closing prices in this period."
 msgstr "Keine Schlusskurse in diesem Zeitraum."
+
+msgid "Rules use saved strategies. Save futures targets to update the available products."
+msgstr "Für Regeln gelten die gespeicherten Strategien. Speichern Sie die Futures-Ziele, um die Produktauswahl zu aktualisieren."
+
+msgid "Minimum contracts"
+msgstr "Mindestanzahl"
+
+msgid "Minimum exposure share"
+msgstr "Mindestanteil am Exposure"
+
+msgid "Contract ratio"
+msgstr "Kontraktverhältnis"
+
+msgid "Rule type"
+msgstr "Regeltyp"
+
+#, python-brace-format
+msgid "{product} ≥ {share:g}% of long exposure"
+msgstr "{product} ≥ {share:g} % des Long-Exposures"
+
+#, python-brace-format
+msgid "{product} ≥ {count} × other long contracts"
+msgstr "{product} ≥ {count} × übrige Long-Kontrakte"
+
+msgid "Primary product"
+msgstr "Hauptprodukt"
+
+msgid "Other products"
+msgstr "Weitere Produkte"
+
+msgid "The positive exposure gap after estimated purchases and fixed futures, before rounding."
+msgstr "Die positive Exposure-Lücke nach geschätzten Käufen und festen Futures, vor der Rundung."
+
+msgid "Minimum share (%)"
+msgstr "Mindestanteil (%)"
+
+msgid "Requires a long position in the primary product. Its share uses the combined long notional of the selected products."
+msgstr "Das Hauptprodukt muss eine Long-Position haben. Sein Anteil bezieht sich auf den gesamten Long-Nominalwert der gewählten Produkte."
+
+msgid "Primary contracts per other long contract"
+msgstr "Kontrakte des Hauptprodukts je weiterem Long-Kontrakt"
+
+msgid "Requirement"
+msgstr "Vorgabe"
+
+msgid "Delete this rule from futures targets?"
+msgstr "Diese Regel aus den Futures-Zielen löschen?"
+
+msgid "Save rule"
+msgstr "Regel speichern"
+
+msgid "Select at least one product."
+msgstr "Wählen Sie mindestens ein Produkt."
+
+msgid "Select at least one other product."
+msgstr "Wählen Sie mindestens ein weiteres Produkt."
+
+#, python-brace-format
+msgid "Advanced rules require {product} to hold at least {share:g}% of long exposure across {group}."
+msgstr "Laut den erweiterten Regeln muss {product} mindestens {share:g} % des Long-Exposures von {group} ausmachen."
+
+#, python-brace-format
+msgid "Advanced rules require at least {count} long contracts in {product} per long contract in {others}."
+msgstr "Die erweiterten Regeln verlangen mindestens {count} Long-Kontrakte in {product} je Long-Kontrakt in {others}."
+
+msgid "Maximum exposure share"
+msgstr "Höchstanteil am Exposure"
+
+msgid "Maximum share (%)"
+msgstr "Höchstanteil (%)"
+
+msgid "Caps the primary product’s share of combined long notional. The group may be empty."
+msgstr "Begrenzt den Anteil des Hauptprodukts am gesamten Long-Nominalwert. Die Gruppe darf leer sein."
+
+msgid "Maximum turnover"
+msgstr "Maximaler Handelsumfang"
+
+msgid "Maximum contracts traded"
+msgstr "Höchstzahl gehandelter Kontrakte"
+
+msgid "Counts buys and sells across all managed futures. Selling one and buying three counts as four."
+msgstr "Zählt Käufe und Verkäufe aller verwalteten Futures. Ein Verkauf und drei Käufe zählen als vier Kontrakte."
+
+msgid "Minimum improvement"
+msgstr "Mindestverbesserung"
+
+msgid "Minimum improvement (percentage points)"
+msgstr "Mindestverbesserung (Prozentpunkte)"
+
+msgid "Compares final leverage with keeping current contracts after the same contribution."
+msgstr "Vergleicht den endgültigen Hebel mit dem Hebel bei unveränderten Kontrakten und gleichem Beitrag."
+
+msgid "A change from 1.24× to 1.25× towards a 1.30× target improves the gap by one point. If keeping the contracts violates another hard constraint, corrective trades are allowed."
+msgstr "Bei einem Ziel von 1,30× verringert der Wechsel von 1,24× auf 1,25× den Abstand um einen Prozentpunkt. Verletzt der unveränderte Bestand eine andere feste Vorgabe, sind Korrekturtrades zulässig."
+
+msgid "All managed futures"
+msgstr "Alle verwalteten Futures"
+
+#, python-brace-format
+msgid "{product} ≤ {share:g}% of long exposure"
+msgstr "{product} ≤ {share:g} % des Long-Exposures"
+
+#, python-brace-format
+msgid "Contracts traded ≤ {count}"
+msgstr "Gehandelte Kontrakte ≤ {count}"
+
+#, python-brace-format
+msgid "Leverage improvement ≥ {points:g} pp"
+msgstr "Hebelverbesserung ≥ {points:g} Pp."
+
+#, python-brace-format
+msgid "Advanced rules limit total contracts traded to {count}, counting buys and sells."
+msgstr "Die erweiterten Regeln begrenzen Käufe und Verkäufe zusammen auf {count} Kontrakte."
+
+#, python-brace-format
+msgid "Advanced rules cap {product} at {share:g}% of long exposure across {group}."
+msgstr "Die erweiterten Regeln begrenzen {product} auf {share:g} % des Long-Exposures von {group}."
+
+#, python-brace-format
+msgid "Trading must reduce the distance to preferred leverage by at least {points:g} percentage points."
+msgstr "Ein Trade muss den Abstand zum Zielhebel um mindestens {points:g} Prozentpunkte verringern."

@@ -78,9 +78,24 @@ Ties follow the usual ranking. An alternative appears only when it improves its 
 
 **Save as target** stores the selected contract quantities. No trades are posted. Applying or saving an allocation resets temporary purchase edits. The choice holds for unchanged inputs. A different contribution, valuation or policy can produce a new recommendation. Check **Contribution breakdown** and **View impact** for the selected allocation’s purchases and portfolio effects. The purchase budget includes amounts left unallocated.
 
-- **Optimizer managed** makes a product adjustable. **Fixed quantity** keeps its target or follows holdings if blank. Use signed limits to allow shorts or require a minimum holding. Leave **Highest quantity** blank for an automatic upper bound based on available funding, initial margin and minimum collateral. Saved caps remain in force until cleared. Quantities are limited to 10,000 per direction. A broad search can still require tighter limits. **Minimum nonzero quantity** is optional. For example, with a lower limit of zero and a minimum nonzero quantity of two, the optimizer may choose zero or two or more contracts. **Advanced rules** can require one or more long, short or absolute contracts across a group. Its condition compares the positive long exposure gap before rounding, after the estimated ordinary purchases and fixed futures. At equality only ≥ triggers.
+- **Optimizer managed** makes a product adjustable. **Fixed quantity** keeps its target or follows holdings if blank. Use signed limits to allow shorts or require a minimum holding. Leave **Highest quantity** blank for an automatic upper bound based on available funding, initial margin and minimum collateral. Saved caps remain in force until cleared. Quantities are limited to 10,000 per direction. A broad search can still require tighter limits. **Minimum nonzero quantity** is optional. For example, with a lower limit of zero and a minimum nonzero quantity of two, the optimizer may choose zero or two or more contracts.
 - Sizing uses the saved exposure universe and multiple when present. Otherwise it uses signed market exposure and the preferred leverage. The denominator is portfolio equity after external contributions and fees. Advisory and Dynamic favor combinations inside the range, even when the saved quantities are already inside it. Within the range they prioritize distance to the preferred multiple, followed by exposure composition, remaining capital gaps, trading activity and product preference.
-- Search covers up to 20,000 combinations with a time limit. If the primary search times out, the saved plan remains and no recommendation is shown. Once Advisory verifies the winning allocation, it spends up to one more second within the overall time limit comparing alternatives. If that comparison times out, the verified recommendation remains available and the alternatives are hidden.
+- The search filters by contract counts, turnover and exposure shares before applying the 20,000 combination limit. It uses leverage bounds to skip changes that cannot improve enough and checks actual improvement after funding. The time limit includes filtering. If the primary search times out, the saved plan remains and no recommendation is shown. Once Advisory verifies the winning allocation, it spends up to one more second within the overall time limit comparing alternatives. If that comparison times out, the verified recommendation remains available and the alternatives are hidden.
+
+### Advanced rules
+
+Under **Futures targets → Advanced rules**, choose **Add rule** or open a saved row to edit it. **Save rule** applies just that rule immediately. Save any new managed strategies first. Cancel or close the dialog to discard the draft. To delete a saved rule, open it and confirm **Delete rule**.
+
+Rules apply to final positions, including fixed quantities. All active rules must be met. Choose **Always** or set a threshold for **Desired futures notional**. The threshold uses the positive gap after estimated ordinary purchases and fixed futures, before rounding to contracts. At equality only **≥** triggers.
+
+- **Minimum contracts** requires a combined count across the selected products. Choose long, short or absolute quantities.
+- **Minimum exposure share** requires a long position in the primary product and a minimum percentage of the group's combined long notional. Choose 50% to require at least as much exposure in the primary product as in all the others together. The calculation uses contract prices and multipliers. Include every product that should count towards the total.
+- **Contract ratio** compares long contract counts. A ratio of 2 requires at least two primary contracts per other contract. Both quantities can be zero. Short positions do not offset long positions in share or ratio rules.
+- **Maximum exposure share** caps the primary product’s share of the selected group’s combined long notional. A 40% cap allows at most 40% in that product. An empty group is allowed.
+- **Maximum turnover** caps the number of contracts traded across all managed futures, measured from current holdings. Selling one contract and buying three counts as four. Going from two long to one short counts as three. A cap of zero disallows any change.
+- **Minimum improvement** requires a change in contracts to reduce the absolute gap to preferred portfolio leverage by at least the specified percentage points. For a 1.30× target, moving from 1.24× to 1.25× improves the gap by one point. The comparison uses final leverage after the same contribution, including purchases, collateral and fees, against keeping current contracts. Advisory also checks this after funding. If keeping current contracts violates another hard constraint, corrective trades can proceed subject to the other rules, including turnover.
+
+A rule can exclude a combination even if it is closest to the preferred leverage. If none qualifies, review the rule alongside quantity limits and funding.
 
 ### Eligible futures products
 
@@ -102,8 +117,8 @@ Recording a trade still requires an exact contract. When a new holding uniquely 
 
 Under **Rebalance → Plan**, enter the contribution and select **Calculate plan**.
 With category targets active, the planner distributes the contribution through every
-funded category as far as the saved targets or buy priorities allow. **Contribution breakdown** keeps top-level categories in their saved order. Within each category, positions and subgroups start in descending order of contribution. Column sorting applies within categories. A category with multiple proposed purchases opens down to those
-positions. You can expand or collapse each branch. Parent rows are
+funded category as far as the saved targets or buy priorities allow. **Contribution breakdown** keeps top-level categories in their saved order. Within each category, positions and subgroups start in descending order of contribution. Column sorting applies within categories. Every funded branch opens down to the proposed
+purchases, even when a nested group has just one. You can expand or collapse each branch. Parent rows are
 subtotals. **To assign** shows unused category budgets, including a branch with
 missing targets. **Show unfunded** includes categories receiving zero. **View impact**
 opens on the category selected for planning, or on the whole portfolio for a portfolio plan. **Share of** changes the preview scope. The table

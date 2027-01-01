@@ -599,3 +599,31 @@ def test_empty_category_explains_block_after_trade_rules_close(ux_page):
     page.streamlit_reruns.click(page, exclude)
     page.keyboard.press('Escape')
     playwright.expect(page.get_by_role('button', name='Calculate plan')).to_be_visible()
+
+
+def test_single_purchase_is_visible_through_nested_groups(ux_page):
+    import yaml
+
+    page, directory = ux_page
+    path = directory / 'allocation.yaml'
+    config = yaml.safe_load(path.read_text())
+    config['buckets'].extend([
+        dict(id='regional', name='Regional', parent='active', target=1.),
+        dict(id='local', name='Local stocks', parent='regional', target=1.),
+    ])
+    path.write_text(yaml.safe_dump(config))
+    holdings = directory / 'holdings.csv'
+    holdings.write_text(holdings.read_text().replace('First,active,1', 'First,local,1'))
+    reload_planner(page)
+    page.streamlit_reruns.click(page, page.get_by_role('button', name='Calculate plan', exact=True))
+    tree = page.get_by_role('table', name='Contribution breakdown')
+    purchase = tree.locator('tr[data-position-id="position:stock-c"]')
+    playwright.expect(purchase).to_be_visible()
+    playwright.expect(purchase.get_by_role('button', name=re.compile('^Edit purchase'))).to_be_visible()
+    for name in ('Satellites', 'Regional', 'Local stocks'):
+        playwright.expect(tree.get_by_role('button', name='Collapse '+name)).to_be_visible()
+    tree.get_by_role('button', name='Collapse Regional').click()
+    playwright.expect(purchase).to_have_count(0)
+    tree.get_by_role('button', name='Expand Regional').click()
+    playwright.expect(purchase).to_be_visible()
+    playwright.expect(page.get_by_test_id('stException')).to_have_count(0)

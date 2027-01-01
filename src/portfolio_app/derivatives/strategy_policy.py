@@ -66,11 +66,38 @@ class Reserve:
 
 @dataclass(frozen=True)
 class Rule:
+    """Relative rules compare the first product with the remaining products.
+
+    For share, minimum is a percentage of combined long notional. For ratio,
+    it is the number of long contracts per other long contract. Turnover and
+    improvement are portfolio-wide, in contracts and percentage points respectively.
+    """
     products: tuple[str, ...]
-    minimum: int
+    minimum: int | float | None = None
     condition: str = 'always'
     threshold: float = 0
     direction: str = 'long'
+    kind: str = 'quantity'
+    maximum: int | float | None = None
+
+    @property
+    def required_products(self):
+        if self.kind in ('turnover', 'improvement'):
+            return 0
+        return 1 if self.kind == 'quantity' else 2
+
+    def valid_bound(self):
+        if self.kind in ('turnover', 'max_share'):
+            if self.minimum is not None or not _positive(self.maximum):
+                return False
+            return type(self.maximum) is int if self.kind == 'turnover' else self.maximum <= 100
+        if self.maximum is not None or not _positive(self.minimum) or self.minimum <= 0:
+            return False
+        if self.kind == 'share':
+            return .01 <= self.minimum <= 100
+        if self.kind == 'improvement':
+            return self.minimum >= .01
+        return self.kind in ('quantity', 'ratio') and type(self.minimum) is int
 
 
 @dataclass(frozen=True)
@@ -161,10 +188,15 @@ def validate(policy):
             products[p.id] = p
     for rule in policy.rules:
         if (rule.direction not in ('long', 'short', 'gross') or rule.condition not in ('always', '>', '>=')
-                or not _positive(rule.threshold) or type(rule.minimum) is not int or rule.minimum < 1
-                or not rule.products or len(set(rule.products)) != len(rule.products)
+                or not _positive(rule.threshold) or not rule.valid_bound()
+                or (rule.kind != 'quantity' and rule.direction != 'long')
+                or len(rule.products) < rule.required_products
+                or (not rule.required_products and rule.products)
+                or len(set(rule.products)) != len(rule.products)
                 or set(rule.products) - products.keys()):
             raise DataError('Review the products, direction and minimum in each rule.')
+        if rule.kind != 'quantity':
+            continue
         selected = [products[i] for i in rule.products]
         if all(p.eligible for p in selected) and sum(max(
                 units(p.lower, rule.direction), units(p.highest, rule.direction)) for p in selected) < rule.minimum:
@@ -199,4 +231,9 @@ def load_policy(directory):
 
 def save_policy(directory, policy, revision):
     validate(policy)
-    save_document(directory / FILE, json.dumps(asdict(policy), indent=2, allow_nan=False) + '\n', revision)
+    doc = asdict(policy)
+    for rule in doc['rules']:
+        del rule['maximum' if rule['maximum'] is None else 'minimum']
+        if rule['kind'] == 'quantity':
+            del rule['kind']  # Keep ordinary group minima readable by earlier releases.
+    save_document(directory / FILE, json.dumps(doc, indent=2, allow_nan=False) + '\n', revision)
