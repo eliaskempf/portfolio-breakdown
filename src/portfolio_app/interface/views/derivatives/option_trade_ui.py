@@ -269,7 +269,8 @@ def _charges(key):
     )
 
 
-def review(directory, snapshot, revision, before, journal, strategy, *, adding=False):
+def review(directory, snapshot, revision, before, journal, strategy, *, adding=False, in_dialog=False):
+    review_key = 'position_edit_option_review' if in_dialog else 'option_review'
     prior, state = replay(before), replay(journal)
     account = next((a for a in journal.accounts if a.id == strategy.account_id), None)
     previous = next((s for s in before.option_strategies if s.id == strategy.id), None)
@@ -329,20 +330,22 @@ def review(directory, snapshot, revision, before, journal, strategy, *, adding=F
             if read_snapshot(directory / 'holdings.csv').revision != snapshot.revision:
                 raise DataError(tr('Holdings changed. Review again.'))
             save_journal(directory, journal, revision)
-        st.session_state.update(
-            option_requested=strategy.id, option_saved=True, option_return_to_positions=True
-        )
+        st.session_state.option_saved = True
+        if in_dialog:
+            st.session_state.position_edit_option_request = ('Analysis', None)
+        else:
+            st.session_state.update(option_requested=strategy.id, option_return_to_positions=True)
         if adding:
             from portfolio_app.interface.views.positions.position_ui import _clear_editor
 
             _clear_editor()
             st.session_state.positions_workflow_request = 'Options'
-        st.session_state.pop('option_review', None)
+        st.session_state.pop(review_key, None)
         st.rerun()
     if adding:
         return actions
     if actions.button(tr('Cancel')):
-        st.session_state.pop('option_review', None)
+        st.session_state.pop(review_key, None)
         st.rerun()
 
 

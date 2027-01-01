@@ -15992,3 +15992,6 @@ msgstr "Der Strategiegewinn umfasst alle Geschäfte. Die Rendite erfordert eine 
 
 msgid "Estimated TWR uses recorded option premiums where closing prices were missing."
 msgstr "Für die geschätzte TWR werden bei fehlenden Schlusskursen die erfassten Optionsprämien verwendet."
+
+msgid "{count} legs"
+msgstr "{count} Beine"

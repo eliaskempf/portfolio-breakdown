@@ -90,7 +90,8 @@ def strategy_rows(holdings, rows, *, percent=False):
                 children.append(dict(item, id='contract:' + item['id'], name=label, title=label,
                                      note=tr('Open contracts only. A net premium may have no individual fill prices.')))
             first.update(name=info.option_strategy_name, fullName=' · '.join(child['name'] for child in children),
-                         quantity=info.get('option_units'), optionCombination=True, products=children)
+                         quantity=info.get('option_units'), optionCombination=True, products=children,
+                         groupLabel=format_message('{count} legs', count=len(children)))
             for field in ('value', 'allocation', 'exposure'):
                 values = [item[field] for item in items]
                 first[field] = sum(values) if None not in values else None
@@ -143,7 +144,7 @@ def render_position_list(path, snapshot, allocation=None, *, valued=None, accoun
         _sold_position_lookup(path, snapshot.revision, all_holdings.loc[~held])
     if view == 'History':
         from portfolio_app.interface.views.history.history_status_ui import render_history_status_list
-        render_history_status_list(path, snapshot, displayed, demo=demo)
+        render_history_status_list(path, snapshot, displayed, demo=demo, option_rows=holdings)
         return
     rows = strategy_rows(holdings, position_rows(holdings, allocation, percent=percent), percent=percent)
     instruments = holdings.set_index('position_id').id.to_dict()
@@ -214,8 +215,17 @@ def render_overview_positions(valued, config, *, context, scope, open_position=N
 
 
 def _render_table(rows, columns, *, context, revision, on_open, interactive=True, editable=True, details_column=None, freshness_rows=None):
-    products = {row['id']: row.pop('products') for row in rows if 'products' in row}
-    if products and any(field in ('gain', 'gainReporting') for field, _ in columns):
+    holdings_view = any(field in ('gain', 'gainReporting') for field, _ in columns)
+    products = {}
+    for row in rows:
+        children = row.pop('products', None)
+        if not children or not (holdings_view or row.get('optionCombination')):
+            continue
+        products[row['id']] = children
+        if not holdings_view:
+            for child in children:
+                child['valuationLabel'] = tr('Contracts') + f" · {child['quantity']:g}"
+    if products:
         revision = sha256(repr((revision, products)).encode()).hexdigest()
     else:
         products = None

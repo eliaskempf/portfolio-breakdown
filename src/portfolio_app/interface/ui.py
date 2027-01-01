@@ -15,7 +15,7 @@ from portfolio_app.funds.etf_refresh import coordinator
 from portfolio_app.interface.views.funds.etf_refresh_ui import refresh_revision
 from portfolio_app.portfolio.holdings import DataError
 from portfolio_app.interface.views.positions.position_ui import (position_dialog_sources, render_position_editor,
-    render_position_dialog, request_position)
+    render_position_dialog, request_option_position, request_position)
 from portfolio_app.portfolio.positions import read_snapshot
 from portfolio_app.portfolio.rebalancing import RebalanceError
 from portfolio_app.interface.views.portfolio.rebalance_ui import render_rebalancing
@@ -410,8 +410,7 @@ def render_app(data_dir: Path, *, demo: bool = False, demo_dir: Path | None = No
         if actual_active and str(position_id).startswith('leg:'):
             leg = next((b for b in account_state.options.values() if b.id == position_id), None)
             if leg:
-                st.session_state.update(main_tabs='Positions', positions_workflow_request='Options',
-                                        option_requested=leg.strategy.id)
+                request_option_position(leg.strategy, editing=editing)
                 return
         if actual_active and (bank_position := bank_detail_position(journal, position_id)):
             request_position(bank_position, editing=editing)

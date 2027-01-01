@@ -639,7 +639,7 @@ Use **Resolve** for confirmed worthless expiry, cash settlement, exercise or ass
 
 ### Prices, returns and exposure
 
-**Positions → Holdings** and the **Positions** table in **Overview** show a spread once. Select the arrow beside it to inspect each open contract. Negative quantities identify short legs. Select the strategy or a leg to manage the position. The strategy quantity counts sets of the current contract ratio. A single remaining leg shows its actual contract count.
+In **Overview → Allocation** and **Positions**, select **2 legs** beside a spread to show or hide its contracts. The count follows the number of open legs. Negative quantities identify short legs. Select the strategy name or a leg to open the position dialog without leaving the table. Use **Actions** to manage the trade. The strategy quantity counts sets of the current contract ratio. A single remaining leg shows its actual contract count.
 
 Strategy gain combines current value with all payments and proceeds, including realized results and charges. The percentage uses the opening debit in portfolio currency. Credit strategies and additional opening trades can leave that percentage unavailable. Leg gains cover the remaining open lots, so they can differ from lifetime gain after a partial close. A net fill can support a strategy gain even when the leg gains are unknown.
 

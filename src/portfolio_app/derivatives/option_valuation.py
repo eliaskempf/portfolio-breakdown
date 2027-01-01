@@ -130,10 +130,12 @@ def _strategy_result(legs, cash):
     )
 
 
-def strategy_results(state, as_of, marks=None):
-    """Native P&L across all strategies in an existing dated account checkpoint."""
+def strategy_results(state, as_of, marks=None, *, strategy_id=None):
+    """Native P&L for one strategy or the full book at a dated account checkpoint."""
     iso_date(as_of)
     grouped = defaultdict(list)
     for balance in state.options.values():
+        if strategy_id is not None and balance.strategy.id != strategy_id:
+            continue
         grouped[balance.strategy.id].append(value_leg(balance, marks or {}, as_of))
     return {key: _strategy_result(legs, state.option_cash[key]) for key, legs in grouped.items()}

@@ -191,12 +191,13 @@ def performance(directory, journal, strategy, key, result, marks, *, online=True
         )
     )
     period = st.session_state.pop('option_requested_dates', None)
+    initial = (first, date.today())
     if period and all(period):
         begin, end = map(date.fromisoformat, period)
-        st.session_state[key + 'period'] = (max(first, begin), max(first, end))
+        initial = (max(first, begin), max(first, end))
     dates = st.date_input(
         tr('Performance period'),
-        (first, date.today()),
+        initial,
         min_value=first,
         max_value=date.today(),
         key=key + 'period',

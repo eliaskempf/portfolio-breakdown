@@ -50,6 +50,16 @@ def request_position(position_id, *, editing=False, local=True):
         route_position_callback()
 
 
+def request_option_position(strategy, *, editing=False, period=None):
+    """Use the same modal host for a strategy, either leg and closed trades."""
+    request_position(strategy.performance_id, local=False)
+    view = 'Performance' if period else 'Adjust' if editing else 'Analysis'
+    st.session_state.position_edit_option_request = (view, period)
+    st.session_state.pop('position_edit_option_review', None)
+    from portfolio_app.interface.shared.dialog_runtime import route_position_callback
+    route_position_callback()
+
+
 def _consume_position_event(path, snapshot, journal=None):
     if event := st.session_state.pop('position_edit_open_request', None):
         from portfolio_app.ledger.account_journal import load_journal
@@ -60,9 +70,13 @@ def _consume_position_event(path, snapshot, journal=None):
         current = event.get('context') == list_context(path) and event.get('revision') == snapshot.revision
         future_position = identity in journal.future_ids
         if current and str(identity).startswith('leg:') and journal.option_strategies:
-            from portfolio_app.ledger.account_journal import replay
-            if leg := next((b for b in replay(journal).options.values() if b.id == identity), None):
-                st.session_state.update(positions_workflow_request='Options', option_requested=leg.strategy.id)
+            from portfolio_app.interface.shared.input_cache import current_account_state
+            state = current_account_state(path.parent, journal, snapshot.holdings.attrs.get('history_journal_revision'))
+            if leg := next((b for b in state.options.values() if b.id == identity), None):
+                request_option_position(leg.strategy, editing=event.get('action') == 'edit',
+                                        period=(None, None) if event.get('history_target') else None)
+            else:
+                st.warning(tr('This position no longer exists.'))
             return
         if current and event.get('history_target') == 'accounts' and not journal.accounts:
             st.session_state['positions_workflow_request'] = 'Accounts & futures'
@@ -206,6 +220,8 @@ def _dismiss():
     # The form saves each completed render. Native dismissal can send stale
     # widget values, including both costs from before a linked buy-in edit.
     st.session_state.pop('position_dialog_instance', None)
+    st.session_state.pop('position_edit_option_review', None)
+    st.session_state.pop('position_edit_option_request', None)
     st.session_state['position_edit_dialog'] = False
 
 
@@ -230,7 +246,7 @@ def _dismiss_dialog():
 def position_dialog_sources(directory):
     from portfolio_app.interface.shared.input_cache import file_stamp
     return tuple(file_stamp(directory/name) for name in
-        ('holdings.csv', 'account-journal.json', 'history-observations.json', 'allocation.yaml', 'portfolio.yaml'))
+        ('holdings.csv', 'account-journal.json', 'history-observations.json', 'allocation.yaml', 'portfolio.yaml', 'option-marks.json'))
 
 
 def _reload_dialog_values(directory, *, demo, prices=None, inputs=None, journal_snapshot=None):
@@ -342,7 +358,8 @@ def render_position_dialog(path, snapshot, funds, *, demo=False, allocation=None
         if not revisiting and st.session_state.get('position_edit_dialog'):
             st.session_state['position_dialog_open_in_page_render'] = True
         values(read_only=True)
-        _render_position_dialog(path, snapshot, funds, demo=demo, journal=journal_snapshot[0], values=values)
+        _render_position_dialog(path, snapshot, funds, demo=demo, journal=journal_snapshot[0], values=values,
+                                displayed=valued)
     host()
 
 
@@ -381,7 +398,7 @@ def _checked_position_journal(path, stamps, revisions, journal_snapshot, *, retr
     return current
 
 
-def _render_position_dialog(path, snapshot, funds, *, demo, journal, values):
+def _render_position_dialog(path, snapshot, funds, *, demo, journal, values, displayed):
     from portfolio_app.interface.shared.dialog_runtime import (
         close_dialog_button, local_dialog_updates, preserve_position_dismissal, render_position_modal,
     )
@@ -395,6 +412,7 @@ def _render_position_dialog(path, snapshot, funds, *, demo, journal, values):
     future_ids = journal.future_ids
     selected_id = st.session_state.get('position_edit_selected')
     actual_future = selected_id in future_ids
+    option = next((s for s in journal.option_strategies if s.performance_id == selected_id), None)
     bank = bank_position_ids(journal).get(selected_id)
     title = st.session_state.get('position_edit_action', 'Details')
     if title == 'Details' or (actual_future and title == 'Edit position'):
@@ -415,6 +433,12 @@ def _render_position_dialog(path, snapshot, funds, *, demo, journal, values):
                 display_title = f'{tr(title)} · {qualified_name}'
     if bank:
         display_title = bank.name
+    if option:
+        display_title = option.name
+        if displayed is not None and {'option_strategy_name', 'strategy_id'}.issubset(displayed):
+            names = displayed.loc[displayed.strategy_id.eq(option.id), 'option_strategy_name'].dropna()
+            if not names.empty:
+                display_title = names.iloc[0]
     def dialog():
         # Button callbacks run before the dialog body. Never execute its data
         # loaders again when the user has already requested dismissal.
@@ -445,7 +469,11 @@ def _render_position_dialog(path, snapshot, funds, *, demo, journal, values):
                     request_position(identity, editing=True, local=False)
                     st.rerun()
                 return
-            if bank:
+            if option:
+                from portfolio_app.interface.views.derivatives.options_ui import render_options
+                render_options(path.parent, snapshot, allocation, valued, demo=demo, detail_id=option.id, title=display_title)
+                close_dialog_button(tr('Close'), key='position_dialog_close')
+            elif bank:
                 from portfolio_app.interface.views.positions.bank_account_ui import render_bank_detail
                 latest = bank_position_ids(journal_snapshot[0]).get(selected_id)
                 if latest:

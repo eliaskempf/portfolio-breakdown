@@ -6,9 +6,9 @@ import pandas as pd
 import pytest
 
 from test_options import DAY, CLOSE, ENTRY, EXIT, HIGH, LOW, SPREAD, account, opened, project
-from portfolio_app.derivatives.option_valuation import OptionMark
+from portfolio_app.derivatives.option_valuation import OptionMark, strategy_results
 from portfolio_app.interface.views.positions.position_list import overview_position_rows, position_rows, strategy_rows
-from portfolio_app.ledger.account_journal import Journal, record_options
+from portfolio_app.ledger.account_journal import Journal, record_options, replay
 from portfolio_app.market.prices import PriceService, UnavailableProvider
 from portfolio_app.performance.gain_comparison import known_category_performance
 from portfolio_app.performance.history_observations import HistoryScope, Observation, ObservationFX, ObservationStore
@@ -142,6 +142,8 @@ def test_two_strategies_sharing_a_broker_never_inherit_each_others_results():
     second = replace(SPREAD, id='other', name='Second spread')
     other_entry = replace(ENTRY, id='other-entry', strategy_id=second.id)
     journal = record_options(account(), (ENTRY, other_entry, EXIT), series=(LOW, HIGH), strategies=(first, second))
+    details = strategy_results(replay(journal), CLOSE, quotes(CLOSE), strategy_id=second.id)
+    assert list(details) == [second.id] and details[second.id].gain == 1200
     scope = category_history_scope(journal, EMPTY, CONFIG, 'opt')
     calc = HistoryCalculation(journal, ObservationStore())
     assert calc.event_dates(scope) == [DAY, CLOSE]

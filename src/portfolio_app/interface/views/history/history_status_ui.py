@@ -1,5 +1,5 @@
 """One actionable history checklist inside the existing Positions views."""
-from portfolio_app.interface.shared.language import tr
+from portfolio_app.interface.shared.language import format_message, tr
 from datetime import date
 from hashlib import sha256
 
@@ -20,9 +20,19 @@ from portfolio_app.interface.shared.list_ui import ListColumn, render_list
 from portfolio_app.interface.views.positions.position_list import list_context
 
 
-def render_history_status_list(path, snapshot, holdings, *, demo=False):
+def render_history_status_list(path, snapshot, holdings, *, demo=False, option_rows=None):
     from portfolio_app.performance.personal_history_refresh import refresher, RefreshStatus
     journal, _ = load_journal(path.parent)
+    children = {}
+    if option_rows is not None:
+        from portfolio_app.derivatives.option_presentation import option_groups
+        for legs in option_groups(option_rows):
+            if len(legs) > 1:
+                children[legs.position_id.iloc[0]] = [
+                    dict(id='contract:' + leg.position_id, name=f'{leg.contracts:g} × {leg.option_contract}',
+                         freshness=leg.quote_date or '—', action=tr('Strategy details'))
+                    for leg in legs.itertuples()
+                ]
     selected = set(holdings.position_id)
     owners = {p.id: p.account_id for p in (*journal.positions, *journal.investments)}
     owners.update({p.position_id: p.account_id for p in journal.cash_links})
@@ -73,14 +83,14 @@ def render_history_status_list(path, snapshot, holdings, *, demo=False):
                     update_checklist()
 
         with sections['list']:
-            _render_history_status_list(path, snapshot, holdings, current, observations, displayed)
+            _render_history_status_list(path, snapshot, holdings, current, observations, displayed, children)
         with sections['refresh']:
             status()
 
     checklist()
 
 
-def _render_history_status_list(path, snapshot, holdings, journal, observations, revisions):
+def _render_history_status_list(path, snapshot, holdings, journal, observations, revisions, children=None):
     journal_revision, observations_revision = revisions
     target = reporting_currency()
     signature = (str(path.parent.resolve()), snapshot.revision, journal_revision, observations_revision,
@@ -101,11 +111,18 @@ def _render_history_status_list(path, snapshot, holdings, journal, observations,
         explanations = formatter.format(item.reasons, limit=4)
         rows.append(dict(id=item.position_id, name=names[item.position_id], transactions=item.transactions,
                          market=item.market, money_weighted=item.money_weighted, time_weighted=item.time_weighted, freshness=item.freshness, action=tr('Strategy details') if item.position_id in options else item.action, explanation=((f'Checked {item.start} – {item.end}. ' if item.start else '')+' '.join(explanations))))
+        if children and item.position_id in children:
+            legs = children[item.position_id]
+            rows[-1].update(openOnSelect=True, groupLabel=format_message('{count} legs', count=len(legs)))
+            for leg in legs:
+                details[leg['id']] = item
     if not rows:
         st.info(tr('No missing history inputs detected for these positions.') if statuses else tr('No positions to check.'))
         return
     def open_position(event):
         item = details[event['id']]
+        if children and item.position_id in children:
+            event = dict(event, id=item.position_id)
         st.session_state['position_edit_open_request'] = dict(event, context=list_context(path), revision=snapshot.revision, history_target=item.target, history_screen=item.screen)
         from portfolio_app.interface.shared.dialog_runtime import route_position_callback
         route_position_callback()
@@ -115,6 +132,6 @@ def _render_history_status_list(path, snapshot, holdings, journal, observations,
                ListColumn('time_weighted', 'TWR', tooltip='explanation', translate_label=True),
                ListColumn('freshness', 'Valuation', translate_label=True), ListColumn('action', 'Next step', translate_label=True)]
     render_list(rows, columns, key='positions_history_list', context=list_context(path)+'-history', title=tr('History status'),
-                revision=sha256(repr(signature).encode()).hexdigest(), on_open=open_position, search_label=tr('Filter history'),
+                revision=sha256(repr((signature, children, only_issues)).encode()).hexdigest(), children=children or None, on_open=open_position, search_label=tr('Filter history'),
                 search_hint=tr('Find by name, history status or next step…'),
                 search_fields=['name', 'transactions', 'market', 'freshness', 'money_weighted', 'time_weighted', 'action'], default_sort='name')
