@@ -269,13 +269,18 @@ def sonia_xml(start: date, end: date, fetch: Fetch) -> dict[date, Decimal]:
     query = urlencode({'CodeVer': 'new', 'xml.x': 'yes', 'Datefrom': _boe_date(start),
                        'Dateto': _boe_date(end), 'SeriesCodes': 'IUDSOIA', 'VPD': 'N', 'VFD': 'N'})
     root = _xml(fetch(f'{_BOE}?{query}'))
-    series = [node for node in root.iter() if 'SCODE' in node.attrib]
+    series = []
+    for node in root.iter():
+        # This single-series response may put common fields on a parent
+        # cube. Restrict observations themselves to the selected series.
+        check_sonia_metadata(node.attrib)
+        if 'SCODE' in node.attrib:
+            series.append(node)
     if len(series) != 1 or series[0].get('SCODE') != 'IUDSOIA':
         raise DataError('Unexpected Bank of England series.')
 
     def observations():
         for node in series[0].iter():
-            check_sonia_metadata(node.attrib)
             if 'TIME' in node.attrib or 'OBS_VALUE' in node.attrib:
                 yield node.get('TIME'), node.get('OBS_VALUE')
 

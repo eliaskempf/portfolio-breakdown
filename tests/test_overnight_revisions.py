@@ -256,3 +256,40 @@ def test_same_clock_older_partial_scope_cannot_overwrite_the_selected_correction
             release.set()
         answer = older.result()
     assert answer.value is None and answer.failures[0].reason == Failure.CONFLICT
+
+
+def test_an_overlapping_correction_cannot_conceal_another_sonia_disagreement(monkeypatch):
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Event
+    from test_rate_feeds import sonia_xml
+
+    first, last = date(2024, 3, 4), date(2024, 3, 5)
+    now = datetime.fromisoformat('2024-03-08T12:00:00Z')
+    registry = feeds.Feeds(Gateway(now=lambda: now))
+    waiting, release = Event(), Event()
+    csv = b'DATE,IUDSOIA\n04 Mar 2024,1\n05 Mar 2024,2\n'
+    recovery = b'DATE,IUDSOIA\n04 Mar 2024,1.25\n05 Mar 2024,2\n'
+    xml = sonia_xml(first, last).replace(b'2024-03-05" OBS_VALUE="1.25', b'2024-03-05" OBS_VALUE="4')
+
+    def request(url, **kwargs):
+        if not waiting.is_set():
+            waiting.set()
+            assert release.wait(5)
+            return csv
+        if not release.is_set():
+            return b'DATE,IUDSOIA\n04 Mar 2024,1.25\n'
+        return xml if 'xml' in url.lower() else recovery
+
+    monkeypatch.setattr(rate_feeds, 'public_feeds', lambda: registry)
+    monkeypatch.setattr(rate_feeds, 'get_bytes', request)
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        older = pool.submit(rate_feeds.overnight, 'GBP', first, last)
+        try:
+            assert waiting.wait(5)
+            assert rate_feeds.overnight('GBP', first, first).require() == {first: Decimal('1.25')}
+        finally:
+            release.set()
+        answer = older.result()
+    assert answer.value is None and [f.reason for f in answer.failures] == [Failure.CONFLICT] * 2
+    with fresh_request():
+        assert rate_feeds.overnight('GBP', first, last).require() == {first: Decimal('1.25'), last: Decimal('2')}

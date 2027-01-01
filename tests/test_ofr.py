@@ -309,3 +309,30 @@ def test_simultaneous_different_windows_share_one_archive_before_date_selection(
         assert a.result().require() == {FIRST: Decimal('2.5')}
         assert b.result().require() == {END: Decimal(2)}
     wire.assert_called_once()
+
+
+@pytest.mark.parametrize('bad', ['gap', 'premature', None])
+def test_pre_inception_study_lookback_checks_later_sofr_without_ofr(monkeypatch, bad):
+    from portfolio_app.studies.bank_rates import benchmark_start
+
+    first, end = date(2018, 4, 2), date(2018, 4, 6)
+    start = benchmark_start('USD', first, end)
+    assert start < first
+    dates = [first + timedelta(days=i) for i in range(5)]
+    if bad == 'gap':
+        dates.pop(2)
+    if bad == 'premature':
+        dates.insert(0, date(2018, 3, 29))
+    payload = {'refRates': [dict(type='SOFR', effectiveDate=str(d), percentRate=3) for d in dates]}
+    get = Mock(return_value=json.dumps(payload).encode())
+    registry = feeds.Feeds(Gateway(now=lambda: NOW))
+    monkeypatch.setattr(rate_feeds, 'public_feeds', lambda: registry)
+    monkeypatch.setattr(rate_feeds, 'get_bytes', get)
+    monkeypatch.setattr(rate_feeds, 'historical_sofr', lambda *a, **k: pytest.fail('Ineligible OFR'))
+    result = rate_feeds.overnight('USD', start, end)
+    if bad:
+        assert result.value is None
+        assert [f.reason for f in result.failures] == [Failure.INCOMPLETE if bad == 'gap' else Failure.CONFLICT]
+    else:
+        assert result.require() == dict.fromkeys(dates, Decimal('3'))
+    get.assert_called_once()

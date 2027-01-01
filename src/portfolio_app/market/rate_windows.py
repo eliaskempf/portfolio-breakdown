@@ -40,7 +40,9 @@ def calendar_for(feeds, currency, start, end):
         return check_estr
     if currency == 'USD' and OFR in policy.active:
         local = feeds.gateway.now().astimezone(NEW_YORK)
-        if SOFR_START <= start <= end and end.year <= THROUGH and local.year <= THROUGH:
+        # A study's lookback can predate the first effective rate. The
+        # published part still needs every due observation from the Fed.
+        if max(SOFR_START, start) <= end and end.year <= THROUGH and local.year <= THROUGH:
             return check_sofr
     return None
 
@@ -81,8 +83,8 @@ def scheduled_rates(feeds, currency, start, end, loaders, *, calendar, commit, c
         if source == ADH_EUR:
             doc_key = estr_document(edition, coverage, ttl)
         if source == OFR:
-            if end >= edition[0]:
-                continue  # No later publication could yet confirm closure.
+            if start < SOFR_START or end >= edition[0]:
+                continue  # OFR only covers fully eligible, closed periods.
             # A single validated archive serves every closed interval. Even
             # after midnight its last row still proves the same boundary.
             doc_key = SOFR_START, date.max, None, 'document'
@@ -114,6 +116,7 @@ def scheduled_rates(feeds, currency, start, end, loaders, *, calendar, commit, c
             # Once seen, that observation cannot disappear on fallback.
             raise Unavailable(Failure.INCOMPLETE)
         superseded = None
+        validated = False
         try:
             current = gateway.now()
             if currency in {'EUR', 'USD'} and source != OFR:
@@ -133,11 +136,14 @@ def scheduled_rates(feeds, currency, start, end, loaders, *, calendar, commit, c
                 raise Unavailable(Failure.INCOMPLETE)
             covered = coverage(chosen)
             selected = replace(document, value=chosen, source=replace(document.source, coverage=covered))
+            validated = True
             commit(request, source, selected)
         except Unavailable as exc:
             # Already observed early releases can reveal gaps that the
             # publication calendar alone cannot yet require.
-            if exc.reason == Failure.INCOMPLETE:
+            # A concurrent correction on one date cannot hide a second
+            # disagreement in a different delivery of this same window.
+            if exc.reason == Failure.INCOMPLETE or validated and exc.reason == Failure.CONFLICT:
                 # Only the day crossing the revision boundary may have
                 # changed. Earlier dates and accepted evidence still apply.
                 partial.update((day, value) for day, value in chosen.items() if day != superseded)
