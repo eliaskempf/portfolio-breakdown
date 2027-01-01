@@ -49,7 +49,7 @@ class LegValue:
 
 
 def value_leg(balance, marks, as_of):
-    """Use only the requested date. Never fill gaps from the opening premium."""
+    """Never fill gaps from the opening premium."""
     if not balance.quantity:
         return LegValue(balance, None, ZERO, ZERO, ZERO)
     contract = balance.contract
@@ -61,10 +61,19 @@ def value_leg(balance, marks, as_of):
         or mark.date > as_of
         or as_of > contract.expiry
         or (date.fromisoformat(as_of) - date.fromisoformat(mark.date)).days > 4
-        or balance.lots
-        and mark.date < balance.lots[-1].date
     ):
         return LegValue(balance, None, None, None, None)
+    if balance.lots and mark.date < balance.lots[-1].date:
+        # A local entry date can roll forward while the US market stays closed.
+        from portfolio_app.performance.history_valuation import closed_interval
+
+        if not (
+            contract.provider_symbol
+            and contract.currency == 'USD'
+            and balance.lots[-1].date <= as_of
+            and closed_interval('XNYS', mark.date, as_of)
+        ):
+            return LegValue(balance, None, None, None, None)
     shares = None if mark.delta is None else mark.delta * balance.quantity * contract.multiplier
     exposure = None if shares is None or mark.spot is None else shares * mark.spot
     return LegValue(balance, mark, balance.market_value(mark.premium), shares, exposure)

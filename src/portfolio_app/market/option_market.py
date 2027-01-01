@@ -151,7 +151,11 @@ def select_quote(series, row, spot, now, *, quote_time=None, spot_time=None):
     day = stamp.astimezone(NY).date()
     if (now.astimezone(NY).date() - day).days > 4 or day.isoformat() > series.expiry:
         return None
-    aligned = spot_time and spot_time.tzinfo and abs((stamp - spot_time).total_seconds()) <= 1800
+    aligned = (
+        positive(spot) and spot_time and spot_time.tzinfo and spot_time <= now
+        and spot_time.astimezone(NY).date() == day
+        and abs((stamp - spot_time).total_seconds()) <= 1800
+    )
     iv = positive(row.get('impliedVolatility')) if aligned else None
     return Quote(
         series.id,
@@ -170,6 +174,7 @@ class YahooOptions:
     def __init__(self):
         self.tickers = {}
         self.chains = {}
+        self.minutes = {}
 
     def ticker(self, symbol):
         import yfinance as yf
@@ -186,6 +191,39 @@ class YahooOptions:
         if key not in self.chains:
             self.chains[key] = self.ticker(ticker).option_chain(expiry)
         return self.chains[key]
+
+    def spot_before(self, contract, trade):
+        """Use completed unadjusted bars only. Yahoo timestamps each bar at its start."""
+        key = contract.listing, contract.currency
+        if key not in self.minutes:
+            self.minutes[key] = None
+            ticker = self.ticker(contract.listing)
+            bars = ticker.history(period='5d', interval='1m', auto_adjust=False, actions=False, timeout=8)
+            meta = ticker.history_metadata
+            if (
+                not bars.empty
+                and meta.get('currency') == contract.currency
+                and meta.get('symbol') == contract.listing
+                and meta.get('dataGranularity') == '1m'
+                and bars.index.tz is not None
+            ):
+                self.minutes[key] = bars.Close.dropna().sort_index()
+        prices = self.minutes[key]
+        if prices is None:
+            return None
+        minute = timedelta(minutes=1)
+        index = prices.index.searchsorted(trade - minute, side='right') - 1
+        if index < 0:
+            return None
+        end = prices.index[index].to_pydatetime() + minute
+        price = positive(prices.iloc[index])
+        if (
+            not price
+            or trade - end > timedelta(minutes=30)
+            or end.astimezone(NY).date() != trade.astimezone(NY).date()
+        ):
+            return None
+        return price, end
 
     def history(self, contract, start, end):
         instrument = self.ticker(contract.provider_symbol)
@@ -226,7 +264,10 @@ def refresh_quotes(directory, state, provider, now, enrich=None):
             chain = provider.chain(symbol, expiry)
             underlying = chain.underlying or {}
             stamp = underlying.get('regularMarketTime')
-            spot_time = datetime.fromtimestamp(stamp, timezone.utc) if stamp else None
+            try:
+                spot_time = datetime.fromtimestamp(stamp, timezone.utc) if stamp else None
+            except (TypeError, ValueError, OverflowError, OSError):
+                spot_time = None  # The premium has its own timestamp.
             for right, rows in (('call', chain.calls), ('put', chain.puts)):
                 if rows is None:
                     continue
@@ -235,7 +276,13 @@ def refresh_quotes(directory, state, provider, now, enrich=None):
                     if c is None or c.right != right:
                         continue
                     try:
-                        q = select_quote(c, row, underlying.get('regularMarketPrice'), now, spot_time=spot_time)
+                        spot = None
+                        if (
+                            underlying.get('symbol', symbol) == symbol
+                            and underlying.get('currency', c.currency) == c.currency
+                        ):
+                            spot = positive(underlying.get('regularMarketPrice'))
+                        q = select_quote(c, row, spot, now, spot_time=spot_time)
                     except (DataError, KeyError, TypeError, ValueError) as exc:
                         errors.append(f'{c.label}: {exc}')
                         continue
@@ -245,7 +292,9 @@ def refresh_quotes(directory, state, provider, now, enrich=None):
                     quotes[c.id] = q
                     if enrich:
                         try:
-                            quotes[c.id] = enrich(c, q)
+                            quotes[c.id] = enrich(
+                                c, q, trade=row.get('lastTradeDate'), spot=spot, spot_time=spot_time
+                            )
                         except Exception as exc:
                             errors.append(f'{c.label}: {exc}')
                     if old and replace(quotes[c.id], retrieved=old.retrieved) == old:
@@ -402,11 +451,38 @@ class ModelInputs:
         self.provider, self.curve = provider, curve
         self.curves, self.histories = {}, {}
 
-    def __call__(self, c, q):
+    def __call__(self, c, q, *, trade=None, spot=None, spot_time=None):
+        if c.currency != 'USD' or q.date >= c.expiry:
+            return q
+        if q.spot:
+            return self._estimate(c, q)
+        # A later stock price cannot be paired directly with an earlier premium.
+        if not (
+            trade and spot and spot_time
+            and trade < spot_time <= datetime.fromisoformat(q.retrieved)
+            and spot_time.astimezone(NY).date().isoformat() == q.date
+        ):
+            return q
+        matched = self.provider.spot_before(c, trade)
+        if not matched:
+            return q
         from portfolio_app.derivatives.option_model import with_greeks
 
-        if not q.spot or c.currency != 'USD' or q.date >= c.expiry:
-            return q
+        price, end = matched
+        fitted = self._estimate(c, replace(q, spot=price, iv=None))
+        projected = with_greeks(c, replace(fitted, spot=spot, premium=None))
+        return replace(
+            projected,
+            premium=q.premium,
+            assumptions=(
+                f'{fitted.assumptions} · IV from trade at {trade.astimezone(NY).isoformat()} and 1m close '
+                f'{price:g} at {end.isoformat()} · IV held constant to {spot_time.astimezone(NY).isoformat()}'
+            ),
+        )
+
+    def _estimate(self, c, q):
+        from portfolio_app.derivatives.option_model import with_greeks
+
         day = date.fromisoformat(q.date)
         for year in {day.year, (day - timedelta(days=7)).year}:
             if year not in self.curves:
