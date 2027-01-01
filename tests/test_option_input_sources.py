@@ -15,7 +15,7 @@ from portfolio_app.market.contracts import Basis, DailyBars, OptionChain
 from portfolio_app.market.feeds import Feeds, Policy, TREASURY_CSV, TREASURY_XML
 from portfolio_app.market.service import Market
 from portfolio_app.portfolio.holdings import DataError
-from test_official_feeds import TREASURY_ENTRY, treasury_feed
+from test_rate_feeds import xml_curve
 from test_option_market import NOW, SERIES, quote
 
 
@@ -114,9 +114,8 @@ def test_persisted_inputs_follow_exact_year_and_observed_dates(monkeypatch, tmp_
         assert 'Retrieved ' + stamp.isoformat() in details
 
 
-@pytest.mark.usefixtures("sparse_curve")
 def test_actual_reader_deliveries_reach_the_model_without_reloading(monkeypatch):
-    # Enroll XML for this synthetic gateway only. Public policy is unchanged.
+    # Exercise the actual publication calendar through the previous close.
     day = NOW + timedelta(days=3)
     gateway = Gateway(now=lambda: day)
     feeds = Feeds(gateway, {(Capability.CURVE, 'USD'): Policy((TREASURY_CSV, TREASURY_XML))})
@@ -126,7 +125,7 @@ def test_actual_reader_deliveries_reach_the_model_without_reloading(monkeypatch)
         wire.append(url)
         if '.csv' in url:
             return b'Incomplete'
-        return treasury_feed(TREASURY_ENTRY.replace('2024-03-01', '2025-01-08'))
+        return xml_curve(*(date(2025, 1, d) for d in (2, 3, 6, 7, 8, 9)))
 
     def daily(request):
         wire.append(request.instrument)
@@ -142,7 +141,7 @@ def test_actual_reader_deliveries_reach_the_model_without_reloading(monkeypatch)
         row = quote(contract) | {'lastTradeDate': day}
         q = options.select_quote(contract, row, 400, day, spot_time=day)
         summary = inputs(contract, q).assumptions
-        assert 'Rate · 2025-01-08 · US Treasury (treasury-xml) · Alternative' in summary
+        assert 'Rate · 2025-01-09 · US Treasury (treasury-xml) · Alternative' in summary
         assert '2025-01-10 · Yahoo Finance (yahoo) · Retrieved ' + day.isoformat() in summary
     assert len(wire) == 3 and wire[-1] == 'SYN'
 

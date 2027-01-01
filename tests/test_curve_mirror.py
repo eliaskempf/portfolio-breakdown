@@ -133,7 +133,7 @@ def test_official_host_stop_skips_xml_and_uses_an_independent_host(monkeypatch, 
 @pytest.mark.parametrize('bad', [[], [SECOND], [FIRST], [date(2026, 1, 1), FIRST, SECOND]])
 def test_first_mirror_must_cover_the_scheduled_window(monkeypatch, bad):
     clock, wire = setup(monkeypatch, feeds.YIELDWATCH)
-    clock[0] = datetime.fromisoformat('2026-01-06T03:15:00Z')
+    clock[0] = datetime.fromisoformat('2026-01-06T11:30:00Z')
     wire.side_effect = [blob(*bad) if bad else b'{}']
     result = rate_feeds.treasury(2026)
     expected = Failure.CONFLICT if len(bad) == 3 else Failure.INCOMPLETE if bad else Failure.INVALID
@@ -169,7 +169,7 @@ def test_separate_projections_share_one_snapshot_and_roll_at_new_york_deadline(m
     clock[0] = datetime.fromisoformat('2026-01-05T23:00:00Z')
     assert rate_feeds.treasury(2026).value is None
     wire.assert_called_once()
-    clock[0] = datetime.fromisoformat('2026-01-06T03:15:00Z')
+    clock[0] = datetime.fromisoformat('2026-01-06T11:30:00Z')
     assert list(rate_feeds.treasury(2026).require()) == [FIRST, SECOND]
     assert wire.call_count == 2
 
@@ -191,15 +191,19 @@ def test_snapshot_ineligible_outside_the_verified_annual_window(monkeypatch, utc
 @pytest.mark.parametrize('utc,through', [
     ('2026-01-02T23:15:00Z', None),                 # 18:15 New York
     ('2026-01-03T03:14:59Z', None),
-    ('2026-01-03T03:15:00Z', FIRST),                # Friday 22:15
+    ('2026-01-03T03:15:00Z', None),                 # Friday 22:15
+    ('2026-01-03T11:29:59Z', None),
+    ('2026-01-03T11:30:00Z', FIRST),                # Saturday 06:30
     ('2026-01-03T22:00:00Z', FIRST),                # Saturday afternoon
     ('2026-01-05T16:59:59Z', FIRST),
     ('2026-01-05T17:00:00Z', None),                 # Monday noon
     ('2026-01-05T23:00:00Z', None),
-    ('2026-01-06T03:15:00Z', SECOND),
+    ('2026-01-06T11:29:59Z', None),
+    ('2026-01-06T11:30:00Z', SECOND),
     ('2026-01-19T23:00:00Z', date(2026, 1, 16)),  # Monday holiday
     ('2026-07-07T01:15:00Z', None),                 # Daylight saving
-    ('2026-07-07T02:15:00Z', date(2026, 7, 6)),
+    ('2026-07-07T10:29:59Z', None),
+    ('2026-07-07T10:30:00Z', date(2026, 7, 6)),
     ('2026-07-07T16:00:00Z', None),
 ])
 def test_snapshot_uses_only_the_late_new_york_publication_window(monkeypatch, utc, through):
@@ -248,7 +252,8 @@ def test_year_rollover_rechecks_the_year_even_with_a_warm_two_year_file(monkeypa
     clock[0] = datetime.fromisoformat('2027-01-01T05:00:00Z')
     assert rate_feeds.treasury(2025).failures[-1].reason == Failure.UNSUPPORTED
     assert sorted(rate_feeds.treasury(2026).require()) == later
-    wire.assert_called_once()
+    # The rolling file has changed its pair of years.
+    assert wire.call_count == 2
 
 
 def test_year_rollover_limits_only_the_mirror_even_when_the_official_host_refuses(monkeypatch):
@@ -264,7 +269,7 @@ def test_year_rollover_limits_only_the_mirror_even_when_the_official_host_refuse
 @pytest.mark.parametrize('changed', [True, False])
 def test_incomplete_official_file_still_protects_overlapping_terms(monkeypatch, changed):
     clock, wire = setup(monkeypatch, feeds.TREASURY_CSV, feeds.TREASURY_XML, feeds.YIELDWATCH)
-    clock[0] = datetime.fromisoformat('2026-01-06T03:15:00Z')
+    clock[0] = datetime.fromisoformat('2026-01-06T11:30:00Z')
     other = snapshot(FIRST, SECOND)
     if changed:
         other['data'][0]['rates'][1]['rate'] = 1.50001
@@ -294,7 +299,7 @@ def _official_xml(*days):
 def test_curve_alternative_cannot_drop_an_early_publication_from_a_partial_official_file(
         monkeypatch, include_early, early):
     clock, wire = setup(monkeypatch, feeds.TREASURY_CSV, feeds.TREASURY_XML, feeds.YIELDWATCH)
-    clock[0] = datetime.fromisoformat('2026-01-05T22:59:59Z' if early else '2026-01-06T03:15:00Z')
+    clock[0] = datetime.fromisoformat('2026-01-05T22:59:59Z' if early else '2026-01-06T11:30:00Z')
     incomplete = CSV.replace(b'01/02/', b'01/05/')
     days = (FIRST, SECOND) if include_early else (FIRST,)
     wire.side_effect = [incomplete, _official_xml(*days)] if early else [incomplete, b'', blob(*days)]
@@ -340,7 +345,7 @@ def test_missing_maturity_cannot_hide_a_conflict_in_another_term(monkeypatch, de
 def test_annual_file_losing_an_early_publication_still_constrains_alternative(monkeypatch, changed, early):
     alternative = feeds.TREASURY_XML if early else feeds.YIELDWATCH
     clock, wire = setup(monkeypatch, feeds.TREASURY_CSV, alternative)
-    clock[0] = datetime.fromisoformat('2026-01-05T22:59:59Z' if early else '2026-01-06T03:15:00Z')
+    clock[0] = datetime.fromisoformat('2026-01-05T22:59:59Z' if early else '2026-01-06T11:30:00Z')
     full = CSV + CSV.splitlines(keepends=True)[1].replace(b'01/02/', b'01/05/')
     partial = CSV.replace(b'1,1.5,', b'1,2.5,') if changed else CSV
     wire.side_effect = [full, partial, (_official_xml if early else blob)(FIRST, SECOND)]

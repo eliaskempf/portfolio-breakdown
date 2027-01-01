@@ -1,5 +1,5 @@
 """YieldWatch static US Treasury nominal par yield snapshots, in percent."""
-from datetime import date, datetime, time
+from datetime import date, datetime, time, timedelta
 from decimal import Decimal
 
 from portfolio_app.market.official_feeds import _day, _percent, _published_terms, _TENORS
@@ -40,8 +40,13 @@ def snapshot_window(year: int, now: datetime) -> bool:
     local = now.astimezone(NEW_YORK)
     if year == 2010 or year < 1990 or not local.year - 1 <= year <= local.year <= THROUGH:
         return False
-    return (local.time() < time(12) or local.time() >= time(22, 15)
-            or local.date() not in publication_dates(local.year))
+    if year < local.year:
+        return True  # A complete prior year is unaffected by today's release.
+    if local.date() in publication_dates(year) and local.time() >= time(12):
+        return False
+    yesterday = local.date() - timedelta(days=1)
+    return (local.time() >= time(6, 30) or yesterday.year != year
+            or yesterday not in publication_dates(year))
 
 
 def yieldwatch(content: bytes, today: date) -> dict[date, dict[str, str]]:

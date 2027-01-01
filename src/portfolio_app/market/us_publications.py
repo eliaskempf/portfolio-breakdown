@@ -64,6 +64,15 @@ def curve_cutoff(now: datetime) -> date:
     return local.date() - timedelta(days=int(local.hour < 18))
 
 
+@lru_cache(maxsize=256)
+def last_due_curve(year: int, through: date) -> date | None:
+    """Last due row in one file, including the published all-empty marker."""
+    days = publication_dates(year)
+    if year == _BLANK_DATE.year:
+        days = days | {_BLANK_DATE}
+    return max((day for day in days if day <= through), default=None)
+
+
 def curve_latest(now: datetime) -> date:
     """Even on a short trading day, do not accept a pre-noon closing curve."""
     local = now.astimezone(NEW_YORK)

@@ -858,7 +858,8 @@ class ModelInputs:
             details.append('IV · Implied by premium')
         origin = self.curve_sources[observed]
         mark_year = self.annual_sources.get(day.year) if observed.year != day.year else None
-        if not curve_eligible(observed.year, origin) or not curve_eligible(day.year, mark_year):
+        if (not curve_eligible(observed.year, self.annual_sources.get(observed.year), mark=day)
+                or not curve_eligible(day.year, mark_year, mark=day)):
             raise DataError('Missing dated Treasury yields.')
         if pending:
             # A slow download may have crossed the first possible release.

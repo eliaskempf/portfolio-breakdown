@@ -11,7 +11,7 @@ from io import StringIO
 import json
 from urllib.parse import urlencode
 
-from portfolio_app.market.acquisition import Capability, Coverage, Failure, Provenance, Request, Result, Unavailable
+from portfolio_app.market.acquisition import Attempt, Capability, Coverage, Failure, Provenance, Request, Result, Unavailable
 from portfolio_app.market.agent_data_hub import estr_history
 from portfolio_app.market.curve_mirror import snapshot_window, yieldwatch
 from portfolio_app.market.feeds import (ADH_EUR, BOE_CSV, BOE_XML, ECB_ESTR, ECB_SNAPSHOT, NY_FED, OFR, TREASURY_CSV,
@@ -25,7 +25,7 @@ from portfolio_app.market.rate_windows import calendar_for, estr_document, sched
 from portfolio_app.market.target_calendar import FRANKFURT, estr_edition, estr_expected, target_day
 from portfolio_app.market.transport import get_bytes
 from portfolio_app.market.us_publications import (
-    NEW_YORK, THROUGH, before_first_curve, check_curve_dates, curve_cutoff, curve_latest,
+    NEW_YORK, THROUGH, before_first_curve, check_curve_dates, curve_cutoff, curve_latest, last_due_curve, publication_dates,
 )
 from portfolio_app.portfolio.holdings import DataError
 
@@ -363,14 +363,25 @@ def pending_first_curve(day: date):
     return now.isoformat() if before_first_curve(day, now) else None
 
 
-def curve_eligible(year: int, delivery: Provenance | None, *, now: datetime | None = None) -> bool:
-    """Recheck a mirror after transport, cache reuse and model enrichment."""
-    if not delivery or delivery.provider != YIELDWATCH.id:
+def curve_eligible(year: int, delivery: Provenance | None, *, now: datetime | None = None,
+                   mark: date | None = None) -> bool:
+    """Recheck delivery time and due rows after transport, cache reuse and model enrichment."""
+    if not delivery:
         return True
     current = now or public_feeds().gateway.now()
     started = delivery.request_time
-    return (started <= current and snapshot_window(year, started) and snapshot_window(year, current)
-            and curve_cutoff(started) == curve_cutoff(current))
+    if not started <= datetime.fromisoformat(delivery.retrieved) <= current:
+        return False
+    if mark and year <= THROUGH:
+        # The annual projection already checked every row through its
+        # delivery. A later deadline matters only up to the mark date.
+        due = last_due_curve(year, min(mark, curve_cutoff(current)))
+        if due and delivery.coverage.last < due.isoformat():
+            return False
+    if delivery.provider != YIELDWATCH.id:
+        return True
+    return (snapshot_window(year, started) and snapshot_window(year, current)
+            and last_due_curve(year, curve_cutoff(started)) == last_due_curve(year, curve_cutoff(current)))
 
 
 def treasury(year: int) -> Result[dict[date, dict[str, str]]]:
@@ -380,7 +391,9 @@ def treasury(year: int) -> Result[dict[date, dict[str, str]]]:
     feeds = public_feeds()
     now = feeds.gateway.now()
     scheduled = year <= THROUGH
-    edition = min(curve_cutoff(now), date(year, 12, 31)) if scheduled else None
+    if scheduled and curve_latest(now) < min(publication_dates(year)):
+        return Result(failures=(Attempt('', Failure.UNSUPPORTED, True),))
+    edition = last_due_curve(year, curve_cutoff(now)) if scheduled else None
     key = year, edition
     publications = {TREASURY_CSV: (key, lambda: _treasury_csv(year, allow_missing=True))}
     if scheduled:
@@ -396,7 +409,8 @@ def treasury(year: int) -> Result[dict[date, dict[str, str]]]:
                              limit=8 * 1024**2, timeout=10, redirects=False)
             return yieldwatch(blob, feeds.gateway.now().astimezone(NEW_YORK).date())
 
-        publications[YIELDWATCH] = ((path, curve_cutoff(now)), snapshot)
+        local_year = now.astimezone(NEW_YORK).year
+        publications[YIELDWATCH] = ((path, local_year, last_due_curve(local_year, curve_cutoff(now))), snapshot)
 
     observations = []
 
