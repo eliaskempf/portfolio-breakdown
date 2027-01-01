@@ -17,6 +17,7 @@ from email.utils import parsedate_to_datetime
 from enum import StrEnum
 import math
 import random
+import re
 from threading import Condition, RLock, get_ident
 import time
 from typing import Generic, TypeVar
@@ -247,7 +248,14 @@ def retry_after(value, now):
         if str(value).strip().isdecimal():
             delay = int(value)
         else:
-            delay = (parsedate_to_datetime(value) - now).total_seconds()
+            stamp = parsedate_to_datetime(value)
+            # RFC 9110 §5.6.7 also permits asctime dates. Only that legacy
+            # form omits an explicit GMT zone in a valid HTTP timestamp.
+            if stamp.tzinfo is None and re.fullmatch(
+                    r'(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun) [A-Z][a-z]{2} [ 0-9][0-9] [0-9]{2}:[0-9]{2}:[0-9]{2} [0-9]{4}',
+                    value.strip()):
+                stamp = stamp.replace(tzinfo=timezone.utc)
+            delay = (stamp - now).total_seconds()
         return max(0, float(delay))
     except (ValueError, TypeError, OverflowError, IndexError):
         return 0

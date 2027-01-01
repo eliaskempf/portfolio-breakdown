@@ -664,6 +664,12 @@ def test_delay_comparison_preserves_http_dates_with_commas_and_ignores_invalid_f
     ('Thu, 01 Jan 2026 10:25:00 GMT, 10', 1500),
     ('Thu, 01 Jan 2026 10:25:00 GMT, 2000', 2000),
     ('Thu, 01 Jan 2026 10:02:00 GMT, Thu, 01 Jan 2026 10:25:00 GMT', 1500),
+    ('Thu Jan  1 10:25:00 2026', 1500),
+    ('10, Thu Jan  1 10:25:00 2026', 1500),
+    ('Thu Jan 15 10:25:00 2026, 10', 14 * 86400 + 1500),
+    ('Thursday, 01-Jan-26 10:25:00 GMT, 10', 1500),
+    ('10, 01 Jan 2026 10:25:00', 10),
+    ('Thu Jan  1 10:25:00 2026, Thu, 01 Jan 2026 10:45:00 GMT', 2700),
     ('broken, 90, invalid', 90),
 ])
 def test_joined_retry_dates_and_seconds_keep_the_longest_wait(combined, expected):
@@ -672,3 +678,21 @@ def test_joined_retry_dates_and_seconds_keep_the_longest_wait(combined, expected
 
     now = datetime(2026, 1, 1, 10, tzinfo=timezone.utc)
     assert status_failure(429, {'Retry-After': combined}, now).retry_after == expected
+
+
+def test_legacy_http_date_blocks_transient_retry_and_other_features(gateway):
+    from datetime import datetime, timezone
+
+    from portfolio_app.market.acquisition import status_failure
+
+    now = datetime(2026, 1, 1, 10, tzinfo=timezone.utc)
+
+    def deferred():
+        raise status_failure(503, {'Retry-After': 'Thu Jan  1 10:25:00 2026'}, now)
+
+    response = bars(gateway, BRIEF, deferred)
+    assert len(response.failures) == 1 and response.failures[0].reason == Failure.TEMPORARY
+    gateway.clock.advance(1499)
+    assert bars(gateway, BROAD, unexpected).failures[0].suppressed
+    gateway.clock.advance(2)
+    assert bars(gateway, BROAD, lambda: (7,)).require() == (7,)
