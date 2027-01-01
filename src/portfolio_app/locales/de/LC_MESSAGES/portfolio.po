@@ -15941,3 +15941,24 @@ msgstr "Diese Transaktion kann bereits im Bestand enthalten sein. Prüfen Sie si
 
 msgid "Check the saved instrument for this ticker. Search by its saved name or ISIN."
 msgstr "Prüfen Sie die gespeicherte Anlage zu diesem Ticker. Suchen Sie nach dem gespeicherten Namen oder der ISIN."
+
+msgid "Enter without purchase history"
+msgstr "Ohne Kaufhistorie erfassen"
+
+msgid "Enter a purchase"
+msgstr "Kauf erfassen"
+
+msgid "This saves the total you held. To track returns, add the purchases or a starting position in Transactions."
+msgstr "Sie speichern den Gesamtbestand. Für die Renditeberechnung ergänzen Sie unter Transaktionen die Käufe oder einen Anfangsbestand."
+
+msgid "Use the total units you hold if you cannot reconstruct the purchases."
+msgstr "Geben Sie die gesamte Stückzahl an, wenn die einzelnen Käufe unbekannt sind."
+
+msgid "Record the original trade date, quantity, price and fees."
+msgstr "Erfassen Sie das ursprüngliche Handelsdatum, die Stückzahl, den Preis und die Gebühren."
+
+msgid "2 of 2 · Use the original trade date to include earlier performance."
+msgstr "2 von 2 · Geben Sie für die historische Rendite das ursprüngliche Handelsdatum ein."
+
+msgid "Import transaction CSV"
+msgstr "Transaktionen aus CSV importieren"

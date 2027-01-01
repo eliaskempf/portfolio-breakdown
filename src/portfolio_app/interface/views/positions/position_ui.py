@@ -1,4 +1,4 @@
-"""Create and maintain summary positions without transaction accounting."""
+"""Enter purchases and existing holdings in the shared position dialog."""
 
 from portfolio_app.interface.shared.language import control_labels, format_message, option_labels, tr
 from portfolio_app.interface.shared.currency_display import reporting_currency
@@ -151,7 +151,7 @@ def render_position_editor(path, snapshot, funds, *, demo=False, embedded=False,
             if add or (add_requested and not draft_waiting):
                 _clear_editor()
                 if statement_request:
-                    st.session_state['position_edit_fields_entry_mode'] = 'Existing holding'
+                    st.session_state['position_edit_fields_without_history'] = True
                 st.session_state.update(position_edit_action='Add position', position_edit_dialog=True)
             st.button(tr('Import'), on_click=_open_position_task, args=('Import',),
                       help=tr('Transaction CSV, statement PDFs or holdings snapshot.'))
@@ -195,6 +195,8 @@ def _remember_draft():
         fields = {k: v for k, v in st.session_state.items()
                   if (k.startswith('position_edit_fields_') or k == 'position_edit_instrument') and not trigger(k)}
         if fields:
+            if st.session_state.get('onboarding_step') == 'position':
+                st.session_state.setdefault('position_edit_setup_defaults', fields)
             st.session_state['position_draft'] = fields
             st.session_state['position_draft_origin'] = (st.session_state['position_edit_action'],
                                                          st.session_state.get('position_edit_selected'))
@@ -564,7 +566,8 @@ def render_position_form(path, snapshot, funds, *, demo=False, allocation=None, 
             st.caption(tr('The current quantity was replaced from a balance snapshot. Retained purchase batches are not a complete ledger.'))
     else:
         from portfolio_app.interface.views.positions.position_type_ui import position_type
-        chooser = st.container(horizontal=True, gap='medium', key='position_identity_chooser')
+        chooser = st.container(horizontal=True, gap='medium', horizontal_alignment='distribute',
+                               vertical_alignment='bottom', key='position_identity_chooser')
         entry = position_type(chooser)
         physical = entry == 'Physical asset'
         identity = ''
@@ -600,15 +603,48 @@ def render_position_form(path, snapshot, funds, *, demo=False, allocation=None, 
             render_future_entry(path.parent, snapshot, valued=valued, allocation=allocation, on_cancel=_clear_editor)
             return True
         entry_controls = st.container(horizontal=True, gap='medium', vertical_alignment='bottom')
-        purchase = entry_controls.segmented_control(tr('Entry method'), ['New purchase', 'Existing holding'],
-            format_func=lambda value: tr('Balance on a date') if value == 'Existing holding' else tr('New purchase'),
-            required=True, default='Existing holding' if st.session_state.get('onboarding_step') == 'position' else 'New purchase',
-            key='position_edit_fields_entry_mode',
-            help=tr('New purchase records a dated trade with a unit price and fees. Balance on a date records the total units you held on a date without recording a purchase. Its buy-in is optional.')) != 'Existing holding'
+        purchase = not st.session_state.get('position_edit_fields_without_history', False)
+        # Reserve the same row for both paths so switching cannot move the
+        # search and amount widgets while Streamlit reconciles the dialog.
+        context_row = st.container(horizontal=True, vertical_alignment='center')
+        if not purchase:
+            context_row.caption(tr('This saves the total you held. To track returns, add the purchases or a starting position in Transactions.'))
+        elif st.session_state.get('onboarding_step') == 'position':
+            context_row.caption(tr('2 of 2 · Use the original trade date to include earlier performance.'), width='content')
+            if not physical and context_row.button(tr('Import transaction CSV'), type='tertiary'):
+                _remember_draft()
+                if st.session_state.get('position_draft') == st.session_state.get('position_edit_setup_defaults'):
+                    _clear_editor()
+                _open_position_task('Import')
+                # A pending first-run tour would redirect the user to Overview.
+                st.session_state.pop('tour_request', None)
+                st.session_state['onboarding_step'] = 'done'
+                st.rerun()
     # Share listed trade inputs across selections. Physical amounts stay tied
     # to the instrument and its quantity unit. Reviews stay with each position.
     prefix = f"position_edit_fields_{action}_{position_id}_{identity}_{physical}_"
     purchase_prefix = prefix if physical else f"position_edit_fields_{action}_{position_id}__False_"
+
+    if not editing:
+        def switch_entry():
+            st.session_state['position_edit_fields_without_history'] = purchase
+            # Reattach only the fields about to remount. A browser can otherwise
+            # show blank defaults while the server still holds the previous values.
+            if purchase:
+                base = prefix
+                fields = ('snapshot_date', 'shares', 'buy_in', 'total_buy_in', 'currency')
+            else:
+                base = purchase_prefix
+                fields = ('trade_date', 'trade_quantity', 'trade_price', 'trade_currency', 'trade_fees')
+            saved = st.session_state.get('position_draft', {})
+            for field in fields:
+                if base + field in saved:
+                    st.session_state[base + field] = saved[base + field]
+
+        chooser.button(tr('Enter without purchase history') if purchase else tr('Enter a purchase'),
+            type='tertiary', on_click=switch_entry,
+            help=tr('Use the total units you hold if you cannot reconstruct the purchases.') if purchase else
+                 tr('Record the original trade date, quantity, price and fees.'))
 
     def change_listing():
         st.session_state['position_edit_fields_listed_id'] = ''
@@ -705,8 +741,6 @@ def render_position_form(path, snapshot, funds, *, demo=False, allocation=None, 
                     entry_controls.button(tr('Search investments'), type='tertiary', on_click=change_listing,
                               help=tr('Choose a price listing. Your quantity, costs and category stay in the form.'))
     with sections['fields']:
-        if st.session_state.get('onboarding_step') == 'position':
-            st.caption(tr('2 of 2 · Add your first position'))
         price_source = row.get('price_source', '')
         manual_entry = st.session_state.get(prefix + 'manual_entry', False)
         name = ticker = isin = ''

@@ -48,7 +48,9 @@ enter the actual interest and transfers when they occur.
 
 ## Record a purchase {#purchases-single}
 
-Choose **Listed investment** for a stock, ETF, ETC or crypto holding. **Positions → Add position** defaults to **New purchase**. Guided setup starts with **Balance on a date** so you can enter your balance as of a date.
+Choose **Listed investment** for a stock, ETF, ETC or crypto holding. **Positions → Add position** opens the purchase form, including during guided setup.
+Enter the original trade date, even if it predates your first use of the app.
+For a file of trades, use [Import transactions](import.md#transactions).
 Choose the investment, enter its trade date, quantity bought, unit price, trade
 currency and fees, then choose **Save purchase**. The total paid includes fees
 once. Saving creates the position and its applied buy transaction together;
@@ -117,7 +119,14 @@ position does not create cash balances or deposits.
 
 ## Add or edit an existing holding {#edit}
 
-In **Positions**, choose **Add position → Balance on a date**. Search for a
+If you only know your total units, choose **Add position → Enter without purchase history**.
+Enter the total and **Holding as of** date. You can include an average or total
+cost for gain calculations. Saving this summary alone does not establish a
+performance history. Add dated trades or record an opening position under
+**Transactions** to track returns. **Enter a purchase** returns to the trade
+fields and restores any amounts you entered.
+
+Search for a
 matching investment and select its row. Check the ticker, exchange and any
 available quote currency. You can use the suggested listing even if your
 statement leaves out the exchange. Enter the actual trade or buy-in currency separately.
@@ -221,7 +230,7 @@ Fill in the template, export it as a CSV file, then [import and review the trade
 If the trades are already reflected in your balance, check the reconstructed
 quantity and cost against your holding before applying them.
 
-If you only know the current totals, use **Add position → Balance on a date** or
+If you only know the current totals, use **Add position → Enter without purchase history** or
 edit an existing summary. Enter the quantity and, if known, either the average
 buy-in or the total cost.
 

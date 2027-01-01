@@ -122,7 +122,7 @@ def test_statement_import_without_holdings_opens_position_entry(import_page):
     page.get_by_role('button', name='Add holding for statement', exact=True).click()
     playwright.expect(page.get_by_role('button', name='Back to positions', exact=True)).to_have_count(0)
     playwright.expect(page.get_by_role('dialog')).to_be_visible()
-    playwright.expect(page.get_by_role('dialog').get_by_role('radio', name='Balance on a date', exact=True)).to_be_checked()
+    playwright.expect(page.get_by_role('dialog').get_by_role('textbox', name='Quantity held (total)', exact=True)).to_be_visible()
 
 
 @pytest.mark.parametrize('import_page', ['normal', 'delayed_navigation'], indirect=True)

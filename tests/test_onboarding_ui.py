@@ -34,7 +34,7 @@ def test_welcome_demo_and_manual_save_are_isolated(tmp_path):
     assert not any('planning inputs' in item.value for item in app.info)
     by_label(app.button, 'Add position').click().run()
     assert app.session_state['main_tabs'] == 'Positions'
-    by_label(app.get('button_group'), 'Entry method').set_value('Existing holding').run()
+    by_label(app.button, 'Enter without purchase history').click().run()
     assert not app.exception
     by_label(app.button, 'Manual entry').click().run()
     by_label(app.text_input, 'Instrument name').set_value('Invented first position')
@@ -192,6 +192,8 @@ def test_guided_categories_targets_and_first_physical_position(tmp_path):
     assert not app.exception
     config = load_allocation(personal / 'allocation.yaml')
     assert [b.target for b in config.buckets] == [.8, .2]
+    assert by_label(app.text_input, 'Quantity bought')
+    by_label(app.button, 'Enter without purchase history').click().run()
     by_label(app.get('button_group'), 'Position type').set_value('Physical asset').run()
     assert by_label(app.selectbox, 'Valuation method').value == 'Gold spot price'
     by_label(app.selectbox, 'Valuation method').set_value('Manual price').run()
@@ -211,6 +213,51 @@ def test_guided_categories_targets_and_first_physical_position(tmp_path):
     assert value_holdings(saved, PriceService(UnavailableProvider())).current_value_reporting.iloc[0] == 5000.
     assert app.session_state['onboarding_step'] == 'done'
     assert not list(personal.glob('*.json'))
+
+
+def test_guided_first_purchase_can_use_original_date(tmp_path):
+    from datetime import date
+    from portfolio_app.ledger.account_journal import load_journal
+
+    personal = tmp_path / 'invented-personal'
+    app = launch_workspaces(personal, create_demo_data(tmp_path / 'demo'))
+    by_label(app.button, 'Start my portfolio').click().run()
+    add_category(app, 'Invented core')
+    by_label(app.button, 'Save categories & continue').click().run()
+    by_label(app.button, 'Manual entry').click().run()
+    by_label(app.text_input, 'Instrument name').set_value('Invented investment')
+    by_label(app.date_input, 'Trade date').set_value(date(2021, 4, 6))
+    by_label(app.text_input, 'Quantity bought').set_value('10')
+    by_label(app.text_input, 'Unit price').set_value('25').run()
+    by_label(app.button, 'Save purchase').click().run()
+    assert not app.exception and not app.error
+    opening, purchase = load_journal(personal)[0].securities[0].records
+    assert opening.quantity == 0
+    assert (purchase.kind, purchase.date, purchase.quantity) == ('buy', '2021-04-06', 10)
+
+
+@pytest.mark.parametrize('started', [False, True])
+def test_guided_entry_opens_transaction_import_and_keeps_purchase_draft(tmp_path, started):
+    personal = tmp_path / 'invented-personal'
+    app = launch_workspaces(personal, create_demo_data(tmp_path / 'demo'))
+    by_label(app.button, 'Start my portfolio').click().run()
+    add_category(app, 'Invented core')
+    by_label(app.button, 'Save categories & continue').click().run()
+    if started:
+        by_label(app.text_input, 'Quantity bought').set_value('10').run()
+    by_label(app.button, 'Import transaction CSV').click().run()
+    assert not app.exception
+    assert app.session_state['main_tabs'] == 'Positions'
+    assert app.session_state['positions_workflow'] == 'Import'
+    assert by_label(app.get('file_uploader'), 'Transaction CSV')
+    assert not (personal / 'holdings.csv').exists()
+    by_label(app.button, 'Back to positions').click().run()
+    if started:
+        by_label(app.button, 'Resume unsaved edit').click().run()
+        assert by_label(app.text_input, 'Quantity bought').value == '10'
+    else:
+        assert by_label(app.button, 'Add position')
+        assert not any(b.label == 'Resume unsaved edit' for b in app.button)
 
 
 def test_guided_optional_targets_and_finish_later(tmp_path):
@@ -252,7 +299,7 @@ def test_physical_unit_change_clears_amounts_and_edit_keeps_unit(tmp_path):
     assert app.session_state['main_tabs'] == 'Overview'
     activate(app, 'Positions')
     by_label(app.button, 'Add position').click().run()
-    by_label(app.get('button_group'), 'Entry method').set_value('Existing holding').run()
+    by_label(app.button, 'Enter without purchase history').click().run()
     by_label(app.get('button_group'), 'Position type').set_value('Physical asset').run()
     by_label(app.selectbox, 'Valuation method').set_value('Manual price').run()
     by_label(app.text_input, 'Instrument name').set_value('Invented silver sample')
@@ -335,7 +382,7 @@ def test_physical_gold_spot_save_edit_and_explicit_manual_switch(tmp_path):
     assert app.session_state['main_tabs'] == 'Overview'
     activate(app, 'Positions')
     by_label(app.button, 'Add position').click().run()
-    by_label(app.get('button_group'), 'Entry method').set_value('Existing holding').run()
+    by_label(app.button, 'Enter without purchase history').click().run()
     by_label(app.get('button_group'), 'Position type').set_value('Physical asset').run()
     assert by_label(app.selectbox, 'Valuation method').value == 'Gold spot price'
     assert by_label(app.selectbox, 'Quantity unit').value == 'troy oz'
@@ -376,7 +423,7 @@ def test_new_manual_units_cannot_be_reinterpreted_as_gold_ounces(tmp_path):
     assert app.session_state['main_tabs'] == 'Overview'
     activate(app, 'Positions')
     by_label(app.button, 'Add position').click().run()
-    by_label(app.get('button_group'), 'Entry method').set_value('Existing holding').run()
+    by_label(app.button, 'Enter without purchase history').click().run()
     by_label(app.get('button_group'), 'Position type').set_value('Physical asset').run()
     by_label(app.selectbox, 'Valuation method').set_value('Manual price').run()
     by_label(app.selectbox, 'Quantity unit').set_value('units').run()

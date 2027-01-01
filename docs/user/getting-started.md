@@ -144,11 +144,17 @@ form, you return to Overview and the optional tour prompt.
 
 ### Save a first holding, or import
 
-For a purchase, choose **Positions → Add position → New purchase**. Select the
-investment and enter trade date, quantity, unit price, currency and fees.
+If you have a transaction file, choose **Import transaction CSV** during guided
+setup or **Positions → Import** at any time. Review the [imported trades](import.md#transactions)
+before applying them.
+
+**Positions → Add position** opens the purchase form. Select the
+investment and enter the original trade date, quantity, unit price, currency and fees.
+The app can calculate performance before you first used it when the trades,
+market prices and exchange rates cover that period.
 **Save purchase** saves both the position and its transaction immediately.
 
-To enter a total you already hold, choose **Balance on a date**. Search and select
+If the purchase records are missing, choose **Enter without purchase history**. Search and select
 the listing that matches your statement. If the investment is missing from search,
 choose **Manual entry** and enter its name. The ticker is optional.
 Enter the quantity you currently hold and its **Holding as of** date. Buy-in cost

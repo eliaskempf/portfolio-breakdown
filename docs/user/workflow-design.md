@@ -47,7 +47,10 @@ scrolls once it needs more height. Avoid per-step width limits, vertically
 recentering a short step or reserving empty space for the longest step.
 
 In **Add position**, keep **Position type** first while choosing an asset.
-Put the entry method before the instrument or contract. Follow with amounts
+Start listed investments and physical assets with the purchase fields, even in
+guided setup. Offer **Enter without purchase history** as a secondary action.
+Keep purchased quantities and prices separate from a total held and its average
+cost. Preserve each draft when switching. Follow the selection with amounts
 and dates, account and allocation, then the primary action and a way back.
 Show the initial trade fields even before a contract is selected. Disable only
 choices that need a product, such as a list of maturities. Preserve typed

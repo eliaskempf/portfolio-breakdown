@@ -34,13 +34,13 @@ Unter **Positionen** können Sie über die weiteren Aktionen mehrere Bestände a
 
 ## Kauf oder Verkauf buchen {#purchases-single}
 
-Für den Kauf eines Wertpapiers wählen Sie unter **Position hinzufügen** den Neukauf. Prüfen Sie beim ausgewählten Instrument Börse, Ticker und Handelswährung. Geben Sie Ausführungstag, Stückzahl, Preis und Gebühren ein. Mit dem Speichern entstehen die Position und ihre Kaufbuchung zusammen. Bei einem weiteren Kauf derselben Anlage wählen Sie die vorhandene Position im richtigen Depot. Legen Sie einen separaten Bestand an, wenn der Kauf zu einem anderen Konto oder Portfolio gehört.
+Unter **Position hinzufügen** öffnet sich auch bei der Ersteinrichtung das Kaufformular. Geben Sie das ursprüngliche Handelsdatum an. Prüfen Sie beim ausgewählten Instrument Börse, Ticker und Handelswährung. Geben Sie Ausführungstag, Stückzahl, Preis und Gebühren ein. Mit dem Speichern entstehen die Position und ihre Kaufbuchung zusammen. Bei einem weiteren Kauf derselben Anlage wählen Sie die vorhandene Position im richtigen Depot. Legen Sie einen separaten Bestand an, wenn der Kauf zu einem anderen Konto oder Portfolio gehört.
 
 In den Positionsdetails können Sie weitere Käufe und Verkäufe buchen. Bei einem Verkauf werden die tatsächlichen Gebühren und einbehaltenen Steuern getrennt erfasst und jeweils einmal vom Erlös abgezogen. Ein Verkauf über den verfügbaren Bestand hinaus ist nicht möglich. Prüfen Sie bei einem ähnlichen Vorgang, ob es wirklich eine zweite Transaktion war. Ist ein Verrechnungskonto verknüpft, sehen Sie vor dem Speichern den daraus folgenden Kontostand.
 
 ## Vorhandenen Bestand erfassen {#edit}
 
-Über **Bestand zum Stichtag** erfassen Sie den Gesamtbestand an einem Datum. Die Suche findet neue und gespeicherte Anlagen, auch über Namen ohne Ticker. Bei einem Neukauf mit mehreren passenden Beständen wählen Sie das Zielkonto. Bei einem Bestand ohne Stichtag prüfen Sie zuerst, ob der Kauf bereits im Bestand enthalten ist.
+Über **Ohne Kaufhistorie erfassen** geben Sie den Gesamtbestand an einem Stichtag ein. Einstandskosten helfen bei der Gewinnberechnung. Für den Renditeverlauf ergänzen Sie unter **Transaktionen** die Käufe oder einen Anfangsbestand. Mit **Kauf erfassen** kehren Sie zu Ihren Kaufangaben zurück. Die Suche findet neue und gespeicherte Anlagen, auch über Namen ohne Ticker. Bei einem Neukauf mit mehreren passenden Beständen wählen Sie das Zielkonto. Bei einem Bestand ohne Stichtag prüfen Sie zuerst, ob der Kauf bereits im Bestand enthalten ist.
 
 Verwenden Sie für Zielgewichte und Rebalancing Kategorien. Das ältere Portfolio-Feld kann Bestände im selben Konto trennen. Ohne Kategoriebaum lässt sich das Exposure nach diesem Feld filtern.
 

@@ -29,7 +29,8 @@ render_position_editor(path, read_snapshot(path), [])
 
 def test_new_position_defaults_to_purchase_and_saves_trade(tmp_path):
     app = editor(tmp_path)
-    assert by_label(app.get('button_group'), 'Entry method').value == 'New purchase'
+    assert not any(item.label == 'Entry method' for item in app.get('button_group'))
+    assert by_label(app.button, 'Enter without purchase history')
     assert by_label(app.date_input, 'Trade date').value == date.today()
     by_label(app.button, 'Manual entry').click().run()
     by_label(app.text_input, 'Instrument name').set_value('Invented simple purchase')
@@ -50,7 +51,7 @@ def test_snapshot_then_new_trade_is_one_save_without_history_review(tmp_path, mo
     from test_instrument_ui import stub_search, search
     stub_search(monkeypatch)
     app = editor(tmp_path)
-    by_label(app.get('button_group'), 'Entry method').set_value('Existing holding').run()
+    by_label(app.button, 'Enter without purchase history').click().run()
     by_label(app.button, 'Manual entry').click().run()
     by_label(app.text_input, 'Instrument name').set_value('Invented starting holding')
     by_label(app.text_input, 'Quantity held (total)').set_value('10')

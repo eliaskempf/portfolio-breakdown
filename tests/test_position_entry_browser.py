@@ -11,7 +11,7 @@ def add_manually(page, *, purchase=False):
     page.get_by_role('button', name=re.compile(r'^(?:add )?Add position$')).click()
     dialog = page.get_by_role('dialog')
     if not purchase:
-        page.streamlit_reruns.click(page, dialog.get_by_text('Balance on a date', exact=True))
+        page.streamlit_reruns.click(page, dialog.get_by_role('button', name='Enter without purchase history', exact=True))
     dialog.get_by_role('button', name='Manual entry', exact=True).click()
     # The amount fields already exist in search mode. Wait for the manual
     # form's completed rerender before opening a dropdown that it would dismiss.
@@ -40,9 +40,9 @@ def test_position_types_fit_and_future_is_selectable(ux_page):
     playwright.expect(instrument).to_have_count(0)
     help_icon = dialog.get_by_role('button', name='Help for Position type').locator('xpath=ancestor::span[@data-testid="stTooltipIcon"]')
     assert help_icon.evaluate('el => getComputedStyle(el).pointerEvents') == 'none'
-    for control, explanation in [('Position type', 'ETFs, ETCs'), ('Entry method', 'total units you held on a date')]:
-        dialog.get_by_role('button', name=f'Help for {control}', exact=True).focus()
-        playwright.expect(page.get_by_role('tooltip').filter(has_text=explanation)).to_be_visible()
+    playwright.expect(dialog.get_by_role('radiogroup', name='Entry method')).to_have_count(0)
+    dialog.get_by_role('button', name='Help for Position type', exact=True).focus()
+    playwright.expect(page.get_by_role('tooltip').filter(has_text='ETFs, ETCs')).to_be_visible()
     group = dialog.get_by_role('radiogroup', name='Position type')
     hints = dialog.locator('.position-type-examples')
     page.mouse.move(0, 0)
@@ -58,7 +58,7 @@ def test_position_types_fit_and_future_is_selectable(ux_page):
     sizes = {}
     for width in (1440, 880, 620, 390):
         page.set_viewport_size({'width': width, 'height': 950})
-        next_field = dialog.get_by_role('radiogroup', name='Entry method')
+        next_field = dialog.get_by_role('searchbox', name='Find an investment')
         distance = next_field.bounding_box()['y'] - group.bounding_box()['y']
         for label, example in [('Cash account', 'savings'), ('Listed investment', 'ETFs'),
                                ('Future', 'expiry date'), ('Physical asset', 'gold coins')]:
@@ -152,12 +152,36 @@ def test_position_type_help_opens_with_a_touch_tap(ux_page):
         playwright.expect(page.get_by_test_id('stException')).to_have_count(0)
 
 
+def test_alternate_holding_entry_keeps_the_two_drafts_separate(ux_page):
+    page, _ = ux_page
+    dialog = add_manually(page, purchase=True)
+    runs = page.streamlit_reruns
+
+    def field(name):
+        return dialog.get_by_role('textbox', name=name, exact=True)
+
+    purchase = [('Instrument name', 'Invented investment'), ('Quantity bought', '4'),
+                ('Unit price', '22'), ('Fees', '1')]
+    for name, value in purchase:
+        runs.commit_text(page, field(name), value)
+    fallback = dialog.get_by_role('button', name='Enter without purchase history', exact=True)
+    runs.click(page, fallback)
+    playwright.expect(field('Quantity bought')).to_have_count(0)
+    playwright.expect(field('Quantity held (total)')).to_have_value('')
+    playwright.expect(dialog.get_by_text('This saves the total you held.', exact=False)).to_be_visible()
+    runs.commit_text(page, field('Quantity held (total)'), '15')
+    runs.click(page, dialog.get_by_role('button', name='Enter a purchase', exact=True))
+    for name, value in purchase:
+        playwright.expect(field(name)).to_have_value(value)
+    runs.click(page, fallback)
+    playwright.expect(field('Quantity held (total)')).to_have_value('15')
+
+
 def test_recording_method_and_draft_survive_inspecting_another_position(ux_page):
     page, _ = ux_page
     dialog = add_manually(page)
-    method = dialog.get_by_role('radio', name='Balance on a date', exact=True)
-    method.click()
-    playwright.expect(method).to_be_checked()
+    method = dialog.get_by_role('button', name='Enter a purchase', exact=True)
+    playwright.expect(method).to_be_visible()
     name = dialog.get_by_role('textbox', name='Instrument name', exact=True)
     page.streamlit_reruns.commit_text(page, name, 'Invented unfinished holding')
     page.keyboard.press('Escape')
@@ -197,7 +221,7 @@ def test_recording_method_and_draft_survive_inspecting_another_position(ux_page)
     playwright.expect(dialog).to_have_count(0)
     page.streamlit_reruns.click(page, page.get_by_role('button', name='Resume unsaved edit'))
     playwright.expect(name).to_have_value('Invented unfinished holding')
-    playwright.expect(method).to_be_checked()
+    playwright.expect(method).to_be_visible()
 
 
 def test_linked_entry_layout_tooltips_and_save(ux_page):

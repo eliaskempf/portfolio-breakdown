@@ -26,7 +26,7 @@ def test_manual_setup_skip_persists_currency_and_default(tmp_path, currency):
     activate(app, 'Positions')
     by_label(app.button, 'Add position').click().run()
     assert by_label(app.selectbox, 'Trade currency').value == currency
-    by_label(app.get('button_group'), 'Entry method').set_value('Existing holding').run()
+    by_label(app.button, 'Enter without purchase history').click().run()
     assert by_label(app.selectbox, 'Buy-in currency').value == currency
     by_label(app.button, 'Cancel').click().run()
     assert load_settings(personal).reporting_currency == currency
@@ -43,6 +43,8 @@ def test_review_categories_preserves_currency_through_modal_unmount(tmp_path):
     by_label(app.button, 'Save categories & continue').click().run()
     assert not app.exception
     assert load_settings(personal).reporting_currency == 'GBP'
+    assert by_label(app.selectbox, 'Trade currency').value == 'GBP'
+    by_label(app.button, 'Enter without purchase history').click().run()
     assert by_label(app.selectbox, 'Buy-in currency').value == 'GBP'
     by_label(app.button, 'Finish later').click().run()
     assert load_settings(personal).reporting_currency == 'GBP'

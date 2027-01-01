@@ -34,7 +34,7 @@ def launch(data_dir, tab="Exposure", subtab=None):
         activate(app, tab, subtab)
     if not (data_dir / 'holdings.csv').exists():
         by_label(app.button, 'Add position').click().run()
-        by_label(app.get('button_group'), 'Entry method').set_value('Existing holding').run()
+        by_label(app.button, 'Enter without purchase history').click().run()
     return app
 
 
@@ -55,7 +55,7 @@ def position_action(app, action, position_id='position-0'):
     if action == 'Add position':
         activate(app, 'Positions')
         by_label(app.button, 'Add position').click().run()
-        return by_label(app.get('button_group'), 'Entry method').set_value('Existing holding').run()
+        return by_label(app.button, 'Enter without purchase history').click().run()
     if action in {'Positions', 'Update balances'}:
         activate(app, 'Positions')
         if app.session_state['positions_workflow'] == action:

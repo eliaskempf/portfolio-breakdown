@@ -225,7 +225,7 @@ def test_purchase_selection_keeps_fields_and_shows_saved_allocation(monkeypatch,
     path = tmp_path / 'holdings.csv'
     path.write_text('id,name,ticker,shares,account,target_allocation\nexisting,NVIDIA,NVDA,1,Demo A,0.2\n')
     app = launch_editor(path)
-    by_label(app.get('button_group'), 'Entry method').set_value('New purchase').run()
+    by_label(app.button, 'Enter a purchase').click().run()
     by_label(app.text_input, 'Quantity bought').set_value('3')
     by_label(app.text_input, 'Unit price').set_value('10')
     by_label(app.text_input, 'Fees').set_value('2').run()
@@ -267,7 +267,7 @@ def test_multiple_accounts_need_an_explicit_purchase_destination(monkeypatch, tm
     path = tmp_path / 'holdings.csv'
     path.write_text('id,name,ticker,shares,account\nexisting,NVIDIA,NVDA,1,Demo A\nexisting,NVIDIA,NVDA,2,Demo B\n')
     app = launch_editor(path)
-    by_label(app.get('button_group'), 'Entry method').set_value('New purchase').run()
+    by_label(app.button, 'Enter a purchase').click().run()
     by_label(app.text_input, 'Quantity bought').set_value('3').run()
     search(app, 'Nvidia')
     by_label(app.button, 'Select NVDA').click().run()
@@ -290,7 +290,7 @@ def test_purchase_selection_keeps_an_explicit_account(monkeypatch, tmp_path, bro
     path = tmp_path / 'holdings.csv'
     path.write_text('id,name,ticker,shares,account\nexisting,NVIDIA,NVDA,1,Demo A\n')
     app = launch_editor(path)
-    by_label(app.get('button_group'), 'Entry method').set_value('New purchase').run()
+    by_label(app.button, 'Enter a purchase').click().run()
     by_label(app.text_input, 'Account / broker (optional)').set_value(broker).run()
     search(app, 'Nvidia')
     by_label(app.button, 'Select NVDA').click().run()
