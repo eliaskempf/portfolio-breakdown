@@ -15890,3 +15890,54 @@ msgstr "Strategiename (optional)"
 
 msgid "{label} (optional)"
 msgstr "{label} (optional)"
+
+msgid "Edit details"
+msgstr "Details bearbeiten"
+
+msgid "Search by product code or name"
+msgstr "Nach Produktcode oder Name suchen"
+
+msgid "Price tick"
+msgstr "Kleinste Preisänderung"
+
+msgid "Choose an account"
+msgstr "Konto auswählen"
+
+msgid "{currency} {multiplier} per point"
+msgstr "{multiplier} {currency} je Punkt"
+
+msgid "Review changes"
+msgstr "Änderungen prüfen"
+
+msgid "Choose a product first"
+msgstr "Zuerst ein Produkt auswählen"
+
+msgid "Separate holdings within an account. Use categories for allocation targets."
+msgstr "Bestände innerhalb eines Kontos trennen. Verwenden Sie für Zielgewichte Kategorien."
+
+msgid "Choose a holding or a new account"
+msgstr "Position oder neues Konto wählen"
+
+msgid "New purchase records a dated trade with a unit price and fees. Balance on a date records the total units you held on a date without recording a purchase. Its buy-in is optional."
+msgstr "Ein Neukauf erfasst Datum, Stückpreis und Gebühren. Bestand zum Stichtag erfasst die gesamte Stückzahl an einem Datum ohne Kaufbuchung. Die Einstandskosten sind optional."
+
+msgid "Saved physical asset"
+msgstr "Gespeicherter Sachwert"
+
+msgid "New physical asset"
+msgstr "Neuer Sachwert"
+
+msgid "New account / holding"
+msgstr "Neues Konto / neue Position"
+
+msgid "Balance on a date"
+msgstr "Bestand zum Stichtag"
+
+msgid "This balance has no date. Review the trade before changing the balance."
+msgstr "Für diesen Bestand fehlt der Stichtag. Prüfen Sie die Transaktion vor der Bestandsänderung."
+
+msgid "This trade may already be included in the balance. Review it before applying."
+msgstr "Diese Transaktion kann bereits im Bestand enthalten sein. Prüfen Sie sie vor der Übernahme."
+
+msgid "Check the saved instrument for this ticker. Search by its saved name or ISIN."
+msgstr "Prüfen Sie die gespeicherte Anlage zu diesem Ticker. Suchen Sie nach dem gespeicherten Namen oder der ISIN."

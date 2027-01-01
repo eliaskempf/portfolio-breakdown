@@ -49,7 +49,13 @@ recentering a short step or reserving empty space for the longest step.
 In **Add position**, keep **Position type** first while choosing an asset.
 Put the entry method before the instrument or contract. Follow with amounts
 and dates, account and allocation, then the primary action and a way back.
-A purchase into an existing holding shows the destination before trade inputs.
+Show the initial trade fields even before a contract is selected. Disable only
+choices that need a product, such as a list of maturities. Preserve typed
+amounts when the user chooses the product or maturity.
+
+Use one search for saved and new investments. A purchase into an existing
+holding shows the destination before trade inputs. When several holdings
+match, require a choice unless the draft already identifies one uniquely.
 Keep its saved account, category and target visible in their usual row.
 Make these values read-only while the trade goes to that holding. Choosing
 **New account / holding** makes that row editable.

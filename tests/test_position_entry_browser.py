@@ -11,7 +11,7 @@ def add_manually(page, *, purchase=False):
     page.get_by_role('button', name=re.compile(r'^(?:add )?Add position$')).click()
     dialog = page.get_by_role('dialog')
     if not purchase:
-        page.streamlit_reruns.click(page, dialog.get_by_text('Existing holding', exact=True))
+        page.streamlit_reruns.click(page, dialog.get_by_text('Balance on a date', exact=True))
     dialog.get_by_role('button', name='Manual entry', exact=True).click()
     # The amount fields already exist in search mode. Wait for the manual
     # form's completed rerender before opening a dropdown that it would dismiss.
@@ -37,7 +37,7 @@ def test_position_types_fit_and_future_is_selectable(ux_page):
     playwright.expect(dialog.get_by_role('button', name='Save purchase', exact=True)).to_be_disabled()
     instrument = dialog.get_by_role('combobox', name='Existing instrument')
     future = dialog.get_by_role('radio', name='Future', exact=True)
-    playwright.expect(instrument).to_be_visible()
+    playwright.expect(instrument).to_have_count(0)
     help_icon = dialog.get_by_role('button', name='Help for Position type').locator('xpath=ancestor::span[@data-testid="stTooltipIcon"]')
     assert help_icon.evaluate('el => getComputedStyle(el).pointerEvents') == 'none'
     for control, explanation in [('Position type', 'ETFs, ETCs'), ('Entry method', 'total units you held on a date')]:
@@ -54,7 +54,7 @@ def test_position_types_fit_and_future_is_selectable(ux_page):
     playwright.expect(hints.locator('span:visible')).to_contain_text('ETFs')
     future.focus()
     playwright.expect(hints.locator('span:visible')).to_contain_text('expiry date')
-    picker = dialog.locator('.st-key-position_edit_instrument')
+    picker = dialog.get_by_role('searchbox', name='Find an investment')
     sizes = {}
     for width in (1440, 880, 620, 390):
         page.set_viewport_size({'width': width, 'height': 950})
@@ -155,7 +155,7 @@ def test_position_type_help_opens_with_a_touch_tap(ux_page):
 def test_recording_method_and_draft_survive_inspecting_another_position(ux_page):
     page, _ = ux_page
     dialog = add_manually(page)
-    method = dialog.get_by_role('radio', name='Existing holding', exact=True)
+    method = dialog.get_by_role('radio', name='Balance on a date', exact=True)
     method.click()
     playwright.expect(method).to_be_checked()
     name = dialog.get_by_role('textbox', name='Instrument name', exact=True)
@@ -322,7 +322,7 @@ def test_search_selection_and_settings_help(ux_page):
     playwright.expect(search).to_have_count(0)
     settle_layout(page)
     playwright.expect(summary).to_have_count(1)
-    dialog.get_by_role('button', name='Rename', exact=True).click()
+    dialog.get_by_role('button', name='Edit details', exact=True).click()
     playwright.expect(name).to_have_value('VanEck Semiconductor UCITS ETF')
     playwright.expect(name).to_be_editable()
     enter(dialog, 'Instrument name', 'Invented display name')
@@ -367,16 +367,21 @@ def test_more_actions_omits_bulk_purchases_and_transaction_csv_is_available(ux_p
     playwright.expect(page.get_by_test_id('stException')).to_have_count(0)
 
 
+def choose_satellite(dialog):
+    dialog.get_by_role('searchbox', name='Find an investment').fill('SYNTH-C')
+    dialog.get_by_role('button', name=re.compile('^Select SYNTH-C ')).click()
+    playwright.expect(dialog.get_by_role('combobox', name='Purchase destination')).to_be_visible()
+
+
 def test_buy_same_instrument_at_another_broker(ux_page):
     page, _ = ux_page
     select_tab(page, 'Positions')
     runs = page.streamlit_reruns
     runs.click(page, page.get_by_role('button', name='Add position', exact=True))
     dialog = page.get_by_role('dialog')
-    for label, choice in [('Existing instrument', 'Invented Satellite (SYNTH-C)'),
-                          ('Purchase destination', 'New account / holding')]:
-        dialog.get_by_role('combobox', name=label, exact=True).click()
-        runs.click(page, page.get_by_role('option', name=choice, exact=True))
+    choose_satellite(dialog)
+    dialog.get_by_role('combobox', name='Purchase destination', exact=True).click()
+    runs.click(page, page.get_by_role('option', name='New account / holding', exact=True))
     for label, value in [('Account / broker (optional)', 'Third'), ('Quantity bought', '3'), ('Unit price', '80')]:
         field = dialog.get_by_role('textbox', name=label, exact=True)
         playwright.expect(field).to_be_visible()
@@ -496,8 +501,7 @@ def test_resume_opening_balance_step_keeps_trade_inputs_without_replaying_action
     runs = page.streamlit_reruns
     runs.click(page, page.get_by_role('button', name='Add position', exact=True))
     dialog = page.get_by_role('dialog')
-    dialog.get_by_role('combobox', name='Existing instrument', exact=True).click()
-    runs.click(page, page.get_by_role('option', name='Invented Satellite (SYNTH-C)', exact=True))
+    choose_satellite(dialog)
     quantity = dialog.get_by_role('textbox', name='Quantity bought')
     runs.commit_text(page, quantity, '3')
     runs.click(page, dialog.get_by_role('button', name='Record as new purchase'))
@@ -522,8 +526,7 @@ def test_existing_destination_backfill_opens_the_same_review(ux_page, another):
     runs = page.streamlit_reruns
     runs.click(page, page.get_by_role('button', name='Add position', exact=True))
     dialog = page.get_by_role('dialog')
-    dialog.get_by_role('combobox', name='Existing instrument', exact=True).click()
-    runs.click(page, page.get_by_role('option', name='Invented Satellite (SYNTH-C)', exact=True))
+    choose_satellite(dialog)
     for label, value in [('Quantity bought', '1'), ('Unit price', '80')]:
         runs.commit_text(page, dialog.get_by_role('textbox', name=label, exact=True), value)
     if another:

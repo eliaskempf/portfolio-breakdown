@@ -46,7 +46,9 @@ def test_new_position_defaults_to_purchase_and_saves_trade(tmp_path):
     assert len(journal.securities[0].active_ids) == 2
 
 
-def test_snapshot_then_new_trade_is_one_save_without_history_review(tmp_path):
+def test_snapshot_then_new_trade_is_one_save_without_history_review(tmp_path, monkeypatch):
+    from test_instrument_ui import stub_search, search
+    stub_search(monkeypatch)
     app = editor(tmp_path)
     by_label(app.get('button_group'), 'Entry method').set_value('Existing holding').run()
     by_label(app.button, 'Manual entry').click().run()
@@ -57,9 +59,9 @@ def test_snapshot_then_new_trade_is_one_save_without_history_review(tmp_path):
     by_label(app.button, 'Save position').click().run()
     assert not app.exception and not app.error
     assert not load_journal(tmp_path)[0].securities
-    identity = read_snapshot(tmp_path/'holdings.csv').holdings.iloc[0].id
     by_label(app.button, 'Add position').click().run()
-    by_label(app.selectbox, 'Existing instrument').set_value(identity).run()
+    search(app, 'Invented starting holding')
+    by_label(app.button, 'Select Invented starting holding').click().run()
     assert by_label(app.selectbox, 'Purchase destination').value
     assert not any(r.label == 'Trade purpose' for r in app.radio)
     assert by_label(app.button, 'Save purchase').proto.type == 'primary'
@@ -75,11 +77,14 @@ def test_snapshot_then_new_trade_is_one_save_without_history_review(tmp_path):
 
 
 @pytest.mark.parametrize("opening", [False, True])
-def test_cancel_existing_purchase_discards_draft(tmp_path, opening):
+def test_cancel_existing_purchase_discards_draft(tmp_path, opening, monkeypatch):
+    from test_instrument_ui import stub_search, search
+    stub_search(monkeypatch)
     path = tmp_path / 'holdings.csv'
     path.write_text('id,name,ticker,shares\nsyn,Synthetic,SYN,2\n')
     app = editor(tmp_path)
-    by_label(app.selectbox, 'Existing instrument').set_value('syn').run()
+    search(app, 'SYN')
+    by_label(app.button, 'Select SYN').click().run()
     by_label(app.text_input, 'Quantity bought').set_value('4').run()
     if opening:
         by_label(app.button, 'Record as new purchase').click().run()
@@ -87,7 +92,8 @@ def test_cancel_existing_purchase_discards_draft(tmp_path, opening):
         assert by_label(app.button, 'Back to trade')
     by_label(app.button, 'Cancel').click().run()
     by_label(app.button, 'Add position').click().run()
-    by_label(app.selectbox, 'Existing instrument').set_value('syn').run()
+    search(app, 'SYN')
+    by_label(app.button, 'Select SYN').click().run()
     assert not app.exception
     assert by_label(app.text_input, 'Quantity bought').value == ''
     assert not load_journal(tmp_path)[0].securities

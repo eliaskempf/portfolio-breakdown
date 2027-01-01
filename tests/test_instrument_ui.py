@@ -59,8 +59,8 @@ def stub_search(monkeypatch):
         for group in groups:
             for listing in group["listings"]:
                 st.caption(listing["exchange"])
-                if st.button("Select " + listing["ticker"]):
-                    choice = {"query": query, "ticker": listing["ticker"]}
+                if st.button("Select " + (listing["ticker"] or group["name"]), key=listing.get("savedId")):
+                    choice = {"query": query, **listing}
         return choice
 
     monkeypatch.setattr("portfolio_app.interface.shared.instrument_ui.render_search_box", search_box)
@@ -90,7 +90,7 @@ def test_search_fill_and_save_preserves_buy_in_currency_and_quantities(monkeypat
     assert "US67066G1040" in selection(app)
     assert by_label(app.selectbox, "Buy-in currency").value == "GBP"
     assert by_label(app.text_input, "Quantity held (total)").value == '2.5'
-    by_label(app.button, "Rename").click().run()
+    by_label(app.button, "Edit details").click().run()
     by_label(app.text_input, "Instrument name").set_value("Invented display name").run()
     by_label(app.button, "Save position").click().run()
     assert not app.exception
@@ -99,6 +99,21 @@ def test_search_fill_and_save_preserves_buy_in_currency_and_quantities(monkeypat
     assert stored["ticker"] == "NVDA"
     assert stored["isin"] == "US67066G1040"
     assert stored["shares"] == 2.5
+
+
+def test_default_listing_saves_classification_without_editing_details(monkeypatch, tmp_path):
+    stub_search(monkeypatch)
+    path = tmp_path / 'holdings.csv'
+    app = launch_editor(path)
+    search(app, 'Nvidia')
+    by_label(app.button, 'Select NVDA').click().run()
+    assert not any(box.label in ('Instrument type', 'Underlying exposure') for box in app.selectbox)
+    assert not any('name' in box.label.lower() or 'sleeve' in box.label for box in app.text_input)
+    by_label(app.text_input, 'Quantity held (total)').set_value('10').run()
+    by_label(app.button, 'Save position').click().run()
+    assert not app.exception
+    saved = load_holdings(path).iloc[0]
+    assert (saved['name'], saved.instrument_type, saved.exposure_kind) == ('NVIDIA', 'equity', 'equity')
 
 
 def test_changed_listing_cannot_post_the_old_price_or_save_while_searching(monkeypatch, tmp_path):
@@ -167,7 +182,7 @@ def test_existing_exact_listing_reuses_identity(monkeypatch, tmp_path):
     search(app, "Nvidia")
     by_label(app.button, "Select NVDA").click().run()
     assert not app.exception
-    assert by_label(app.selectbox, "Existing instrument").value == "existing"
+    assert not any(box.label == "Existing instrument" for box in app.selectbox)
     assert by_label(app.text_input, 'Quantity held (total)').value == '3.125'
     assert by_label(app.text_input, 'Total buy-in (optional)').value == '62.5'
     assert by_label(app.text_input, 'Account / broker (optional)').value == 'Synthetic second account'
@@ -233,6 +248,42 @@ def test_purchase_selection_keeps_fields_and_shows_saved_allocation(monkeypatch,
     assert by_label(app.text_input, 'Fees').value == '2'
 
 
+def test_same_ticker_does_not_bind_to_the_first_saved_instrument(monkeypatch, tmp_path):
+    stub_search(monkeypatch)
+    path = tmp_path / 'holdings.csv'
+    path.write_text('id,name,ticker,shares,account\none,First,NVDA,1,Demo A\ntwo,Second,NVDA,2,Demo B\n')
+    app = launch_editor(path)
+    search(app, 'NVDA')
+    choices = [item for item in app.button if item.label == 'Select NVDA']
+    assert len(choices) == 3
+    choices[-1].click().run()
+    assert any('saved instrument' in item.value for item in app.warning)
+    app.button(key='two').click().run()
+    assert 'Second' in selection(app)
+
+
+def test_multiple_accounts_need_an_explicit_purchase_destination(monkeypatch, tmp_path):
+    stub_search(monkeypatch)
+    path = tmp_path / 'holdings.csv'
+    path.write_text('id,name,ticker,shares,account\nexisting,NVIDIA,NVDA,1,Demo A\nexisting,NVIDIA,NVDA,2,Demo B\n')
+    app = launch_editor(path)
+    by_label(app.get('button_group'), 'Entry method').set_value('New purchase').run()
+    by_label(app.text_input, 'Quantity bought').set_value('3').run()
+    search(app, 'Nvidia')
+    by_label(app.button, 'Select NVDA').click().run()
+    assert not app.exception
+    destination = by_label(app.selectbox, 'Purchase destination')
+    assert destination.value is None
+    assert by_label(app.button, 'Save purchase').disabled
+    assert destination.options == ['Demo A', 'Demo B', 'New account / holding']
+    destination.set_value(load_holdings(path).iloc[1].position_id).run()
+    assert not app.exception
+    assert by_label(app.text_input, 'Account / broker (optional)').value == 'Demo B'
+    assert by_label(app.text_input, 'Quantity bought').value == '3'
+    assert any('balance has no date' in item.value for item in app.caption)
+    assert by_label(app.button, 'Save and review')
+
+
 @pytest.mark.parametrize('broker, existing', [('Demo A', True), ('Demo B', False)])
 def test_purchase_selection_keeps_an_explicit_account(monkeypatch, tmp_path, broker, existing):
     stub_search(monkeypatch)
@@ -257,7 +308,7 @@ def test_search_does_not_replace_a_different_exchange_listing(monkeypatch, tmp_p
     app = launch_editor(path)
     search(app, "Nvidia")
     by_label(app.button, "Select NVDA").click().run()
-    assert by_label(app.selectbox, "Existing instrument").value == ""
+    assert not any(box.label == "Existing instrument" for box in app.selectbox)
     assert "NVDA" in selection(app)
     by_label(app.text_input, "Quantity held (total)").set_value(str(2.)).run()
     by_label(app.button, "Save position").click().run()
@@ -313,6 +364,8 @@ def test_gold_search_filter_fills_and_saves_non_equity_security(monkeypatch, tmp
     assert not app.exception
     assert "EWG2.SG" in selection(app)
     assert "DE000EWG2LD7" in selection(app)
+    assert not any(box.label == "Instrument type" for box in app.selectbox)
+    by_label(app.button, "Edit details").click().run()
     assert by_label(app.selectbox, "Instrument type").value == "etc"
     assert by_label(app.selectbox, "Underlying exposure").value == "non_equity"
     by_label(app.text_input, 'Quantity held (total)').set_value('0').run()
@@ -333,6 +386,8 @@ def test_selecting_fund_after_gold_resets_underlying_exposure(monkeypatch, tmp_p
     search(app, "VVSM.DE")
     by_label(app.button, "Select VVSM.DE").click().run()
     assert not app.exception
+    assert not any(box.label == "Instrument type" for box in app.selectbox)
+    by_label(app.button, "Edit details").click().run()
     assert by_label(app.selectbox, "Underlying exposure").value == "unknown"
 
 
@@ -349,6 +404,8 @@ def test_crypto_search_offers_eur_and_fills_crypto_form(monkeypatch, tmp_path, s
     assert not app.exception
     assert f"{symbol}-EUR" in selection(app)
     assert 'EUR</small>' in selection(app)
+    assert not any(box.label == "Instrument type" for box in app.selectbox)
+    by_label(app.button, "Edit details").click().run()
     assert by_label(app.selectbox, "Instrument type").value == "crypto"
     assert by_label(app.selectbox, "Underlying exposure").value == "non_equity"
 

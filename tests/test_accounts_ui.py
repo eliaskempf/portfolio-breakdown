@@ -31,18 +31,34 @@ def test_existing_actual_account_normal_tabs_and_views(tmp_path):
     assert not (tmp_path/'futures-sandbox.json').exists()
 
 
-def test_add_future_from_normal_position_dialog(tmp_path):
+def test_add_future_from_normal_position_dialog(tmp_path, monkeypatch):
+    from portfolio_app.interface.views.derivatives import contract_maturity_ui
+    discovery = contract_maturity_ui.listed_contracts
+    def unexpected_lookup(product):
+        raise AssertionError(f'Unexpected maturity query for {product}')
+    monkeypatch.setattr(contract_maturity_ui, 'listed_contracts', unexpected_lookup)
     invented(tmp_path)
     app=launch_actual(tmp_path)
     activate(app,'Positions')
     by_label(app.button,'Add position').click().run()
     by_label(app.get('button_group'),'Position type').set_value('Future').run()
+    assert by_label(app.selectbox, 'Futures product').value is None
+    assert by_label(app.selectbox, 'Exact contract maturity').disabled
+    assert by_label(app.button, 'Review changes').disabled
+    assert by_label(app.text_input, 'Opening fees').value == '0'
+    by_label(app.text_input, 'Fill price').set_value('1000').run()
+    assert not app.exception
+    monkeypatch.setattr(contract_maturity_ui, 'listed_contracts', discovery)
+    by_label(app.selectbox, 'Futures product').set_value('FMWN').run()
     maturity = by_label(app.selectbox, 'Exact contract maturity')
+    assert by_label(app.text_input, 'Fill price').value == '1000'
+    assert by_label(app.button, 'Review changes').disabled
     maturity.select_index(0).run()
+    assert by_label(app.text_input, 'Fill price').value == '1000'
     assert not app.exception
     assert by_label(app.text_input, 'Opening fees').value == '0'
     assert by_label(app.button, 'Cancel')
-    by_label(app.text_input,'Fill price').set_value('1000').run()
+    assert by_label(app.text_input, 'Fill price').value == '1000'
     by_label(app.get('button_group'), 'Record').set_value('Already-open position snapshot').run()
     assert not any(item.label == 'Account start' for item in app.radio)
     by_label(app.get('button_group'), 'Record').set_value('New opening trade').run()
@@ -65,6 +81,32 @@ def test_add_future_from_normal_position_dialog(tmp_path):
     restarted=launch_actual(tmp_path)
     assert not restarted.exception
     assert 'Futures' in [t.label for t in restarted.tabs]
+
+
+def test_snapshot_trade_fields_available_before_product_or_account(tmp_path):
+    from datetime import date, timedelta
+    _, journal, _ = invented(tmp_path)
+    save_journal(tmp_path, journal, None)
+    app = launch_actual(tmp_path)
+    activate(app, 'Positions')
+    by_label(app.button, 'Add position').click().run()
+    by_label(app.get('button_group'), 'Position type').set_value('Future').run()
+    by_label(app.get('button_group'), 'Record').set_value('Already-open position snapshot').run()
+    assert by_label(app.selectbox, 'Account').value is None
+    assert by_label(app.selectbox, 'Futures product').value is None
+    by_label(app.number_input, 'Signed contracts (negative for short)').set_value(-2)
+    by_label(app.text_input, 'Last settled price / clearing basis').set_value('123').run()
+    by_label(app.selectbox, 'Account').set_value('a').run()
+    by_label(app.selectbox, 'Futures product').set_value('Manual contract').run()
+    by_label(app.text_input, 'Product code').set_value('EXAMPLE')
+    by_label(app.text_input, 'Currency per index point').set_value('10').run()
+    assert by_label(app.button, 'Review changes').disabled
+    by_label(app.date_input, 'Exact contract maturity').set_value(date.today() + timedelta(days=90)).run()
+    assert not app.exception
+    assert by_label(app.number_input, 'Signed contracts (negative for short)').value == -2
+    assert by_label(app.text_input, 'Last settled price / clearing basis').value == '123'
+    assert not by_label(app.button, 'Review changes').disabled
+    assert load_journal(tmp_path)[0] == journal
 
 
 def test_normal_lifecycle_settlement_partial_close_roll_and_manual_tax(tmp_path):

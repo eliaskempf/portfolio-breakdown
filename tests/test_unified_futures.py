@@ -348,6 +348,7 @@ def test_add_product_from_single_strategy_without_posting_extra_cash(tmp_path):
     app = launch_actual(tmp_path)
     activate(app, "Futures")
     by_label(app.button, "Add product").click().run()
+    by_label(app.selectbox, 'Futures product').set_value('FMWN').run()
     by_label(app.selectbox, "Exact contract maturity").select_index(0).run()
     by_label(app.text_input, "Fill price").set_value("1000").run()
     by_label(app.button, "Review changes").click().run()

@@ -48,19 +48,27 @@ enter the actual interest and transfers when they occur.
 
 ## Record a purchase {#purchases-single}
 
-Choose **Listed investment** for a stock, ETF, ETC or crypto holding. **Positions → Add position** defaults to **New purchase**. Guided setup starts with **Existing holding** so you can enter your balance as of a date.
+Choose **Listed investment** for a stock, ETF, ETC or crypto holding. **Positions → Add position** defaults to **New purchase**. Guided setup starts with **Balance on a date** so you can enter your balance as of a date.
 Choose the investment, enter its trade date, quantity bought, unit price, trade
 currency and fees, then choose **Save purchase**. The total paid includes fees
 once. Saving creates the position and its applied buy transaction together;
 no separate review or history-application step is needed.
 
-For another purchase of an investment already saved, select **Existing instrument**
-and its **Purchase destination**. Choose **New account / holding** only when it
-belongs in a different account or portfolio. Enter the broker in **Account / broker**
-below the trade fields. Choosing a ticker you already own shows the same
-destination choice. The saved account, category and target stay visible and
-read-only for an existing position. If you enter a different account before
-selecting the ticker, the form keeps it under **New account / holding**.
+The same search finds new listings and saved investments, including names
+without a ticker. A **Held** result uses the existing instrument. For a new
+purchase, check **Purchase destination**. If several holdings match, choose
+one or enter the exact account before searching. Choose **New account / holding**
+to start a separate balance. The account, category and target stay visible and
+read-only for a purchase into a saved holding.
+
+An undated balance may already include the purchase. **Save and review**
+records the trade for review before it affects the balance. If the purchase
+is new, choose **Record as new purchase** and confirm the earlier balance.
+
+Use **Category** for allocation targets and rebalancing. **Portfolio / sleeve**
+is an older label that can separate holdings within one account. Exposure
+can filter on that label when there is no category tree. You can keep using
+existing labels without assigning them to new positions.
 
 In a position's **Transactions** view, choose **Add buy** or **Add sell**.
 The **Transaction** dropdown lets you change the type. Switching between Buy
@@ -109,7 +117,7 @@ position does not create cash balances or deposits.
 
 ## Add or edit an existing holding {#edit}
 
-In **Positions**, choose **Add position → Existing holding**. Search for a
+In **Positions**, choose **Add position → Balance on a date**. Search for a
 matching investment and select its row. Check the ticker, exchange and any
 available quote currency. You can use the suggested listing even if your
 statement leaves out the exchange. Enter the actual trade or buy-in currency separately.
@@ -125,7 +133,9 @@ Enter the quantity unit, unit price, currency and date. Choose **Automatic**
 to use market quotes again.
 
 Selecting a listing replaces search with the same summary used for option
-underlyings. Choose **Rename** to edit a new investment’s name.
+underlyings. Choose **Edit details** to change the suggested name,
+instrument type or underlying exposure. The optional **Short display name**
+is a separate label for lists and charts in the position editor.
 **Change investment** reopens search while retaining
 quantity, cost and allocation. A manual price belongs to the selected listing.
 A replacement listing starts with automatic pricing. The ticker and ISIN from
@@ -211,7 +221,7 @@ Fill in the template, export it as a CSV file, then [import and review the trade
 If the trades are already reflected in your balance, check the reconstructed
 quantity and cost against your holding before applying them.
 
-If you only know the current totals, use **Add position → Existing holding** or
+If you only know the current totals, use **Add position → Balance on a date** or
 edit an existing summary. Enter the quantity and, if known, either the average
 buy-in or the total cost.
 

@@ -134,6 +134,10 @@ def render_trade(directory, snapshot, journal, revision, position_id, prefix, *,
         needs_opening = not review and not book.active and not opening_date
         if pending and not reviewing:
             st.caption(tr('Opening balance pending review'))
+        elif review and not reviewing and not book.active and not opening_date:
+            st.caption(tr('This balance has no date. Review the trade before changing the balance.'))
+        elif covered and not reviewing:
+            st.caption(tr('This trade may already be included in the balance. Review it before applying.'))
         elif needs_opening:
             st.warning(format_message(
                 'Without a date for your {quantity:,f} units, we can’t tell whether this trade is already included.',

@@ -51,7 +51,7 @@ def _new_asset_id(fields: Mapping[str, str], holdings: pd.DataFrame) -> str:
         not same_isin.empty and (not ticker or same_isin["ticker"].eq("").any())
     )
     if duplicate:
-        raise DataError("This instrument already exists. Select it under Existing instrument to reuse its classifications.")
+        raise DataError("This instrument already exists. Search for the saved investment by name, ticker or ISIN to reuse its classifications.")
     base = fields.get("ticker") or fields.get("isin") or fields.get("name") or "asset"
     base = re.sub(r"[^a-z0-9]+", "-", base.lower()).strip("-") or "asset"
     asset_id = base

@@ -1,5 +1,7 @@
 # Futures und Hebel {#futures-and-leverage-development}
 
+Die Produktsuche beginnt leer. Datum, Kontraktzahl, Preis und Gebühren können Sie sofort eintragen. Suchen Sie nach Produktcode oder Name und wählen Sie vor der Prüfung die genaue Fälligkeit.
+
 Für eine Futures-Position benötigen Sie das zugehörige Konto und den konkreten Kontrakt mit seiner Fälligkeit. Prüfen Sie Produkt, Multiplikator, Währung und Vorzeichen der Kontraktzahl. Ein negativer Bestand bezeichnet eine Short-Position.
 
 ## Marktexposure, Kapital und Margin

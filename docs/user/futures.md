@@ -7,9 +7,10 @@ Futures transactions are entered manually; transaction CSV imports are deferred.
 ## Add an actual futures position
 
 Open **Positions → Add position → Future**. Choose **New opening trade** or
-**Already-open position snapshot**, then enter the date, exact contract maturity,
-signed whole contracts and price. Positive quantities are long; negative
-quantities are short. Select a listed product or supply a manual contract's
+**Already-open position snapshot**. The product starts blank. Enter the date,
+signed whole contracts, price and fees in any order. Positive quantities are
+long and negative quantities are short. Search by product code or name,
+then choose the exact maturity before review. For a manual contract, supply its
 currency, point multiplier and tick. Verify the exact maturity rather than
 assuming that a product code identifies one contract. Listed products offer the
 actual maturities published by Eurex, with no preselected contract. Rolls offer

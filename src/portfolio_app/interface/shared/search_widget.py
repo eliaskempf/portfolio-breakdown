@@ -114,24 +114,24 @@ export default function({parentElement:root,data,setStateValue,setTriggerValue})
  const row=(group,listing,alternative=false)=>{
    const {ticker,exchange,currency}=listing;
    const button=element('button');button.type='button';
-   button.setAttribute('aria-pressed',String(data.selected===ticker));
+   button.setAttribute('aria-pressed',String(Boolean(ticker)&&data.selected===ticker));
    const title=join([ticker,group.name]);
-   const meta=join([currency,exchange,group.isin]);
+   const meta=join([currency,exchange,group.isin,listing.held]);
    if(data.compact){
      button.appendChild(element('strong',title));
      if(meta)button.appendChild(element('small',meta));
    }else{
      const name=element('div',group.name,'name');
-     const detail=join([group.kind,group.ucits?'UCITS':'',group.isin]);
+     const detail=join([listing.held,ticker?group.kind:'',group.ucits?'UCITS':'',group.isin]);
      if(detail)name.appendChild(element('small',detail));
-     button.append(element('strong',ticker),name,element('span',join([exchange,currency]),'venue'));
+     button.append(element('strong',ticker||group.kind),name,element('span',join([exchange,currency]),'venue'));
    }
    let label=join([data.select+' '+title,meta]);
-   if(!ticker)label=group.name;
+   if(!ticker&&!listing.savedId)label=group.name;
    else if(alternative)label=join([data.select+' '+ticker+' '+data.on+' '+exchange,currency]);
    button.setAttribute('aria-label',label);
    button.onclick=()=>{
-     if(normalize(input.value)===normalize(data.query))setTriggerValue('selected',{ticker,query:data.query});
+     if(normalize(input.value)===normalize(data.query))setTriggerValue('selected',{ticker,query:data.query,...(listing.savedId?{savedId:listing.savedId}:{})});
    };
    return button;
  };

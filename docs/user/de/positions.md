@@ -40,7 +40,11 @@ In den Positionsdetails können Sie weitere Käufe und Verkäufe buchen. Bei ein
 
 ## Vorhandenen Bestand erfassen {#edit}
 
-Nach der Auswahl erscheint dieselbe Übersicht wie bei einem Optionsbasiswert. Über **Umbenennen** ändern Sie den Namen einer neuen Anlage. Bei einem weiteren Kauf für eine vorhandene Position bleiben Konto, Kategorie und Zielgewicht sichtbar und schreibgeschützt. Über **Manuelle Eingabe** können Sie selbst einen Namen und bei Bedarf einen Ticker eingeben. Wählen Sie unter **Bewertungsmethode** die **Manuelle Bewertung**, um Einheit, Stückpreis, Währung und Datum einzutragen. Mit **Automatisch** verwenden Sie wieder Marktkurse. Beim Wechsel der Börsennotierung werden manuelle Preise der bisherigen Notierung nicht übernommen.
+Über **Bestand zum Stichtag** erfassen Sie den Gesamtbestand an einem Datum. Die Suche findet neue und gespeicherte Anlagen, auch über Namen ohne Ticker. Bei einem Neukauf mit mehreren passenden Beständen wählen Sie das Zielkonto. Bei einem Bestand ohne Stichtag prüfen Sie zuerst, ob der Kauf bereits im Bestand enthalten ist.
+
+Verwenden Sie für Zielgewichte und Rebalancing Kategorien. Das ältere Portfolio-Feld kann Bestände im selben Konto trennen. Ohne Kategoriebaum lässt sich das Exposure nach diesem Feld filtern.
+
+Nach der Auswahl erscheint dieselbe Übersicht wie bei einem Optionsbasiswert. Über **Details bearbeiten** ändern Sie den Namen, den Instrumenttyp oder das zugrunde liegende Exposure. Den Kurznamen für Listen und Diagramme können Sie beim Bearbeiten der Position festlegen. Bei einem weiteren Kauf für eine vorhandene Position bleiben Konto, Kategorie und Zielgewicht sichtbar und schreibgeschützt. Über **Manuelle Eingabe** können Sie selbst einen Namen und bei Bedarf einen Ticker eingeben. Wählen Sie unter **Bewertungsmethode** die **Manuelle Bewertung**, um Einheit, Stückpreis, Währung und Datum einzutragen. Mit **Automatisch** verwenden Sie wieder Marktkurse. Beim Wechsel der Börsennotierung werden manuelle Preise der bisherigen Notierung nicht übernommen.
 
 Wenn Sie den heutigen Bestand kennen, die Käufe aber noch nicht rekonstruieren möchten, erfassen Sie eine bestehende Position mit Stückzahl und Stichtag. Prüfen Sie die Börsennotierung, auch wenn der Name des Suchergebnisses bereits passt. Sie können einen eigenen Anzeigenamen, das Depot und die Zuordnung zur Kategorie festlegen. Fehlt eine passende Kursquelle, bleiben die erfassten Bestandsdaten nutzbar.
 

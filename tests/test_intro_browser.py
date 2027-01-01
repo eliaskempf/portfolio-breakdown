@@ -598,7 +598,7 @@ def test_gold_spot_weight_save_reload_and_details(intro_page):
     select_tab(page, 'Positions')
     page.get_by_role('button', name='Add position', exact=False).click()
     dialog = page.get_by_role('dialog')
-    dialog.get_by_role('radio', name='Existing holding', exact=True).click()
+    dialog.get_by_role('radio', name='Balance on a date', exact=True).click()
     dialog.get_by_role('radio', name='Physical asset', exact=True).click()
     playwright.expect(dialog.get_by_role('combobox', name='Valuation method', exact=True)).to_have_value('Gold spot price')
     playwright.expect(dialog.get_by_role('combobox', name='Quantity unit', exact=True)).to_have_value('troy oz')

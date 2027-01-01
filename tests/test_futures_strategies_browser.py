@@ -678,6 +678,9 @@ def test_add_product_to_single_strategy_in_futures(futures_page):
         page.reruns.click(page, page.get_by_role('button', name=name, exact=True))
 
     click('Add product')
+    page.get_by_role('combobox', name='Futures product').click()
+    page.get_by_role('option', name='FMWN · MSCI World EUR').click()
+    settle(page)
     page.get_by_role('combobox', name='Exact contract maturity').click()
     page.get_by_role('option', name='2027-06-18').click()
     settle(page)

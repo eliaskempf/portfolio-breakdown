@@ -1,6 +1,6 @@
 """Create and maintain summary positions without transaction accounting."""
 
-from portfolio_app.interface.shared.language import format_message, option_labels, tr
+from portfolio_app.interface.shared.language import control_labels, format_message, option_labels, tr
 from portfolio_app.interface.shared.currency_display import reporting_currency
 
 from decimal import Decimal
@@ -566,25 +566,22 @@ def render_position_form(path, snapshot, funds, *, demo=False, allocation=None, 
         from portfolio_app.interface.views.positions.position_type_ui import position_type
         chooser = st.container(horizontal=True, gap='medium', key='position_identity_chooser')
         entry = position_type(chooser)
+        physical = entry == 'Physical asset'
         identity = ''
-        if entry in ('Listed investment', 'Physical asset'):
-            physical = entry == 'Physical asset'
-            labels = {
-                r.id: f"{instrument_name(r)} ({r.ticker or r.id.upper()})"
-                for r in holdings.itertuples()
-                if is_unit_based_physical(r._asdict()) == physical
-            }
-            if pending := st.session_state.pop("position_edit_pending_instrument", None):
-                if pending in labels:
-                    st.session_state["position_edit_instrument"] = pending
+        if entry == 'Listed investment':
+            saved_id = st.session_state.get('position_edit_fields_listed_id')
+            if saved_id:
+                if not holdings.id.eq(saved_id).any():
+                    _reload_stale_position(action)
+                    return
+                identity = saved_id
+        elif physical:
+            labels = {r.id: instrument_name(r) for r in holdings.itertuples()
+                      if is_unit_based_physical(r._asdict())}
             if labels:
-                current = st.session_state.get("position_edit_instrument")
-                if current and current not in labels:
-                    st.session_state["position_edit_instrument"] = ""
                 identity = chooser.selectbox(
-                    tr("Existing instrument"), ["", *labels], key="position_edit_instrument",
-                    help=tr('Reuse a saved instrument identity when adding a position in another account or category.'),
-                    format_func=lambda value: labels[value] if value else "New instrument",
+                    tr('Saved physical asset'), ['', *labels], key='position_edit_instrument',
+                    format_func=lambda value: labels[value] if value else tr('New physical asset'),
                 )
         row = holdings.loc[holdings["id"] == identity].iloc[0].to_dict() if identity else {}
         row = {column: row.get(column, "") for column in ("id", "name", "ticker", "isin", "instrument_type", "exposure_kind", "quantity_unit", "short_name", "price_source")}
@@ -603,17 +600,18 @@ def render_position_form(path, snapshot, funds, *, demo=False, allocation=None, 
             render_future_entry(path.parent, snapshot, valued=valued, allocation=allocation, on_cancel=_clear_editor)
             return True
         entry_controls = st.container(horizontal=True, gap='medium', vertical_alignment='bottom')
-        purchase = entry_controls.segmented_control(tr('Entry method'), ['New purchase', 'Existing holding'], format_func=option_labels(),
+        purchase = entry_controls.segmented_control(tr('Entry method'), ['New purchase', 'Existing holding'],
+            format_func=lambda value: tr('Balance on a date') if value == 'Existing holding' else tr('New purchase'),
             required=True, default='Existing holding' if st.session_state.get('onboarding_step') == 'position' else 'New purchase',
             key='position_edit_fields_entry_mode',
-            help=tr('New purchase records a dated trade with a unit price and fees. Existing holding records the total units you held on a date. Its buy-in is optional.')) != 'Existing holding'
+            help=tr('New purchase records a dated trade with a unit price and fees. Balance on a date records the total units you held on a date without recording a purchase. Its buy-in is optional.')) != 'Existing holding'
     # Share listed trade inputs across selections. Physical amounts stay tied
     # to the instrument and its quantity unit. Reviews stay with each position.
     prefix = f"position_edit_fields_{action}_{position_id}_{identity}_{physical}_"
     purchase_prefix = prefix if physical else f"position_edit_fields_{action}_{position_id}__False_"
 
     def change_listing():
-        st.session_state['position_edit_instrument'] = ''
+        st.session_state['position_edit_fields_listed_id'] = ''
         st.session_state[purchase_prefix + 'search_open'] = True
         st.session_state[purchase_prefix + 'manual_entry'] = False
 
@@ -622,15 +620,19 @@ def render_position_form(path, snapshot, funds, *, demo=False, allocation=None, 
         listing = held_listing(row['ticker'], row['name'], row['isin'], row['instrument_type'].upper(),
                                st.session_state.get('position_edit_fields_held_listing'))
         selected_listing(listing, tr('Change investment'), change_listing)
+    unresolved = False
     if purchase and identity:
         destinations = holdings.loc[holdings.id.eq(identity)]
         bucket_names = category_labels(allocation) if allocation else {}
         destination_labels = {r.position_id: ' · '.join(filter(None, (r.account or 'Unspecified account',
                     r.portfolio, bucket_names.get(r.get('bucket_id', ''), ''))))
                   for _, r in destinations.iterrows()}
+        choices = control_labels({'': tr('New account / holding')}, destination_labels)
         destination = entry_controls.selectbox(tr('Purchase destination'), [*destination_labels, ''],
-            format_func=lambda value: destination_labels.get(value, 'New account / holding'),
+            index=0 if len(destination_labels) == 1 else None, placeholder=tr('Choose a holding or a new account'),
+            format_func=choices.__getitem__,
             key='position_edit_fields_destination_'+identity)
+        unresolved = destination is None
         if destination:
             from portfolio_app.ledger.account_journal import load_journal
             from portfolio_app.interface.views.positions.trade_entry_ui import render_trade
@@ -734,12 +736,15 @@ def render_position_form(path, snapshot, funds, *, demo=False, allocation=None, 
                     prefix, row, unit_locked=editing or bool(identity), columns=(second, third))
         amounts_slot = st.container()
         account, bucket, target_field, initial_target, target = position_allocation(
-            prefix, row, allocation, physical=physical)
+            prefix, row, allocation, physical=physical, locked=unresolved)
         snapshot_date = None
         details = {}
-        if not searching:
+        if not searching and not unresolved:
             details = position_metadata(
-                prefix, row, holdings, physical=physical, price_source=price_source,
+                prefix, row, holdings, physical=physical, price_source=price_source, editing=editing,
+                show_sleeve=bool(row.get('portfolio')) or (not allocation and (editing or holdings.portfolio.any())),
+                classification=editing or manual_entry or bool(chosen and st.session_state.get(prefix + 'rename')),
+                pricing_box=entry_controls if chosen and not st.session_state.get(prefix + 'rename') else None,
                 quantity_unit=quantity_unit if physical else row.get('quantity_unit', ''), ticker=ticker,
             )
         with amounts_slot:
@@ -781,7 +786,7 @@ def render_position_form(path, snapshot, funds, *, demo=False, allocation=None, 
                 conversion_error = str(exc)
                 st.warning(conversion_error)
     with sections['actions'].container(horizontal=True):
-        submitted = st.button(tr('Save purchase') if purchase else tr('Save position'), type='primary', disabled=searching)
+        submitted = st.button(tr('Save purchase') if purchase else tr('Save position'), type='primary', disabled=searching or unresolved)
         in_setup = st.session_state.get('onboarding_step') == 'position'
         if st.button(tr('Finish later') if in_setup else tr('Cancel'),
                          help=tr('Keep this draft for this session.') if in_setup else tr('Discard this draft without saving.')):
@@ -792,7 +797,7 @@ def render_position_form(path, snapshot, funds, *, demo=False, allocation=None, 
                 _clear_editor()
             st.session_state['onboarding_step'] = 'done'
             st.rerun()
-    if submitted and not searching:
+    if submitted and not searching and not unresolved:
         values = {
             "id": identity, "name": name, "ticker": ticker, "isin": isin,
             "shares": str(shares), "account": account,

@@ -148,7 +148,7 @@ For a purchase, choose **Positions → Add position → New purchase**. Select t
 investment and enter trade date, quantity, unit price, currency and fees.
 **Save purchase** saves both the position and its transaction immediately.
 
-To enter a total you already hold, choose **Existing holding**. Search and select
+To enter a total you already hold, choose **Balance on a date**. Search and select
 the listing that matches your statement. If the investment is missing from search,
 choose **Manual entry** and enter its name. The ticker is optional.
 Enter the quantity you currently hold and its **Holding as of** date. Buy-in cost

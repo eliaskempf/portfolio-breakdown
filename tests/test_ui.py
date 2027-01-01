@@ -637,7 +637,7 @@ def test_create_position_from_empty_app_and_reopen(tmp_path, sample_data_dir):
     by_label(app.button, "Manual entry").click().run()
     by_label(app.text_input, "Instrument name").set_value("New asset")
     by_label(app.text_input, "Quantity held (total)").set_value(str(1.23456789)).run()
-    by_label(app.text_input, "Portfolio / sleeve (optional)").set_value("AI")
+    assert not any("sleeve" in box.label for box in app.text_input)
     by_label(app.text_input, "Account / broker (optional)").set_value("Broker")
     by_label(app.text_input, "Average buy-in per unit (optional)").set_value(str(42.50)).run()
     by_label(app.number_input, "Target allocation % (optional)").set_value(10.0)

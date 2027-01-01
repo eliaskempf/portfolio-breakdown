@@ -112,32 +112,45 @@ def position_allocation(prefix, row, allocation, *, physical, locked=False):
     return account, bucket, target_field, initial_target, target
 
 
-def position_metadata(prefix, row, holdings, *, physical, price_source, quantity_unit, ticker):
+def position_metadata(prefix, row, holdings, *, physical, price_source, quantity_unit, ticker,
+                      editing, show_sleeve, classification, pricing_box):
     """Keep pricing overrides next to the valuation choice and visible while active."""
     manual_price, manual_currency, manual_date = None, '', ''
     if physical and not price_source:
         manual_price, manual_currency, manual_date = manual_price_fields(
             prefix, row, physical=True, quantity_unit=quantity_unit)
-    if physical:
-        short_box, sleeve_box = st.columns(2)
-    else:
-        pricing, type_box, exposure_box, short_box, sleeve_box = st.container(key="position_attributes").columns(5, vertical_alignment="bottom")
+    if not physical:
+        pricing = pricing_box if pricing_box is not None else st
+        if classification:
+            pricing, type_box, exposure_box = st.columns(3)
         # Override prices belong to one quote listing, never to its replacement.
         listing = st.session_state.get(prefix + 'listing')
         price_key = prefix + listing.ticker + '_' if listing and ticker == listing.ticker else prefix
         manual_default = optional_number(row.get('manual_price')) is not None or not ticker
         method = pricing.selectbox(tr('Valuation method'), ['Automatic', 'Manual pricing'],
-            index=int(manual_default), format_func=option_labels(), key=price_key + 'pricing')
+            index=int(manual_default), format_func=option_labels(), key=price_key + 'pricing',
+            width=220 if pricing_box is not None else 'stretch')
         if method == 'Manual pricing':
             unit, *prices = st.columns(4)
             manual_price, manual_currency, manual_date = manual_price_fields(price_key, row, columns=prices)
             quantity_unit = unit.text_input(_price_label(tr('Quantity unit'), manual_price),
                 help=tr('Required for a manual unit price, e.g. shares or units.'),
                 value=quantity_unit, key=price_key + 'quantity_unit')
-    short_name = short_box.text_input(tr('Short display name (optional)'), help=tr('Optional shorter label for charts and lists; the full instrument name is retained.'), value=row.get('short_name', ''), key=prefix + 'short_name')
-    portfolio = sleeve_box.text_input(tr('Portfolio / sleeve (optional)'), help=tr('Optional label for grouping holdings into separate portfolios or strategies.'), value=row.get('portfolio', ''), key=prefix + 'portfolio')
+    short_name = row.get('short_name', '')
+    portfolio = row.get('portfolio', '')
+    if editing:
+        short_name = st.text_input(tr('Short display name (optional)'), value=short_name,
+            help=tr('Optional shorter label for charts and lists; the full instrument name is retained.'),
+            key=prefix + 'short_name')
+    if show_sleeve:
+        portfolio = st.text_input(tr('Portfolio / sleeve (optional)'), value=portfolio,
+            help=tr('Separate holdings within an account. Use categories for allocation targets.'),
+            key=prefix + 'portfolio')
     if physical:
         instrument_type, exposure_kind = 'physical', 'non_equity'
+    elif not classification:
+        instrument_type = st.session_state.get(prefix + 'instrument_type', row.get('instrument_type', 'unknown'))
+        exposure_kind = st.session_state.get(prefix + 'exposure_kind', row.get('exposure_kind', 'unknown'))
     else:
         kinds = ['unknown', 'equity', 'etf', 'etc', 'crypto', 'physical', 'cash', 'other']
         instrument_type = type_box.selectbox(tr('Instrument type'), kinds, help=tr('Legal or product type of the holding, separate from the assets it contains.'), index=kinds.index(row.get('instrument_type')) if row.get('instrument_type') in kinds else 0, key=prefix + 'instrument_type')
@@ -147,7 +160,7 @@ def position_metadata(prefix, row, holdings, *, physical, price_source, quantity
                                      format_func=lambda value: {'unknown': 'Unknown / mixed', 'equity': 'Equity', 'non_equity': 'Non-equity'}[value],
                                      key=prefix + 'exposure_kind')
     extras = {}
-    for column in metadata_dimensions(holdings):
+    for column in metadata_dimensions(holdings) if editing else ():
         if column not in {'portfolio', 'account', 'bucket_id', 'instrument_type', 'exposure_kind'}:
             extras[column] = st.text_input(format_message('{label} (optional)', label=column.replace('_', ' ').title()), help=tr('Optional saved classification or grouping label for this position.'), value=row.get(column, ''), key=prefix + 'extra_' + column)
     return dict(
