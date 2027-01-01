@@ -2,12 +2,12 @@
 from collections import defaultdict
 from dataclasses import dataclass, replace
 from decimal import Decimal
-from itertools import product
 from math import ceil, floor, inf, nextafter, prod
 from time import monotonic
 
 from portfolio_app.derivatives.strategy_cash import cents, coverage, planned_releases
-from portfolio_app.derivatives.strategy_policy import units, validate
+from portfolio_app.derivatives.strategy_policy import validate
+from portfolio_app.derivatives.strategy_rules import active_limits, combinations
 from portfolio_app.exposure.exposure_targets import leaf_composition
 from portfolio_app.exposure.mixed_exposure_targets import source_target_key
 from portfolio_app.portfolio.holdings import DataError
@@ -126,16 +126,17 @@ class Planner:
         self.trigger = 0
         self.held = {p.reserve.id: coverage(p, {}) for p in self.pools}
 
+    @property
+    def trigger(self):
+        return self._trigger
+
+    @trigger.setter
+    def trigger(self, value):
+        self._trigger = value
+        self.limits = tuple(active_limits(self.policy.rules, value))
+
     def _rules(self, quantities):
-        for r in self.policy.rules:
-            if r.condition == '>' and self.trigger <= cents(r.threshold):
-                continue
-            if r.condition == '>=' and self.trigger < cents(r.threshold):
-                continue
-            if any(k not in quantities for k in r.products) or sum(
-                    units(quantities[k], r.direction) for k in r.products) < r.minimum:
-                return False
-        return True
+        return all(limit.accepts(quantities) for limit in self.limits)
 
     def _checks(self, levels, additions, released, quantities):
         issues = []
@@ -291,7 +292,7 @@ class Planner:
                 ranges[p.id] = [q for q in range(p.lower, high + 1) if not q or abs(q) >= p.minimum_size]
         return ranges
 
-    def _bounded_candidates(self, ranges, deadline):
+    def _bounded_candidates(self, ranges, deadline, limit):
         """Bound the first two ranking criteria before solving purchase splits."""
         base = sum(self.base.values())
         fees = {leg.spec.id: cents(leg.spec.fee) for leg in self.legs}
@@ -307,12 +308,11 @@ class Planner:
         for pool in self.pools:
             by_account[pool.account] += releases[pool.reserve.id]
         candidates = []
-        for values in product(*ranges.values()):
-            if monotonic() > deadline:
+        choices = combinations(ranges, self.limits, lambda: monotonic() > deadline)
+        for count, values in enumerate(choices, 1):
+            if count > limit or monotonic() > deadline:
                 return None
             quantities = dict(zip(ranges, values))
-            if not self._rules(quantities):
-                continue
             equity = self.equity
             exposure = base
             changed = set()
@@ -409,7 +409,7 @@ class Planner:
         if seconds <= 0:
             return result(False)
         ranges = self._ranges()
-        if prod(map(len, ranges.values())) > limit:
+        if not self.limits and prod(map(len, ranges.values())) > limit:
             return result(False)
         deadline = monotonic() + seconds
         best = fewest = lowest = None
@@ -420,7 +420,7 @@ class Planner:
             return result(False)
         if any(leg.spec.eligible and not leg.unit for leg in self.legs):
             return result(False)
-        candidates = self._bounded_candidates(ranges, deadline)
+        candidates = self._bounded_candidates(ranges, deadline, limit)
         if candidates is None:
             return result(False)
         for bound, values in candidates:
