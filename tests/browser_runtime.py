@@ -145,7 +145,17 @@ class Evidence:
                 nodeid=self.nodeid, failures=self.failures,
                 reproduce=['uv', 'run', 'pytest', self.nodeid, '-x', '-v'],
                 processes=[dict(pid=p.pid, returncode=p.poll()) for p, _ in self.processes]), indent=2), encoding='utf-8')
-        self.temporary.cleanup()
+        # A Windows venv launcher can exit just before its interpreter
+        # releases the server log. Retry only that brief sharing violation.
+        for delay in (.02, .05, .1, .25, None):
+            try:
+                self.temporary.cleanup()
+                break
+            except PermissionError as exc:
+                if getattr(exc, 'winerror', None) != 32 or delay is None:
+                    raise
+                time.sleep(delay)
+                self.network_failure |= self.network_marker.exists()
 
 
 class BrowserPool:

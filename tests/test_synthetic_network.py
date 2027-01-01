@@ -67,3 +67,34 @@ def pytest_sessionfinish(session, exitstatus):
     assert result.returncode == 1, result.stdout + result.stderr
     assert 'Synthetic test attempted external network access.' in result.stdout
     assert 'invented.invalid' not in result.stdout
+
+
+@pytest.mark.parametrize('error,release,expected', [(32, True, 2), (32, False, 5), (5, True, 1)])
+def test_browser_cleanup_tolerates_only_a_brief_sharing_violation(monkeypatch, error, release, expected):
+    from browser_runtime import Evidence
+
+    owner = Evidence('synthetic')
+    cleanup = owner.temporary.cleanup
+    attempts = 0
+
+    def close():
+        nonlocal attempts
+        attempts += 1
+        if release and attempts > 1:
+            return cleanup()
+        owner.network_marker.touch()
+        exc = PermissionError('synthetic server log')
+        exc.winerror = error
+        raise exc
+
+    monkeypatch.setattr(owner.temporary, 'cleanup', close)
+    try:
+        if release and error == 32:
+            owner.close()
+            assert owner.network_failure and not owner.root.exists()
+        else:
+            with pytest.raises(PermissionError, match='synthetic server log'):
+                owner.close()
+        assert attempts == expected
+    finally:
+        cleanup()

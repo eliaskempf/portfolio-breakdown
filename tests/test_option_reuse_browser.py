@@ -36,7 +36,9 @@ def language_choice(language):
 
 def _records(root, journal, monkeypatch, provider):
     trade = datetime(2026, 7, 14, 19, tzinfo=timezone.utc)
-    checked = trade + timedelta(hours=8)
+    # Seven in New York the next morning, inside the rolling file's
+    # eligible window. The option itself was observed on the trade day.
+    checked = trade + timedelta(hours=16)
     series = tuple(replace(c, expiry='2026-12-18') for c in SERIES)
     spread = replace(SPREAD, account_id='a')
     fills = tuple(replace(f, contract_id=c.id) for f, c in zip(ENTRY.fills, series, strict=True))
