@@ -220,110 +220,44 @@ def add_synthetic_fund(workspace):
     preferences.write_text(json.dumps({'enabled': False, 'minimum_age_days': 1}), encoding='utf-8')
 
 
-def settle_settings_panel(page):
-    page.wait_for_function("""() => !document.querySelector('[data-testid=stPopoverBody]')
-        .getAnimations({subtree: true}).some(animation => animation.playState === 'running'
-            && animation.effect.getTiming().iterations !== Infinity)""")
-
-
-def capture_setup_failure(page, evidence):
-    if evidence is not None:
-        # This entrypoint owns an invented workspace; never attach these
-        # diagnostics to an arbitrary running user portfolio.
-        page.screenshot(path=str(evidence / 'selector-failure.png'), full_page=True)
-        (evidence / 'selector-failure.html').write_text(page.content(), encoding='utf-8')
-        (evidence / 'selector-failure.txt').write_text(page.locator('body').inner_text(), encoding='utf-8')
-
-
-def open_setup_section(page, name, evidence=None):
-    """Open a nested section only after its parent has finished moving."""
-    try:
-        settle_settings_panel(page)
-        summary = page.locator('summary').filter(has=page.get_by_text(name, exact=True))
-        summary.evaluate("el => el.scrollIntoView({block: 'center', inline: 'nearest', behavior: 'instant'})")
-        summary.evaluate('el => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))')
-        settle_settings_panel(page)
-        summary.click()
-        expect(summary.locator('..')).to_have_attribute('open', '')
-        settle_settings_panel(page)
-    except Exception:
-        capture_setup_failure(page, evidence)
-        raise
-
-
-def open_setup_selector(page, name, evidence=None):
-    """Finish nested-expander motion and scrolling before opening an option list."""
-    settle_settings_panel(page)
-    control = page.get_by_role('combobox', name=name, exact=True)
-    try:
-        control.evaluate("el => el.scrollIntoView({block: 'center', inline: 'nearest', behavior: 'instant'})")
-    except Exception:
-        capture_setup_failure(page, evidence)
-        raise
-    # React Aria closes the list on ancestor scroll. Let the browser deliver that
-    # scroll event before the click opens it; no fixed delay or forced click.
-    control.evaluate('el => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))')
-    control.click()
-    return control
-
-
-def exercise_manual_breakdown(page, evidence=None):
+def exercise_manual_breakdown(page):
     page.get_by_role('tab', name='Exposure', exact=True).click()
-    settings = page.get_by_role('button', name='Data & settings', exact=True)
-    expect(settings).to_be_visible()
-    # Exposure streams the settings controls before its remaining results.
-    expect(page.get_by_test_id('stApp')).to_have_attribute('data-test-script-state', 'notRunning')
-    settings.click()
-    open_setup_section(page, 'ETF refresh & snapshots', evidence)
-    open_setup_section(page, 'Set up a breakdown', evidence)
-    position = open_setup_selector(page, 'Fund position', evidence)
-    # This fixture has four options. Choose directly from the full list, avoiding
-    # an asynchronous filtered-popup resize inside the settings popover.
-    page.get_by_role('option', name='Synthetic bond fund', exact=True).click()
-    expect(position).to_have_attribute('aria-expanded', 'false')
-    expect(position).to_have_value('Synthetic bond fund')
-    expect(page.get_by_test_id('stApp')).to_have_attribute('data-test-script-state', 'notRunning')
-    page.get_by_text('Normalized holdings CSV', exact=True).click()
-    # Check the bound instrument as well as the selector's search text before
-    # uploading: this proves the chosen fund survived both reruns.
-    expect(page.get_by_role('textbox', name='Fund ISIN', exact=True)).to_have_value('ZZ0000009991')
-    expect(page.get_by_test_id('stApp')).to_have_attribute('data-test-script-state', 'notRunning')
-    page.locator('input[type=file]').set_input_files({
+    sources = page.get_by_role('button', name='ETF sources', exact=True)
+    expect(sources).to_be_visible()
+    settle_app(page)
+    sources.click()
+    dialog = page.get_by_role('dialog', name='ETF refresh & snapshots', exact=True)
+
+    def choose(label):
+        option = dialog.get_by_role('radio', name=label, exact=True)
+        option.press('Space')
+        expect(option).to_be_checked()
+        settle_app(page)
+
+    choose('Set up a breakdown')
+    choose('Synthetic bond fund')
+    choose('Normalized holdings CSV')
+    expect(dialog.get_by_role('textbox', name='Fund ISIN', exact=True)).to_have_value('ZZ0000009991')
+    choose('Fixed income')
+    dialog.locator('input[type=file]').set_input_files({
         'name': 'invented-bonds.csv', 'mimeType': 'text/csv',
         'buffer': (b'constituent_id,name,ticker,isin,weight,instrument_type,issuer,country,market_currency,maturity\n'
                    b'bond-one,Invented bond one,,ZZ0000000016,0.6,bond,Invented issuer,Invented country,EUR,2030-01-02\n'
                    b'bond-two,Invented bond two,,ZZ0000000024,0.3,bond,Invented issuer,Invented country,EUR,2036-01-02\n'),
     })
-    # Upload triggers a rerun; wait for the parsed-file controls before opening
-    # the dropdown, which would otherwise be detached mid-selection.
-    expect(page.get_by_role('button', name='Preview breakdown', exact=True)).to_be_enabled()
-    page.wait_for_function("document.querySelector('[data-testid=stApp]')?.getAttribute('data-test-script-state') === 'notRunning'")
-    asset_class = open_setup_selector(page, 'Physical fund asset class', evidence)
-    # Confirm the actual option: the combobox's search text can match without
-    # committing a selection, so its value alone is not sufficient evidence.
-    asset_class.fill('fixed_income')
-    page.get_by_role('option', name='fixed_income', exact=True).click()
-    expect(asset_class).to_have_attribute('aria-expanded', 'false')
-    expect(asset_class).to_have_value('fixed_income')
-    page.wait_for_function("document.querySelector('[data-testid=stApp]')?.getAttribute('data-test-script-state') === 'notRunning'")
-    page.get_by_role('button', name='Preview breakdown', exact=True).click()
-    expect(page.get_by_text('90.00% represented', exact=False)).to_be_visible()
-    page.get_by_role('button', name='Save breakdown', exact=True).click()
-    expect(page.get_by_role('button', name='Save breakdown', exact=True)).to_have_count(0)
-    panel = page.get_by_text('ETF breakdown: Synthetic bond fund', exact=True)
-    expect(panel).to_be_visible()
-    panel.click()
-    page.get_by_role('combobox', name='Summarize by', exact=True).wait_for()
-    settle_app(page)
-    # This real ETF expander mounts its results on opening; its finite height
-    # animation must finish before interacting with controls inside it.
-    page.wait_for_function("""() => ![...document.querySelectorAll('[data-testid=stExpander]')]
-        .some(panel => panel.getAnimations({subtree:true}).some(animation =>
-            (animation.pending || animation.playState === 'running') && Number.isFinite(animation.effect?.getComputedTiming().endTime)))""")
-    settle_app(page)
-    expect(page.locator('.js-plotly-plot').last).to_be_visible()
-    page.get_by_role('radio', name='Holdings', exact=True).click()
-    table = page.get_by_role('table', name='Synthetic bond fund holdings', exact=True)
+    preview = dialog.get_by_role('button', name='Preview breakdown', exact=True)
+    expect(preview).to_be_enabled()
+    preview.press('Enter')
+    expect(dialog.get_by_text('90.00% represented', exact=False)).to_be_visible()
+    save = dialog.get_by_role('button', name='Save breakdown', exact=True)
+    save.press('Enter')
+    expect(save).to_have_count(0)
+    choose('Saved breakdowns')
+    choose('ETF breakdown: Synthetic bond fund')
+    expect(dialog.get_by_role('radio', name='Issuer', exact=True)).to_be_visible()
+    expect(dialog.locator('.js-plotly-plot')).to_be_visible()
+    choose('Holdings')
+    table = dialog.get_by_role('table', name='Synthetic bond fund holdings', exact=True)
     expect(table.get_by_text('Invented bond one', exact=True)).to_be_visible()
     expect(page.get_by_test_id('stException')).to_have_count(0)
 
@@ -488,7 +422,9 @@ def _smoke(command, evidence, installation):
                     runs.click(page, page.get_by_role('tab', name='Rebalance', exact=True))
                     runs.click(page, page.get_by_role('button', name='Calculate plan', exact=True))
                     breakdown_table = page.get_by_role('table', name='Contribution breakdown', exact=True)
-                    expect(breakdown_table.get_by_role('cell', name='500.00', exact=True)).to_be_visible()
+                    # A single purchase and its expanded category show the same amount.
+                    purchases = breakdown_table.locator('tr[data-position-id^="position:"]')
+                    expect(purchases.get_by_role('cell', name='500.00', exact=True)).to_be_visible()
                     runs.click(page, page.get_by_role('tab', name='Targets', exact=True))
                     expect(page.get_by_test_id('stException')).to_have_count(0)
                     runs.click(page, page.get_by_role('tab', name='Positions', exact=True))
@@ -518,7 +454,7 @@ def _smoke(command, evidence, installation):
                         runs.click(page, positions_tab)
                     expect(positions_tab).to_have_attribute('aria-selected', 'true')
                     runs.click(page, page.get_by_role('button', name=re.compile('Add position$')))
-                    runs.click(page, page.get_by_role('button', name='No match? Enter investment details', exact=True))
+                    runs.click(page, page.get_by_role('dialog').get_by_role('button', name='Manual entry', exact=True))
                     expect(page.get_by_role('textbox', name='Instrument name', exact=True)).to_have_value('')
                     runs.click(page, page.get_by_role('button', name='Cancel', exact=True))
                     assert not (workspace / 'holdings.csv').exists()
@@ -542,8 +478,8 @@ def _smoke(command, evidence, installation):
                     for name in ['Synthetic imported CSV', 'Synthetic imported Excel']:
                         expect(page.get_by_role('table', name='Positions', exact=True).get_by_text(name, exact=True)).to_be_visible()
                     runs.click(page, page.get_by_role('button', name=re.compile(r'Add position$')))
-                    runs.click(page, page.get_by_role('dialog').get_by_text('Existing holding', exact=True))
-                    runs.click(page, page.get_by_role('button', name='No match? Enter investment details', exact=True))
+                    runs.click(page, page.get_by_role('dialog').get_by_role('button', name='Enter without purchase history', exact=True))
+                    runs.click(page, page.get_by_role('dialog').get_by_role('button', name='Manual entry', exact=True))
                     # Each changed field commits on blur/Enter and can rebuild
                     # the dialog. Acknowledge that run before the next edit/save.
                     runs.commit_text(page, page.get_by_role('textbox', name='Instrument name', exact=True),
@@ -574,7 +510,7 @@ def _smoke(command, evidence, installation):
                     expect(page.get_by_role('table', name='Positions', exact=True)
                            .get_by_text('Synthetic persistent position', exact=True)).to_be_visible()
                     expect(page.get_by_test_id('stException')).to_have_count(0)
-                    exercise_manual_breakdown(page, evidence)
+                    exercise_manual_breakdown(page)
                 subprocess.run(command + ['--data-dir', str(workspace), '--stop'], env=env, cwd=root,
                                check=True, capture_output=True, timeout=30)
                 child.wait(timeout=15)
