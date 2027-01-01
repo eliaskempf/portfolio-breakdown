@@ -36,11 +36,7 @@ from portfolio_app.interface.views.derivatives.option_detail_ui import strategy_
 from portfolio_app.performance.history_view import PERIODS, period_start
 from portfolio_app.performance.option_performance import OptionHistory
 from portfolio_app.performance.position_summary import position_metrics
-from portfolio_app.portfolio.holdings import DataError
-from portfolio_app.workspace.display_preferences import (
-    load_preferences,
-    save_option_chart,
-)
+from portfolio_app.derivatives.option_price_history import market_window
 
 
 def _summary(valued, strategy, result):
@@ -97,15 +93,6 @@ def strike_overlay(figure, *, listing, legs, trades=None):
         )
 
 
-def _remember_chart(directory, strategy_id, mode_key, modes):
-    selected = st.session_state.get(mode_key)
-    if selected in modes:
-        try:
-            save_option_chart(directory, strategy_id, selected)
-        except (DataError, OSError) as exc:
-            st.warning(tr(str(exc)))
-
-
 def _position_points(directory, journal, strategy, marks, currency, period, current):
     from portfolio_app.interface.views.history.history_ui import (
         prepared_history_calculation,
@@ -120,10 +107,6 @@ def _position_points(directory, journal, strategy, marks, currency, period, curr
     start = period_start(period, today, date.min).isoformat()
     points = history.position_points(today.isoformat(), start)
     return _current_endpoint(points, current), opening.date, legs, start
-
-
-def _has_history(points):
-    return sum(point.mark is not None for point in points) >= 2
 
 
 def _current_endpoint(points, current):
@@ -157,42 +140,43 @@ def _charts(directory, journal, strategy, result, marks, currency, key, *, onlin
         modes.append("Payoff")
 
     mode_key = key + "mode"
-    prepared = None
     if st.session_state.get(mode_key) not in modes:
-        try:
-            saved = load_preferences(directory).option_charts.get(strategy.id)
-        except (DataError, OSError) as exc:
-            st.warning(tr(str(exc)))
-            saved = None
-        if saved in modes:
-            initial = saved
-        elif groups:
-            prepared = _position_points(directory, journal, strategy, marks, currency, "1Y", current)
-            initial = "Holdings" if _has_history(prepared[0]) else "Underlying"
-        else:
-            initial = "Holdings"
-        st.session_state[mode_key] = initial
-
-    controls = st.container(horizontal=True, horizontal_alignment="distribute", vertical_alignment="center")
-    mode = controls.segmented_control(
-        tr("Chart"),
-        modes,
-        format_func=option_labels(),
-        required=True,
-        key=mode_key,
-        on_change=_remember_chart,
-        args=(directory, strategy.id, mode_key, modes),
+        st.session_state[mode_key] = modes[0]
+    mode = st.segmented_control(
+        tr("Chart"), modes, format_func=option_labels(), required=True, key=mode_key,
         label_visibility="collapsed",
-    )
-    controls.button(
-        tr("Performance details"),
-        key=key + "more",
-        on_click=st.session_state.__setitem__,
-        args=(key + "action", "Performance"),
     )
     if mode == "Payoff":
         strategy_payoff(result)
-    elif mode == "Premium":
+        return
+
+    # Use one range selector even when market charts fetch a wider provider window.
+    period_key = key + "period"
+    if period_key not in st.session_state:
+        st.session_state[period_key] = st.session_state.get(key + "selected_period", "1Y")
+    period = st.segmented_control(
+        tr("Period"), PERIODS, required=True, key=period_key, label_visibility="collapsed",
+    )
+    st.session_state[key + "selected_period"] = period
+    if mode == "Holdings":
+        points, entry, opening, start = _position_points(
+            directory, journal, strategy, marks, currency, period, current,
+        )
+        if online and start < entry and all(c.provider_symbol for c, _ in opening):
+            _holdings_with_comparison(directory, strategy, key, points, currency, period, opening, start, entry)
+        else:
+            _show_holdings(points, currency, entry)
+        return
+
+    active = _position_view_guard(strategy.performance_id, include_view=False)
+
+    def viewing_chart():
+        return (active() and st.session_state.get(mode_key) == mode
+                and st.session_state.get(key + "tab", "Charts") == "Charts"
+                and st.session_state.get(key + "period") == period)
+
+    window = (market_window(period), period_start(period, date.today(), date.min).isoformat())
+    if mode == "Premium":
         from portfolio_app.derivatives.option_price_history import OptionPriceHistory
         from portfolio_app.market.market_data import history_for
 
@@ -209,7 +193,6 @@ def _charts(directory, journal, strategy, result, marks, currency, key, *, onlin
             else st.selectbox(tr("Contract"), list(choices), format_func=choices.get, key=key + "price_leg")
         )
         legs = tuple((c, 1) for c, _ in listed if c.id == selected) if selected else tuple(listed)
-        active = _position_view_guard(strategy.performance_id, include_view=False)
         render_market_history(
             strategy.id,
             directory,
@@ -220,7 +203,7 @@ def _charts(directory, journal, strategy, result, marks, currency, key, *, onlin
             native_only=True,
             service=OptionPriceHistory(history_for(directory), legs),
             overlay=lambda fig: fig.update_traces(mode="lines+markers", marker_size=4),
-            is_active=lambda: active() and st.session_state.get(mode_key) == "Premium",
+            window=window, is_active=viewing_chart,
         )
         if not selected:
             st.caption(
@@ -234,7 +217,6 @@ def _charts(directory, journal, strategy, result, marks, currency, key, *, onlin
             if len(groups) == 1
             else st.selectbox(tr("Underlying"), list(groups), key=key + "listing")
         )
-        active = _position_view_guard(strategy.performance_id, include_view=False)
         render_market_history(
             listing,
             directory,
@@ -243,7 +225,7 @@ def _charts(directory, journal, strategy, result, marks, currency, key, *, onlin
             heading="",
             expected_currency=strategy.currency,
             native_only=True,
-            is_active=lambda: active() and st.session_state.get(mode_key) == "Underlying",
+            window=window, is_active=viewing_chart,
             overlay=partial(
                 strike_overlay,
                 listing=listing,
@@ -251,18 +233,6 @@ def _charts(directory, journal, strategy, result, marks, currency, key, *, onlin
                 trades=transaction_labels(journal, strategy.id, listing),
             ),
         )
-    else:
-        period = st.segmented_control(
-            tr("Period"), PERIODS, default="1Y", required=True,
-            key=key + "period", label_visibility="collapsed",
-        )
-        if prepared is None or period != "1Y":
-            prepared = _position_points(directory, journal, strategy, marks, currency, period, current)
-        points, entry, opening, start = prepared
-        if online and start < entry and all(c.provider_symbol for c, _ in opening):
-            _holdings_with_comparison(directory, strategy, key, points, currency, period, opening, start, entry)
-        else:
-            _show_holdings(points, currency, entry)
 
 
 def _show_holdings(points, currency, entry, comparison=None):
@@ -313,6 +283,10 @@ def position_view(directory, title, strategy, result, valued, journal, marks, qu
         action, period = request
         st.session_state[key + "action"] = None if action == "History" else action
         st.session_state.pop(key + "tab", None)
+        st.session_state.pop(key + "return_to_details", None)
+        if action == "History":
+            st.session_state.pop(key + "mode", None)
+            st.session_state.pop(key + "selected_period", None)
         if action == "Performance" and period:
             st.session_state.option_requested_dates = period
     actions = position_header(title)
@@ -325,7 +299,7 @@ def position_view(directory, title, strategy, result, valued, journal, marks, qu
             on_click=st.session_state.pop,
             args=(key + "action", None),
         )
-        st.subheader(views[current])
+        st.subheader(tr("Returns by period") if current == "Performance" else views[current])
         return current
 
     with actions, command_menu(tr("Edit position"), icon=":material/edit:", key="option_position_actions"):
@@ -350,6 +324,8 @@ def position_view(directory, title, strategy, result, valued, journal, marks, qu
     st.session_state.pop(key + "execution", None)
     if st.session_state.pop(key + "from_transactions", False):
         st.session_state[key + "tab"] = "Transactions"
+    if st.session_state.pop(key + "return_to_details", False):
+        st.session_state[key + "tab"] = "Details"
     view = position_tabs(key + "tab", first="Charts")
     currency, value, gain = _summary(valued, strategy, result)
     if view == "Charts":
@@ -380,4 +356,10 @@ def position_view(directory, title, strategy, result, valued, journal, marks, qu
                 ]
             ),
             hide_index=True,
+        )
+        st.button(
+            tr("Returns by period"), key=key + "more",
+            help=tr("View gains for each contract and, when available, TWR and XIRR for the strategy."),
+            on_click=st.session_state.update,
+            args=({key + "action": "Performance", key + "return_to_details": True},),
         )

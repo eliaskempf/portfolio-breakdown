@@ -2,7 +2,8 @@
 from portfolio_app.interface.shared.language import format_message, tr
 from portfolio_app.interface.shared.quote_sources import describe_source
 from portfolio_app.interface.shared.chart_hover import chart_hover, money_history_axes
-from dataclasses import dataclass
+from bisect import bisect_left
+from dataclasses import dataclass, replace
 
 import plotly.graph_objects as go
 import streamlit as st
@@ -30,7 +31,7 @@ class _MarketReading:
 def render_market_history(ticker, data_dir, *, key, demo=False, manual=False,
                           heading='Market-price history', index_points=False, is_active=None,
                           expected_currency=None, native_currency=None, service=None, compact=False, render_details=None,
-                          native_only=False, overlay=None,
+                          native_only=False, overlay=None, window: tuple[str, str] | None = None,
                           caption='Instrument closing prices in {currency} · Excludes dividend reinvestment · Not your personal return history'):
     if not compact and heading:
         st.markdown(f'**{heading}**')
@@ -62,6 +63,11 @@ def render_market_history(ticker, data_dir, *, key, demo=False, manual=False,
                 retry_needed[symbol] = not fx.prices or fx.currency != 'EUR' or fx.status in {'stale', 'unavailable'}
                 pending = pending or checking
             result = convert_price_history(result, history_currency, legs)
+        if window and result.prices:
+            # The parent selected a calendar range within a supported provider window.
+            first = bisect_left(result.dates, window[1])
+            if first:
+                result = replace(result, dates=result.dates[first:], prices=result.prices[first:])
         return _MarketReading(period, history_currency, source, result, retry_needed, pending)
 
     publication = None
@@ -74,8 +80,10 @@ def render_market_history(ticker, data_dir, *, key, demo=False, manual=False,
         if render_details:
             heading = st.container()
         with st.container(horizontal=True, horizontal_alignment='distribute', vertical_alignment='bottom'):
-            period = st.segmented_control(tr('Period'), list(PERIODS), default='1Y', required=True,
-                                          key=key+'period', label_visibility='collapsed') or '1Y'
+            period = window[0] if window else st.segmented_control(
+                tr('Period'), list(PERIODS), default='1Y', required=True,
+                key=key+'period', label_visibility='collapsed',
+            ) or '1Y'
             if ready is not None and ready.period != period:
                 ready = None
             source = ready.source if ready is not None else quote(ticker, period, manual=manual)
@@ -96,6 +104,9 @@ def render_market_history(ticker, data_dir, *, key, demo=False, manual=False,
                 _draw_prices(result, index_points, overlay=overlay)
             if not compact:
                 sections['market_description'].caption(caption.format(currency=result.currency))
+
+        elif window and source[0].prices and not reading.pending and result.status != 'unavailable':
+            sections['market_plot'].caption(tr('No closing prices in this period.'))
 
         redraw_chart = owner_refresh_after_poll()
 

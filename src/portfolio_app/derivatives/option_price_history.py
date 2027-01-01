@@ -68,12 +68,17 @@ def _matched_closes(legs, histories):
     )
 
 
+def market_window(period: str) -> str:
+    """Smallest available market history window covering a portfolio chart period."""
+    return {"3M": "6M", "YTD": "1Y", "3Y": "5Y", "All": "Max"}.get(period, period)
+
+
 def before_entry(service, legs, target, period, start, entry):
     """Value the opening quantities at same-day closes, outside the return calculation."""
     source = legs[0][0].currency
     fx = [FXPair(unit) for unit in sorted({source, target} - {"EUR"})] if source != target else []
     symbols = [c.provider_symbol for c, _ in legs] + [pair.key for pair in fx]
-    window = {"3M": "6M", "YTD": "1Y", "3Y": "5Y", "All": "Max"}.get(period, period)
+    window = market_window(period)
     readings = {symbol: service.snapshot(symbol, window) for symbol in dict.fromkeys(symbols)}
     pending = any(checking for _, checking in readings.values())
     native = _matched_closes(

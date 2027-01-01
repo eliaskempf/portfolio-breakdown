@@ -55,22 +55,26 @@ def strategy_greeks(result, quotes):
 
     units = {"Delta": tr("Shares"), "Gamma": tr("Shares per price unit"), "Theta": tr("Per day"),
              "Vega": tr("Per volatility point"), "Rho": tr("Per rate point")}
-    table = {tr("Greeks"): [f"{name} · {unit}" for name, unit in units.items()]}
+    def sensitivities(label, values):
+        return {tr("Contract"): label, **{
+            name: format_message("{value:+,.4f}", value=values[name])
+            if name == "Gamma" and values.get(name) is not None
+            else signed_number(values.get(name))
+            for name in units
+        }}
 
-    def column(values):
-        return [format_message("{value:+,.4f}", value=values[name])
-                if name == "Gamma" and values.get(name) is not None
-                else signed_number(values.get(name)) for name in units]
-
-    if len(legs) > 1 and same_underlying:
-        table[tr("Strategy")] = column(totals)
-    for i, (leg, row) in enumerate(zip(legs, rows), 1):
+    table = []
+    for leg, row in zip(legs, rows):
         label = _contract(leg.balance.contract, leg.balance.quantity,
                           listing=not same_underlying, expiry=not same_expiry)
-        if label in table:
-            label += f" ({i})"
-        table[label] = column(row)
-    st.dataframe(table, hide_index=True, width="stretch", height="content")
+        table.append(sensitivities(label, row))
+    if len(legs) > 1 and same_underlying:
+        table.append(sensitivities(tr("Strategy"), totals))
+    st.dataframe(
+        table, hide_index=True, width="stretch", height="content",
+        column_config={name: st.column_config.TextColumn(help=unit, alignment="right")
+                       for name, unit in units.items()},
+    )
     if len(legs) > 1:
         labels = {c.id: _contract(c, leg.balance.quantity) for c, leg in zip(contracts, legs)}
         selected = st.selectbox(tr("Contract"), list(labels), format_func=labels.get,

@@ -232,19 +232,15 @@ def performance(directory, journal, strategy, key, result, marks, *, online=True
         return
     result = history.report(dates[1].isoformat(), dates[0].isoformat())
     last = result.points[-1]
-    _metrics(
-        [
-            (tr('Gain') + ' · ' + currency, amount(result.period_gain)),
-            ('TWR', percent(result.twr)),
-            ('XIRR', percent(result.xirr)),
-        ]
-    )
+    gain = (tr('Gain') + ' · ' + currency, amount(result.period_gain))
+    if not contract_id:
+        _metrics([gain, ('TWR', percent(result.twr)), ('XIRR', percent(result.xirr))])
     details = [(tr('Lifetime contribution'), amount(last.contribution))]
     if history.funded:
         details[:0] = [(tr('Allocated capital'), amount(last.capital)), (tr('Funded equity'), amount(last.equity))]
     else:
         details.insert(0, (tr('Value'), amount(last.mark)))
-    _metrics(details)
+    _metrics([gain, *details] if contract_id else details)
     if result.reasons:
         st.caption(' · '.join(map(tr, result.reasons[:4])))
     values = [float(p.gain) if p.gain is not None else None for p in result.points]
@@ -253,7 +249,7 @@ def performance(directory, journal, strategy, key, result, marks, *, online=True
         plot = go.Figure(go.Scatter(x=days, y=values, mode='lines+markers', marker_size=3, connectgaps=False))
         plot.update_layout(height=280, margin=dict(t=10, b=10), yaxis_title=tr('Cumulative gain'))
         st.plotly_chart(plot, width='stretch')
-    with st.expander(tr('Daily closes and coverage')):
+    if st.toggle(tr('Daily closes and coverage'), key=key + 'daily_closes'):
         st.dataframe(
             pd.DataFrame(
                 {
