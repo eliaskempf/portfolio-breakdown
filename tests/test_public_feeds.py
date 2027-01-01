@@ -298,3 +298,44 @@ def test_alternate_spot_cannot_revise_an_equal_time_or_go_backwards(monkeypatch,
             fetch_spot_quote('XAU', feeds=registry)
         registry.policies[Capability.METAL, 'XAU'] = Policy((GOLD_API,))
         assert fetch_spot_quote('XAU', feeds=registry).price == 1201
+
+
+@pytest.mark.parametrize('status', [401, 403, 407, 429, 451])
+def test_https_tunnel_refusal_stops_other_formats_and_repeated_reads(monkeypatch, status):
+    from datetime import date
+    from urllib.error import URLError
+    from portfolio_app.market import rate_feeds
+
+    sent = []
+
+    def proxy(request, **kwargs):
+        sent.append(request.full_url)
+        raise URLError(OSError(f'Tunnel connection failed: {status} synthetic reason'))
+
+    routes = Feeds(Gateway(now=lambda: NOW, pause=lambda _delay: None))
+    monkeypatch.setattr(transport, '_open', proxy)
+    monkeypatch.setattr(rate_feeds, 'public_feeds', lambda: routes)
+    for day in (4, 5):
+        d = date(2024, 3, day)
+        with fresh_request():
+            result = rate_feeds.overnight('GBP', d, d)
+        assert result.value is None and len(sent) == 1
+        assert result.failures[0].reason == (Failure.LIMITED if status == 429 else Failure.DENIED)
+        assert result.failures[-1].suppressed
+
+
+@pytest.mark.parametrize('reason', [
+    OSError('Temporary DNS problem 403'),
+    OSError('Tunnel connection failed: 502 Upstream error 407'),
+    OSError('Tunnel connection failed: 4071 Unknown'),
+    'Tunnel connection failed: 429',
+])
+def test_generic_url_failures_do_not_become_tunnel_refusals(monkeypatch, reason):
+    from urllib.error import URLError
+
+    def unavailable(*a, **k):
+        raise URLError(reason)
+
+    monkeypatch.setattr(transport, '_open', unavailable)
+    with pytest.raises(URLError):
+        transport.get_bytes(URL, hosts={HOST}, limit=128, timeout=1)

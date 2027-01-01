@@ -278,9 +278,10 @@ def status_failure(status: int, headers, now):
     delay = 0.
     for key, value in header_items(headers or {}):
         if key.lower() == 'retry-after':
-            parts = str(value).split(',')
-            hints = parts if all(x.strip().isdecimal() for x in parts) else (value,)
-            delay = max(delay, max(retry_after(hint, now) for hint in hints))
+            # A proxy can join seconds and dates in either order. The
+            # date parser accepts the portion after the weekday comma.
+            for hint in str(value).split(','):
+                delay = max(delay, retry_after(hint.strip(), now))
     return Unavailable(reason, delay)
 
 
@@ -732,6 +733,17 @@ class Gateway:
                 result = future.result(timeout)
             except TimeoutError:
                 return Result(failures=(Attempt('', Failure.BUDGET, True),))
+            if result.value is not None:
+                # The reader can resume after suspend or a clock reset.
+                # Preserve the owner's stale allowance only when the owner
+                # actually returned a stale result. Live-only reads can
+                # share this send within the waiting reader's timeout.
+                lifetime = ttl + (stale if result.stale else 0)
+                age = result.receipt.age(self.clock(), self.now())
+                if age >= (lifetime or timeout):
+                    reason = Failure.CONFLICT if math.isinf(age) else Failure.BUDGET
+                    expired = Attempt(result.source.provider, reason, True)
+                    return Result(failures=(*result.reused().failures, expired))
         else:
             parent = _budget.get()
             if parent:

@@ -31,7 +31,7 @@ from portfolio_app.market.contracts import Basis, DailyBars, DailyRequest, FXPai
 from portfolio_app.market.currencies import quote_unit
 from portfolio_app.market.listing_quality import quote_issue
 from portfolio_app.market.provider_json import decode_json
-from portfolio_app.market.transport import read_bounded, redirect_location
+from portfolio_app.market.transport import check_tunnel_refusal, read_bounded, redirect_location
 
 if TYPE_CHECKING:
     from portfolio_app.analytics.fundamentals import Fundamentals
@@ -193,6 +193,7 @@ def _instrument_session(session):
                 response = _read_once(send, curl, url, kwargs, timeout)
             except Exception as exc:
                 # curl_cffi and requests expose different network exceptions.
+                check_tunnel_refusal(exc)
                 if isinstance(exc, (TimeoutError, ConnectionError)) or type(exc).__name__ in {
                         'ConnectionError', 'Timeout', 'ConnectTimeout', 'ReadTimeout', 'ReadTimeoutError', 'DNSError'}:
                     raise Unavailable(Failure.TEMPORARY) from None

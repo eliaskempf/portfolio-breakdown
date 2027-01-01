@@ -8,14 +8,38 @@ from __future__ import annotations
 from http.cookiejar import CookieJar
 from io import BytesIO
 import json
+import re
 from time import monotonic
-from urllib.error import HTTPError
+from urllib.error import HTTPError, URLError
 from urllib.parse import urljoin, urlsplit
 from urllib.request import build_opener, HTTPCookieProcessor, HTTPRedirectHandler, Request
 
 from portfolio_app.market.acquisition import (
     Failure, Unavailable, header_items, reject_response, remaining_timeout, wire_timeout,
 )
+
+
+def check_tunnel_refusal(exc):
+    """CONNECT failures can lose the status before a response object exists."""
+    if isinstance(exc, URLError):
+        error = exc.reason
+    elif type(exc).__name__ == 'ProxyError' and exc.args:
+        if getattr(exc, 'code', None) == 56:
+            # curl_cffi translates this libcurl receive error to ProxyError.
+            match = re.match(r'Failed to perform, curl: \(56\) CONNECT tunnel failed, response (\d{3})(?:\.|$)',
+                             str(exc))
+            if match and int(match[1]) in {401, 403, 407, 429, 451}:
+                reject_response(int(match[1]))
+            return
+        # requests wraps urllib3's proxy error in a MaxRetryError.
+        proxy = getattr(exc.args[0], 'reason', exc.args[0])
+        error = getattr(proxy, 'original_error', None)
+    else:
+        return
+    if isinstance(error, OSError):
+        match = re.match(r'Tunnel connection failed: (401|403|407|429|451)(?: |$)', str(error))
+        if match:
+            reject_response(int(match[1]))
 
 
 def _check_url(url, hosts):
@@ -184,6 +208,9 @@ def get_bytes(url: str, *, hosts, limit, timeout, headers=None, json_body=None, 
     except HTTPError as exc:
         exc.close()
         rejected(exc.code, exc.headers)
+    except URLError as exc:
+        check_tunnel_refusal(exc)
+        raise
     with opened as response:
         status = getattr(response, 'status', 200)
         if status != 200:

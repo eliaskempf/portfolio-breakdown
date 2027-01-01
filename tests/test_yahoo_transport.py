@@ -22,7 +22,10 @@ def wire(request, monkeypatch):
     def reply(url, timeout):
         state.calls.append((url, timeout))
         state.now += state.delay
-        return state.replies.pop(0)
+        response = state.replies.pop(0)
+        if isinstance(response, Exception):
+            raise response
+        return response
 
     if request.param == 'requests':
         import requests
@@ -252,3 +255,31 @@ def test_longest_provider_delay_survives_sdk_header_merging(wire, status, delays
     with pytest.raises(Unavailable) as error:
         wire.session.get(URL, timeout=3.)
     assert error.value.retry_after == 900 and len(wire.calls) == 1
+
+
+@pytest.mark.parametrize('status', [403, 407, 429])
+def test_sdk_cannot_swallow_a_tunnel_refusal_and_resend(wire, status):
+    if type(wire.session).__module__.startswith('curl_cffi'):
+        from curl_cffi.requests.exceptions import ProxyError
+        error = ProxyError(f'Failed to perform, curl: (56) CONNECT tunnel failed, response {status}. See docs.', 56)
+    else:
+        from requests.exceptions import ProxyError
+        from urllib3.exceptions import MaxRetryError, ProxyError as Tunnel
+
+        cause = OSError(f'Tunnel connection failed: {status} synthetic reason')
+        error = ProxyError(MaxRetryError(None, URL, Tunnel('Unable to connect to proxy', cause)))
+    wire.replies = [error, (200, {}, b'ok')]
+
+    def retrying():
+        try:
+            wire.session.get(URL, timeout=1)
+        except Exception:
+            return wire.session.get(URL, timeout=1)
+        pytest.fail('Expected a proxy refusal')
+
+    request = Request(Capability.DAILY, 'SYN')
+    gateway = Gateway(clock=lambda: wire.now)
+    route = Route(Source('mock', 'Mock'), retrying)
+    result = gateway.acquire(request, [route], ttl=0, validate=lambda r: Coverage())
+    assert result.value is None and len(wire.calls) == 1
+    assert result.failures[0].reason == (Failure.LIMITED if status == 429 else Failure.DENIED)

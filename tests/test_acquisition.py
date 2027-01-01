@@ -540,3 +540,55 @@ def test_coalesced_publication_does_not_repeat_the_owners_attempts(monkeypatch, 
     assert not any(f.suppressed for f in first.failures)
     assert [(f.provider, f.reason) for f in follower.failures] == [(f.provider, f.reason) for f in first.failures]
     assert not success or follower.cached
+
+
+@pytest.mark.parametrize('wall,ticks,ttl,stale,failed,expected', [
+    (600, 0, 600, 0, False, Failure.BUDGET),  # Suspend with a paused monotonic timer.
+    (0, 600, 600, 0, False, Failure.BUDGET),
+    (-1, 0, 600, 0, False, Failure.CONFLICT),
+    (0, -1, 600, 0, False, Failure.CONFLICT),
+    (600, 0, 600, 60, False, Failure.BUDGET),  # No stale result without a refresh failure.
+    (659, 659, 600, 60, True, None),
+    (660, 0, 600, 60, True, Failure.BUDGET),
+    (599, 599, 600, 0, False, None),
+    (1, 1, 0, 0, False, None),  # Live-only coalescing has no cache lifetime.
+    (61, 0, 0, 0, False, Failure.BUDGET),
+])
+def test_joined_delivery_expires_while_its_reader_is_suspended(monkeypatch, wall, ticks, ttl, stale, failed, expected):
+    from portfolio_app.market import acquisition
+
+    started, joined = Event(), Event()
+    clock = Clock()
+    elapsed = 0
+
+    class DelayedReader(acquisition.Future):
+        def result(self, timeout=None):
+            nonlocal elapsed
+            joined.set()
+            result = super().result(timeout)
+            clock.advance(wall)
+            elapsed += ticks
+            return result
+
+    def load():
+        started.set()
+        assert joined.wait(4)
+        if failed:
+            raise Unavailable(Failure.MISSING)
+        return 2
+
+    monkeypatch.setattr(acquisition, 'Future', DelayedReader)
+    gateway = Gateway(clock=lambda: elapsed, now=clock.now)
+    if failed:
+        assert get(gateway, Route(ONE, lambda: 2), ttl=ttl, stale=stale).require() == 2
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        owner = pool.submit(get, gateway, Route(ONE, load), ttl=ttl, stale=stale, refresh=failed)
+        assert started.wait(4)
+        follower = get(gateway, Route(ONE, load), ttl=ttl, stale=stale, refresh=failed)
+        answer = owner.result(timeout=5)
+        assert answer.value == 2 and answer.stale is failed
+    if expected:
+        assert follower.value is None and follower.failures[-1].reason == expected
+        assert follower.failures[-1].suppressed
+    else:
+        assert follower.value == 2 and follower.cached and follower.stale is failed

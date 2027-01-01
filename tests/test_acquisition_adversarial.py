@@ -657,3 +657,18 @@ def test_delay_comparison_preserves_http_dates_with_commas_and_ignores_invalid_f
     headers['Retry-After'] = 'invalid'
     now = datetime(2026, 1, 1, 10, tzinfo=timezone.utc)
     assert status_failure(503, headers, now).retry_after == 1500
+
+
+@pytest.mark.parametrize('combined,expected', [
+    ('10, Thu, 01 Jan 2026 10:25:00 GMT', 1500),
+    ('Thu, 01 Jan 2026 10:25:00 GMT, 10', 1500),
+    ('Thu, 01 Jan 2026 10:25:00 GMT, 2000', 2000),
+    ('Thu, 01 Jan 2026 10:02:00 GMT, Thu, 01 Jan 2026 10:25:00 GMT', 1500),
+    ('broken, 90, invalid', 90),
+])
+def test_joined_retry_dates_and_seconds_keep_the_longest_wait(combined, expected):
+    from datetime import datetime, timezone
+    from portfolio_app.market.acquisition import status_failure
+
+    now = datetime(2026, 1, 1, 10, tzinfo=timezone.utc)
+    assert status_failure(429, {'Retry-After': combined}, now).retry_after == expected
