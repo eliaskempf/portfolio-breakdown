@@ -171,6 +171,22 @@ def price_at(observations, subjects, stamp, *, events=(), contract=None):
     return None
 
 
+def option_price_at(observations, contract, stamp, listings):
+    """Recheck the chosen close, including any price carried through a market holiday."""
+    from portfolio_app.market.option_symbols import matches_close
+
+    if stamp > contract.expiry:
+        return None
+    close = price_at(observations, (contract.id,), stamp)
+    if close and matches_close(close, contract, listings):
+        if close.date != stamp and not close.manual:
+            if (contract.currency != 'USD' or close.calendar != 'XNYS'
+                    or close.exchange_timezone != 'America/New_York'):
+                return None
+        return close
+    return None
+
+
 def provenance(observation, stamp):
     return ValuationEvidence(observation.subject, stamp, observation.date, observation.source,
                              ('closed_fx_session' if observation.kind == 'fx' else 'closed_market')

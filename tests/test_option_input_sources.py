@@ -255,9 +255,10 @@ from portfolio_app.interface.views.derivatives.option_analysis_ui import analyse
 from portfolio_app.market.option_market import read_quotes
 quotes, revision = read_quotes(st.session_state.directory)
 analyse(st.session_state.strategy, quotes)
-evidence(st.session_state.directory, None, st.session_state.strategy, quotes, revision)
+evidence(st.session_state.directory, st.session_state.journal, st.session_state.strategy, quotes, revision)
 ''')
     app.session_state['directory'] = tmp_path
+    app.session_state['journal'] = SimpleNamespace(option_series=(CONTRACT,))
     app.session_state['strategy'] = SimpleNamespace(legs=[leg], transfer_pending=True)
     app.run()
     assert not app.exception
@@ -532,8 +533,13 @@ def test_curve_evidence_is_optional_and_v1_quote_rows_remain_readable(monkeypatc
     path = tmp_path / options.FILE
     raw = json.loads(path.read_bytes())
     assert raw['version'] == 1 and all('curve' not in row for row in raw['quotes'])
+    # Older automatic rows contain neither the explicit map nor the
+    # corresponding evidence line carried through a v1 rewrite.
+    for row in raw['quotes']:
+        row['assumptions'] = row['assumptions'].partition('\nOption symbol · ')[0]
     legacy = {row['contract_id']: options.Quote(**row) for row in raw['quotes']}
-    assert legacy[CONTRACT.id] == replace(saved, curve=None)
+    assert legacy[CONTRACT.id] == replace(saved, curve=None, symbol=None)
+    raw.pop('quote_symbols')
     raw.pop('curve_inputs')
     path.write_text(json.dumps(raw))
     assert options.read_quotes(tmp_path)[0] == legacy

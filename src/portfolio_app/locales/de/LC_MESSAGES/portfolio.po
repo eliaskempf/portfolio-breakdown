@@ -16307,3 +16307,18 @@ msgstr "noch nicht geprüft"
 
 msgid "not supplied"
 msgstr "nicht angegeben"
+
+msgid "Saved prices conflict with this contract. Enter prices manually."
+msgstr "Die gespeicherten Kurse passen nicht zu diesem Kontrakt. Kurse manuell eingeben."
+
+msgid "Kept if left blank"
+msgstr "Bei leerem Feld übernommen"
+
+msgid "Check the option close CSV columns."
+msgstr "Prüfen Sie die CSV-Spalten für die Optionsschlusskurse."
+
+msgid "Multiple prices for the same option and date."
+msgstr "Mehrere Kurse für dieselbe Option und dasselbe Datum."
+
+msgid "Price history changed. Review the import again."
+msgstr "Der Kursverlauf hat sich geändert. Prüfen Sie den Import erneut."

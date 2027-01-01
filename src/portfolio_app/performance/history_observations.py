@@ -94,7 +94,8 @@ class Observation:
 
     @property
     def manual(self):
-        return self.source == 'manual' or self.source.startswith('manual: ')
+        return (self.source == 'manual' or self.source.startswith('manual: ')
+                or self.source == 'Manual option close' and self.kind == 'price' and self.subject.startswith('option:'))
 
 
 @dataclass(frozen=True, kw_only=True)

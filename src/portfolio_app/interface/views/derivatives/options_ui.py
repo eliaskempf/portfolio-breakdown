@@ -18,7 +18,7 @@ from portfolio_app.interface.views.derivatives.option_analysis_ui import (
 )
 from portfolio_app.interface.views.derivatives.option_trade_ui import edit_trade, review
 from portfolio_app.ledger.account_journal import load_journal
-from portfolio_app.market.option_market import read_quotes, recorded_marks
+from portfolio_app.market.option_market import mark_snapshot, read_quotes
 from portfolio_app.market.service import market_scope
 from portfolio_app.portfolio.holdings import DataError
 
@@ -39,7 +39,7 @@ def _render(directory, snapshot, allocation, demo, exposure, valued, funds):
     journal, revision = load_journal(directory)
     state = current_account_state(directory, journal, revision)
     quotes, quote_rev = read_quotes(directory)
-    marks = recorded_marks(journal, quotes)
+    usable, marks = mark_snapshot(journal, quotes)
     results = strategy_results(state, date.today().isoformat(), marks)
     key = f'options_{directory.resolve()}_'
     context = (key, revision, snapshot.revision)
@@ -121,18 +121,18 @@ def _render(directory, snapshot, allocation, demo, exposure, valued, funds):
             views['Transfer'] = tr('Share transfer price')
         if any(x.strategy_id == identity for x in state.pending.values()):
             views['Receive'] = tr('Post cash')
-        action = st.selectbox(
-            tr('Strategy details'), list(views), format_func=views.get, key=key + 'view' + identity
+        action = st.radio(
+            tr('Strategy details'), list(views), format_func=views.get, key=key + 'view' + identity, horizontal=True
         )
         if action == 'Analysis':
             legs_table(result)
-            analyse(result, quotes)
+            analyse(result, usable)
             return
         if action == 'Performance':
             performance(directory, journal, strategy, key + identity, result, marks)
             return
         if action == 'Evidence':
-            evidence(directory, journal, result, quotes, quote_rev)
+            evidence(directory, journal, result, quotes, quote_rev, usable=usable)
             return
     with market_scope(directory):
         candidate, owner = edit_trade(

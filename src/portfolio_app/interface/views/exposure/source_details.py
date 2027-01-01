@@ -3,7 +3,9 @@ import pandas as pd
 import streamlit as st
 
 from portfolio_app.interface.shared.language import tr
-from portfolio_app.interface.shared.quote_sources import describe_rate, describe_source, display_valuation_note
+from portfolio_app.interface.shared.quote_sources import (
+    describe_price_inputs, describe_rate, describe_source, display_valuation_note,
+)
 from portfolio_app.portfolio.valuation import valuation_sources
 
 
@@ -20,6 +22,9 @@ def _price_source(row, evidence, account):
         if row.price_status == 'basis':
             return tr('Recorded transactions')
         if row.price_status == 'manual' or row.price_source == 'Manual':
+            inputs = getattr(row, 'option_price_inputs', '')
+            if row.instrument_type == 'option' and isinstance(inputs, str) and inputs:
+                return tr('Manually set') + ' · ' + describe_price_inputs(inputs)
             return tr('Manually set')
         label = row.price_source if isinstance(row.price_source, str) else ''
         if row.instrument_type == 'option':

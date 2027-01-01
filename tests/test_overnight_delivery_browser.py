@@ -1,5 +1,4 @@
 """Browser study using invented publications and the ordinary market readers."""
-import csv
 from datetime import date, timedelta
 import json
 
@@ -7,7 +6,7 @@ import pytest
 
 playwright = pytest.importorskip('playwright.sync_api')
 
-from browser_support import select_tab, settle
+from browser_support import download_table, select_tab, settle
 from portfolio_app.interface.shared.money import format_money
 from portfolio_app.localization import catalog, save_choice
 from portfolio_app.market.target_calendar import ESTR_START, target_day
@@ -76,15 +75,6 @@ def _publication(currency, days):
     return json.dumps(payload).encode()
 
 
-def _download(page, grid, tr):
-    grid.scroll_into_view_if_needed()
-    download = grid.get_by_role('button', name=tr('Download as CSV'), exact=True)
-    with page.expect_download() as downloading:
-        download.press('Enter')
-    with downloading.value.path().open(encoding='utf-8-sig') as file:
-        return list(csv.DictReader(file))
-
-
 @pytest.fixture
 def study_language(language):
     save_choice('language', language)
@@ -132,7 +122,7 @@ def test_fallback_rate_survives_reload_and_result_export(futures_page, currency,
         assert not page.get_by_test_id('stException').count()
         assert (root/'deliveries').read_text().splitlines() == hosts
         playwright.expect(panel.get_by_text(caption, exact=True)).to_be_visible()
-        records = _download(page, panel.get_by_test_id('stDataFrame').last, tr)
+        records = download_table(page, panel.get_by_test_id('stDataFrame').last, tr)
         actual = [r for r in records if r['date']]
         assert [r['date'] for r in actual] == days
         assert all(float(r['bank_credit']) == .0125 for r in actual)
@@ -154,7 +144,7 @@ def test_fallback_rate_survives_reload_and_result_export(futures_page, currency,
     page.get_by_role('button', name=tr('Run study'), exact=True).press('Enter')
     settle(page)
     result = page.locator('[class*="_results"]').get_by_test_id('stDataFrame').first
-    row, = _download(page, result, tr)
+    row, = download_table(page, result, tr)
     details = row[tr('Bank rate inputs')]
     # Four accrual days on 10,000 bank cash. Broker earns zero.
     expected = 11000 + 10000 * .0125 * 4 / (365 if currency == 'GBP' else 360)

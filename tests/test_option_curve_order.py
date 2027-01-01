@@ -112,3 +112,32 @@ def test_january_checks_chronology_for_both_publications(tmp_path, monkeypatch, 
     assert len(errors) == 1 and 'Treasury' in errors[0]
     marks, current = options.read_quotes(tmp_path)
     assert (marks[contract.id], current) == (original, revision)
+
+@pytest.mark.parametrize('rate', [None, '.14'])
+@pytest.mark.parametrize('premium_only', [False, True])
+def test_manual_supersession_keeps_only_the_previous_automatic_rate_for_comparison(
+        tmp_path, monkeypatch, rate, premium_only):
+    first, other = SERIES[:2]
+    errors, mark, revision = update(tmp_path, monkeypatch, first, [CHANGED])
+    assert not errors
+    original = options.RateCheck.last(mark)
+    if premium_only:
+        mark = replace(mark, prior_rate=original, curve=None, delta=None, rate=None)
+        options.write_quotes(tmp_path, {first.id: mark}, revision)
+        _, revision = options.read_quotes(tmp_path)
+    for minute in (1, 2):
+        edit = options.Quote(first.id, mark.date, 22 + minute, 410, 'Manual',
+                             (NOW + timedelta(minutes=minute)).isoformat(), rate=rate, assumptions='Manual')
+        assert options.RateCheck.last(edit) is None
+        options.write_quotes(tmp_path, {first.id: edit}, revision)
+        saved, revision = options.read_quotes(tmp_path)
+        manual = saved[first.id]
+        assert options.RateCheck.last(manual) == original
+        assert replace(manual, prior_rate=None) == edit
+        assert manual.curve is None and not options._can_replace(manual, mark)
+    errors, second, _ = update(tmp_path, monkeypatch, other, [b'', xml_curve(*DAYS)], minute=10)
+    assert len(errors) == 1 and 'Treasury' in errors[0]
+    assert second.premium == 18 and second.delta is second.rate is second.curve is None
+    assert options.read_quotes(tmp_path)[0][first.id] == manual
+    errors, complete, _ = update(tmp_path, monkeypatch, other, [CHANGED], minute=15)
+    assert not errors and complete.curve.terms == original.curve.terms and complete.delta is not None

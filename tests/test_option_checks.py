@@ -185,3 +185,28 @@ def test_premium_only_recheck_does_not_clear_failed_history(check, monkeypatch):
     monkeypatch.setattr(ui, 'monotonic', lambda: float('inf'))
     provider.history = lambda *args: pytest.fail('A premium check must not request history')
     assert 'gaps' in poll(force=False)[1]
+
+def test_manually_edited_mark_keeps_the_automatic_price_in_account_details(check, tmp_path):
+    from portfolio_app.market.option_reuse import carry_prices
+
+    _, poll, _, journal = check
+    poll()
+    quotes, revision = market.read_quotes(tmp_path)
+    for i, contract in enumerate(SERIES):
+        saved = quotes[contract.id]
+        entered = market.Quote(contract.id, saved.date, 18 if i else None, None, 'Manual',
+                               (TIMES[-1] + timedelta(minutes=5)).isoformat(), delta='.6')
+        quotes[contract.id] = carry_prices(contract, saved, entered)
+    market.write_quotes(tmp_path, quotes, revision)
+    marks = market.current_marks(tmp_path, journal, NOW.date())
+    rows = project(journal, marks)
+    legs = rows[rows.instrument_type.eq('option')].copy()
+    assert set(legs.price_status) == {'manual'}
+    assert sorted(legs.current_value_native) == [-1800, 1800]
+    price_columns(legs, rows)
+    first, second = [legs.set_index('contract_id').loc[c.id, 'Price source'] for c in SERIES]
+    assert 'last trade' in first and 'last trade' not in second
+    for value in (first, second):
+        assert 'Manually set' in value and 'Spot' in value and TIMES[0].isoformat() in value
+        assert 'Synthetic Exchange' in value and 'Alternative' in value
+        assert 'Treasury' not in value and 'Synthetic Publisher' not in value

@@ -5,6 +5,23 @@ from portfolio_app.interface.shared.language import format_message, tr
 from portfolio_app.market.conversion import ConvertedSource
 
 
+def describe_price_inputs(inputs):
+    """Translate the labels in an option price receipt, retaining delivery names and times."""
+    labels = {'Premium': tr('Premium'), 'Spot': tr('Spot'), 'Option chain': tr('Option chain'),
+              'Rate': tr('Rate'), 'Dividend history': tr('Dividend history'),
+              'Source not recorded': tr('Source not recorded'), 'Implied by premium': tr('Implied by premium'),
+              'Chain estimate without a separate timestamp': tr('Chain estimate without a separate timestamp')}
+
+    def field(token):
+        if token.startswith('Retrieved '):
+            return tr('Retrieved') + token[len('Retrieved'):]
+        if token.startswith('Alternative ('):
+            return tr('Alternative') + token[len('Alternative'):]
+        return labels.get(token, token)
+
+    return ' · '.join(field(token) for token in inputs.split(' · '))
+
+
 def display_valuation_note(note):
     """Localize the app's warnings without rewriting a provider's explanation."""
     if not isinstance(note, str) or not note:

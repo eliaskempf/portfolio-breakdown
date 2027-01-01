@@ -62,9 +62,9 @@ def exercise_options(page, root):
         page.get_by_text(label, exact=True).first.click()
         settle(page)
 
-    def choose(label, index=0):
-        page.get_by_role('combobox').nth(index).click()
-        page.get_by_role('option', name=label, exact=True).click()
+    def choose(label):
+        controls = page.get_by_test_id('stRadio').filter(has_text='Strategy details')
+        controls.get_by_role('radio', name=label, exact=True).press('Space')
         settle(page)
 
     def fill(label, value, index=0):
@@ -116,9 +116,23 @@ def exercise_options(page, root):
     choose('Prices & Greeks')
     for i, (price, delta) in enumerate([(55, 0.8), (23, 0.45)]):
         if i:
-            page.get_by_role('combobox').nth(1).click()
-            page.get_by_role('option').nth(1).click()
+            page.set_viewport_size({'width': 390, 'height': 844})
+            contracts = page.locator('.st-key-mark_contract').get_by_role('radio')
+            playwright.expect(contracts.first).to_be_checked()
+            contracts.first.press('ArrowRight')
             settle(page)
+            playwright.expect(contracts.nth(1)).to_be_checked()
+            playwright.expect(page.get_by_label('Long unit delta', exact=True)).to_have_value('')
+            playwright.expect(page.get_by_label('Premium', exact=True)).to_have_value('')
+            playwright.expect(page.get_by_label('Gamma', exact=True)).to_have_count(0)
+            playwright.expect(page.get_by_label('Annual rate (%)', exact=True)).to_have_count(0)
+            for label in ('Estimate Greeks', 'Broker Greeks per long unit'):
+                page.get_by_role('checkbox', name=label, exact=True).press('Space')
+                settle(page)
+            playwright.expect(page.get_by_label('Gamma', exact=True)).to_be_visible()
+            playwright.expect(page.get_by_label('Annual rate (%)', exact=True)).to_be_visible()
+            assert page.evaluate('document.documentElement.scrollWidth <= window.innerWidth')
+            page.set_viewport_size({'width': 1360, 'height': 1000})
         fill('Premium', price)
         fill('Spot', 420)
         fill('Long unit delta', delta)

@@ -16,20 +16,26 @@ from portfolio_app.market.acquisition import Provenance, Result
 from portfolio_app.market.contracts import Basis, DailyRequest
 from portfolio_app.market.official_feeds import treasury_terms
 from portfolio_app.market.option_curves import CurveEvidence, CurveInput, RateCheck, check_curve_input
-from portfolio_app.market.option_symbols import matches_contract, verified_chain
+from portfolio_app.market.option_reuse import ReusedPrices, check_price_times, usable_observations
+from portfolio_app.market.option_symbols import (
+    automatic_listings, matches_close, matches_contract, series_by_symbol, verified_chain,
+)
 from portfolio_app.market.provider_json import decode_json
 from portfolio_app.market.service import current_market, market_for
 from portfolio_app.derivatives.derivative_types import decimal, identifier, iso_date
 from portfolio_app.derivatives.option_valuation import OptionMark
 from portfolio_app.ledger.account_journal import OptionEvent, effective_events
 from portfolio_app.ledger.options import OptionSeries
-from portfolio_app.performance.history_observations import Observation, load_observations, save_observations
+from portfolio_app.performance.history_observations import (
+    Observation, index_observations, load_observations, save_observations,
+)
 from portfolio_app.portfolio.holdings import DataError
 from portfolio_app.workspace.storage import save_document
 
 FILE = 'option-marks.json'
 NY = ZoneInfo('America/New_York')
 _PREMIUM_TIME = 'Premium · '
+_SYMBOL = '\nOption symbol · '
 
 
 def positive(value):
@@ -63,6 +69,8 @@ class Quote:
     rho: Decimal | None = None
     curve: CurveInput | None = None
     prior_rate: RateCheck | None = None
+    reused: ReusedPrices | None = None
+    symbol: str | None = None
 
     def __post_init__(self):
         identifier(self.contract_id)
@@ -70,6 +78,10 @@ class Quote:
         iso_date(self.date)
         if datetime.fromisoformat(self.retrieved).tzinfo is None:
             raise DataError('Include the quote retrieval time zone.')
+        if self.symbol is not None:
+            identifier(self.symbol, 'Option quote symbol')
+            if len(self.symbol.splitlines()) != 1 or self.source == 'Manual':
+                raise DataError('Unexpected automatic symbol for a manual option mark.')
         if self.curve:
             if self.rate is None or self.source == 'Manual':
                 raise DataError('Unexpected Treasury evidence for this mark.')
@@ -79,7 +91,8 @@ class Quote:
                 premium = self.premium_time
                 if not premium or premium > checked or datetime.fromisoformat(self.retrieved) > checked:
                     raise DataError('Invalid Treasury publication time for this mark.')
-        if self.prior_rate and (self.rate is not None or self.source == 'Manual' or self.prior_rate.date > self.date):
+        if self.prior_rate and (self.prior_rate.date > self.date
+                                or self.rate is not None and self.source != 'Manual'):
             raise DataError('Unexpected Treasury comparison for this mark.')
         for name in (
             'premium',
@@ -109,11 +122,14 @@ class Quote:
                 if name == 'delta' and abs(v) > 1:
                     raise DataError('Delta must be between −1 and 1.')
                 object.__setattr__(self, name, v)
+        if self.reused is not None:
+            self.reused.verify(self)
 
     def mark(self, contract):
         if self.contract_id != contract.id:
             raise DataError('Mismatched option series.')
-        return OptionMark(contract, self.date, self.premium, self.spot, self.delta, self.source, self.retrieved)
+        return OptionMark(contract, self.date, self.premium, self.spot, self.delta, self.source, self.retrieved,
+                          price_inputs=self.reused.description() if self.reused else '')
 
     @property
     def premium_time(self):
@@ -147,7 +163,12 @@ def read_quotes(directory):
             raise DataError('Unsupported options file version.')
         curves = doc.get('curve_inputs', {})
         checks = doc.get('prior_rates', {})
-        if not isinstance(curves, dict) or not isinstance(checks, dict):
+        manual_checks = doc.get('manual_rate_checks', {})
+        symbols = doc.get('quote_symbols', {})
+        reused = doc.get('reused_inputs', {})
+        if not isinstance(reused, dict) or not isinstance(symbols, dict):
+            raise DataError('Invalid reused option prices.')
+        if not all(isinstance(m, dict) for m in (curves, checks, manual_checks)):
             raise DataError('Invalid Treasury evidence.')
         quotes = {}
         for item in doc['quotes']:
@@ -155,25 +176,67 @@ def read_quotes(directory):
             if key in quotes:
                 raise DataError('Duplicate option mark.')
             curve = CurveInput.read(curves[key]) if key in curves else None
-            check = RateCheck.read(checks[key]) if key in checks else None
-            quotes[key] = Quote(**item, curve=curve, prior_rate=check)
-        if (curves.keys() | checks.keys()) - quotes.keys():
+            prior = manual_checks if item['source'] == 'Manual' else checks
+            if key in (checks if prior is manual_checks else manual_checks):
+                raise DataError('Unexpected Treasury comparison for this mark.')
+            check = RateCheck.read(prior[key]) if key in prior else None
+            prices = ReusedPrices(**reused[key]) if key in reused else None
+            if prices:
+                # The original v1 row contains only independent manual values.
+                # A legacy edit cannot promote market inputs to explicit prices.
+                fields = prices.fields()
+                if any(item.get(name) is not None for name in fields):
+                    raise DataError('Mismatched reused option prices.')
+                item.update(fields)
+            symbol = identifier(symbols[key]) if key in symbols else None
+            assumptions = item.get('assumptions', '')
+            if isinstance(assumptions, str) and _SYMBOL in assumptions:
+                text, _, bound = assumptions.partition(_SYMBOL)
+                if symbol and symbol != bound:
+                    raise DataError('Mismatched option symbol.')
+                item['assumptions'], symbol = text, identifier(bound)
+            quotes[key] = Quote(**item, curve=curve, prior_rate=check, reused=prices, symbol=symbol)
+            if symbol:
+                check_price_times(quotes[key])
+        if (reused.keys() | symbols.keys()) - quotes.keys():
+            raise DataError('Unmatched reused option prices.')
+        if (curves.keys() | checks.keys() | manual_checks.keys()) - quotes.keys():
             raise DataError('Unmatched Treasury evidence.')
         return quotes, sha256(raw).hexdigest()
-    except (OSError, KeyError, TypeError, ValueError) as exc:
+    except (OSError, KeyError, TypeError, ValueError, OverflowError) as exc:
         raise DataError(f'Cannot load option marks: {exc}') from exc
 
 
-def write_quotes(directory, quotes, revision):
+def write_quotes(directory, quotes, revision, *, previous=None):
     # Older v1 readers unpack each quote directly. Keep the optional evidence
     # alongside those rows in the same atomically written document.
+    if previous is None and revision is not None and any(q.source == 'Manual' for q in quotes.values()):
+        previous, current = read_quotes(directory)
+        if current != revision:
+            raise DataError('Data changed since this editor was opened. Reload before saving.')
     doc = dict(version=1, quotes=[])
     for q in quotes.values():
+        if q.source == 'Manual' and previous:
+            # A user can replace every price and assumption. The independent
+            # comparison still protects automatic estimates on other strikes.
+            check = RateCheck.last(previous.get(q.contract_id))
+            if check and check != q.prior_rate:
+                q = replace(q, prior_rate=check)
         row = asdict(q)
+        if symbol := row.pop('symbol'):
+            check_price_times(q)
+            doc.setdefault('quote_symbols', {})[q.contract_id] = symbol
+            # Original v1 writers preserve evidence lines but drop new maps.
+            row['assumptions'] += _SYMBOL + symbol
+        if prices := row.pop('reused'):
+            doc.setdefault('reused_inputs', {})[q.contract_id] = prices
+            row.update(dict.fromkeys(q.reused.fields()))
         if check := row.pop('prior_rate'):
             if check['curve'] and check['curve']['before_first_release'] is None:
                 check['curve'].pop('before_first_release')
-            doc.setdefault('prior_rates', {})[q.contract_id] = check
+            # Earlier readers reject any prior_rates entry for a manual row.
+            field = 'manual_rate_checks' if q.source == 'Manual' else 'prior_rates'
+            doc.setdefault(field, {})[q.contract_id] = check
         if curve := row.pop('curve'):
             if curve['mark_year'] is None:
                 curve.pop('mark_year')
@@ -185,14 +248,39 @@ def write_quotes(directory, quotes, revision):
     save_document(Path(directory) / FILE, content + '\n', revision)
 
 
-def recorded_marks(journal, quotes, *, today=None):
-    """Keep legacy evidence on disk. Never use a conflicting automatic mark."""
-    return {
+def usable_quotes(series, quotes):
+    """Apply the same contract and symbol checks to saved marks and edits."""
+    if not quotes:
+        return {}
+    series = tuple(series)
+    listings = automatic_listings(series)
+    usable = {}
+    for c in series:
+        q = usable_observations(quotes.get(c.id))
+        if not q:
+            continue
+        compatible = listings.get(c.id) == c.provider_symbol and q.symbol in (None, c.provider_symbol)
+        if q.reused and (not compatible or q.reused.checked_symbol != c.provider_symbol):
+            q = q.reused.without_prices(q)
+        if q.source == 'Manual' or compatible:
+            usable[c.id] = q
+    return usable
+
+
+def mark_snapshot(journal, quotes, *, today=None):
+    """Use one validated view for analysis, valuation and partial edits."""
+    usable = usable_quotes(journal.option_series, quotes)
+    marks = {
         c.id: q.mark(c)
         for c in journal.option_series
-        if (q := quotes.get(c.id)) and (q.source == 'Manual' or matches_contract(c))
+        if (q := usable.get(c.id))
         and (today is None or 0 <= (today - date.fromisoformat(q.date)).days <= 4 and today.isoformat() <= c.expiry)
     }
+    return usable, marks
+
+
+def recorded_marks(journal, quotes, *, today=None):
+    return mark_snapshot(journal, quotes, today=today)[1]
 
 
 def current_marks(directory, journal, today):
@@ -249,10 +337,12 @@ def select_quote(series, row, spot, now, *, quote_time=None, spot_time=None, pro
         raise DataError('Provider terms differ from the recorded option.')
     bid, ask = positive(row.get('bid')), positive(row.get('ask'))
     stamp, price = row.get('lastTradeDate'), positive(row.get('lastPrice'))
+    through = min(now, datetime.fromisoformat(provenance.retrieved)) if provenance else now
     source = f'{_publisher(provenance)} last trade' if provenance else 'Last trade (source not recorded)'
     midpoint = bool(
         quote_time
         and quote_time.tzinfo
+        and quote_time <= through
         and 0 <= (now - quote_time).total_seconds() <= 900
         and bid
         and ask
@@ -262,12 +352,12 @@ def select_quote(series, row, spot, now, *, quote_time=None, spot_time=None, pro
     if midpoint:
         stamp, price = quote_time, (bid + ask) / 2
         source = 'Indicative midpoint' + (f' · {_publisher(provenance)}' if provenance else '')
-    if not price or not isinstance(stamp, datetime) or not stamp.tzinfo or stamp > now:
+    if not price or not isinstance(stamp, datetime) or not stamp.tzinfo or stamp > through:
         return None
     day = stamp.astimezone(NY).date()
     if (now.astimezone(NY).date() - day).days > 4 or day.isoformat() > series.expiry:
         return None
-    aligned = (positive(spot) and spot_time and spot_time.tzinfo and spot_time <= now
+    aligned = (positive(spot) and spot_time and spot_time.tzinfo and spot_time <= through
                and abs((stamp - spot_time).total_seconds()) <= 1800)
     iv = positive(row.get('impliedVolatility')) if aligned else None
     iv = iv if iv and 0.0001 < iv < 10 else None
@@ -288,6 +378,7 @@ def select_quote(series, row, spot, now, *, quote_time=None, spot_time=None, pro
         iv=iv,
         bid=bid if midpoint else None,
         ask=ask if midpoint else None,
+        symbol=series.provider_symbol,
         assumptions='\n'.join(details),
     )
 
@@ -349,21 +440,13 @@ def chain_series(chain, listing, underlying, expiry, right):
     ]
 
 
-def _symbols(series):
-    """A provider ID cannot identify two distinct series, even across maturities."""
-    symbols = {}
-    for c in series:
-        key = c.provider_symbol
-        if key and symbols.setdefault(key, c) != c:
-            symbols[key] = None
-    return symbols
-
-
 def _can_replace(old, quote):
     if not old or old.date < quote.date:
         return True
     if old.date > quote.date or old.source == 'Manual':
         return False
+    if old.symbol and old.symbol != quote.symbol:
+        return True
     before, after = old.premium_time, quote.premium_time
     if before is None:
         # A dated legacy mark can gain a precise observation on refresh.
@@ -380,7 +463,7 @@ def _can_replace(old, quote):
 
 def _lost_inputs(old, quote):
     """Keep the original complete record whole during a partial repeat read."""
-    return (old.date == quote.date and old.premium == quote.premium
+    return (old.symbol in (None, quote.symbol) and old.date == quote.date and old.premium == quote.premium
             and (old.premium_time is None or old.premium_time == quote.premium_time)
             and (old.spot is not None and quote.spot is None or old.delta is not None and quote.delta is None))
 
@@ -416,18 +499,20 @@ def refresh_quotes(directory, state, provider, now, enrich=None):
     return errors
 
 
-def _refresh_quotes(directory, state, provider, now, enrich, snapshot):
+def _refresh_quotes(directory, state, provider, now, enrich, snapshot, *, series=None):
     before, revision = snapshot
     quotes = before.copy()
     retained = CurveEvidence()
     for mark in quotes.values():
         retained.remember(mark)
     errors, groups = [], {}
-    symbols = _symbols(leg.contract for leg in state.options.values())
+    if series is None:
+        series = (leg.contract for leg in state.options.values())
+    listings = automatic_listings(series)
     tracked = _tracked(state, now)
     verified, incomplete = set(), set()
     for c in tracked.values():
-        if not symbols[c.provider_symbol] or not matches_contract(c):
+        if listings.get(c.id) != c.provider_symbol:
             errors.append(f'{c.label}: Provider terms differ from the recorded option.')
             continue
         groups.setdefault((c.listing, c.expiry), {})[c.provider_symbol] = c
@@ -452,13 +537,14 @@ def _refresh_quotes(directory, state, provider, now, enrich, snapshot):
                         same_unit = isinstance(unit, str) and unit == c.currency
                         q = select_quote(c, row, underlying.get('regularMarketPrice'), now,
                                          spot_time=spot_time if same_unit else None, provenance=chain.source)
-                        old = quotes.get(c.id)
-                        if not q or not _can_replace(old, q):
+                        saved = quotes.get(c.id)
+                        old = usable_observations(saved)
+                        if not q or (saved and saved.date > q.date) or not _can_replace(old, q):
                             continue
                     except (DataError, KeyError, TypeError, ValueError) as exc:
                         errors.append(f'{c.label}: {exc}')
                         continue
-                    last = RateCheck.last(old)
+                    last = RateCheck.last(saved)
                     quotes[c.id] = q
                     if enrich and q.spot is not None:
                         try:
@@ -483,7 +569,7 @@ def _refresh_quotes(directory, state, provider, now, enrich, snapshot):
             errors.append(f'{symbol} {expiry}: {exc}')
     changed = before != quotes
     if changed:
-        write_quotes(directory, quotes, revision)
+        write_quotes(directory, quotes, revision, previous=before)
     return errors, changed, _issues(tracked, quotes, verified, incomplete)
 
 
@@ -492,17 +578,30 @@ def save_closes(directory, rows, *, manual=False, expected_revision=None, source
     store, rev = load_observations(directory)
     if manual and rev != expected_revision:
         raise DataError('Price history changed. Review the import again.')
-    known = {(o.subject, o.date): o for o in store.active if o.kind == 'price' and o.side == 'close'}
-    added = []
+    rows = tuple(rows)
+    listings = {} if manual else automatic_listings(c for c, _, _ in rows)
+    known = index_observations(store).closing_prices
+    added, pending = [], {}
     for c, stamp, price in rows:
-        if not manual and not matches_contract(c):
+        if not manual and listings.get(c.id) != c.provider_symbol:
             raise DataError('Provider terms differ from the recorded option.')
         iso_date(stamp)
         if stamp > min(date.today().isoformat(), c.expiry):
             raise DataError('Option close after expiry or in the future.')
-        old = known.get((c.id, stamp))
-        if old and (not manual or old.amount == decimal(price)):
-            continue
+        old = pending.get((c.id, stamp)) or known.get(c.id, {}).get(stamp)
+        if isinstance(old, list):
+            raise DataError('Multiple prices for the same option and date.')
+        if old:
+            if manual:
+                # An equal amount can still confirm a different source.
+                if old.manual and matches_close(old, c, listings) and old.amount == decimal(price):
+                    continue
+            elif matches_close(old, c, listings):
+                continue  # Including an edit made while a download was in flight.
+            elif old.manual or rev != expected_revision:
+                # Only correct a rejected automatic row from the snapshot
+                # that actually triggered this backfill.
+                raise DataError('Price history changed. Review the import again.')
         us = bool(c.provider_symbol and c.currency == 'USD')
         source = (sources or {}).get(c.id)
         label = f'{_publisher(source)} option close {source.retrieved}' if source else 'Option close (source not recorded)'
@@ -520,17 +619,42 @@ def save_closes(directory, rows, *, manual=False, expected_revision=None, source
             replaces=old.id if old else '',
         )
         added.append(obs)
-        known[c.id, stamp] = obs
+        pending[c.id, stamp] = obs
     if added:
         save_observations(directory, replace(store, observations=store.observations + tuple(added)), rev)
     return len(added)
 
 
+def csv_contract_key(contract, series):
+    """Offer the compact code only if the importer can unambiguously resolve it."""
+    symbol = automatic_listings(series).get(contract.id)
+    if symbol and not any(c.id == symbol for c in series):
+        return symbol
+    return contract.id
+
+
+def _close_rows(content):
+    try:
+        reader = csv.DictReader(StringIO(content.lstrip('\ufeff')), strict=True)
+        fields = reader.fieldnames or []
+        names = {field.strip().casefold() for field in fields}
+        if (len(names) != len(fields) or '' in names
+                or not {'contract', 'date', 'close', 'currency'} <= set(fields)):
+            raise DataError('Check the option close CSV columns.')
+        for row in reader:
+            if None in row or None in row.values():
+                raise DataError('Check the option close CSV columns.')
+            yield row
+    except csv.Error as exc:
+        raise DataError('Check the option close CSV columns.') from exc
+
+
 def csv_closes(content, series):
+    series = tuple(series)
     contracts = {c.id: c for c in series}
-    symbols = _symbols(series)
+    symbols = series_by_symbol(series)
     result, seen = [], set()
-    for row in csv.DictReader(StringIO(content.lstrip('\ufeff'))):
+    for row in _close_rows(content):
         key = row.get('contract')
         c = contracts.get(key) or symbols.get(key)
         if not c or (key not in contracts and not matches_contract(c)) or row.get('currency') != c.currency:
@@ -575,26 +699,33 @@ def backfill(directory, journal, provider, through):
 
 
 def _backfill(directory, journal, provider, through):
-    store, _ = load_observations(directory)
-    known = {(o.subject, o.date) for o in store.active if o.kind == 'price' and o.side == 'close'}
+    store, revision = load_observations(directory)
+    known = index_observations(store).closing_prices
     from portfolio_app.performance.history_valuation import exchange_calendar
 
     through = min(through, datetime.now(NY).date() - timedelta(days=1))
     needed, errors, rows, sources = {}, [], [], {}
-    symbols = _symbols(journal.option_series)
+    listings = automatic_listings(journal.option_series)
+    conflicts = set()
     for c, start, end in held_intervals(journal, through):
         if not c.provider_symbol:
             continue
-        day = date.fromisoformat(start)
-        while day < date.fromisoformat(end) and day <= through:
-            if day.weekday() < 5 and (c.id, day.isoformat()) not in known:
-                if c.currency != 'USD' or exchange_calendar('XNYS', day.year).is_session(day.isoformat()):
-                    needed.setdefault(c, set()).add(day.isoformat())
+        day, stop = date.fromisoformat(start), date.fromisoformat(end)
+        existing = known.get(c.id, {})
+        while day < stop and day <= through:
+            stamp = day.isoformat()
+            old = existing.get(stamp)
+            if isinstance(old, list) or old and old.manual and not matches_close(old, c, listings):
+                conflicts.add(c.label)
+            elif day.weekday() < 5 and (not old or not matches_close(old, c, listings)):
+                if c.currency != 'USD' or exchange_calendar('XNYS', day.year).is_session(stamp):
+                    needed.setdefault(c, set()).add(stamp)
             day += timedelta(days=1)
-    incomplete = False
+    errors.extend(f'{label}: Check competing option prices or currencies.' for label in sorted(conflicts))
+    incomplete = bool(errors)
     for c, days in needed.items():
         try:
-            if not symbols[c.provider_symbol] or not matches_contract(c):
+            if listings.get(c.id) != c.provider_symbol:
                 raise DataError('Provider terms differ from the recorded option.')
             end = (date.fromisoformat(max(days)) + timedelta(days=1)).isoformat()
             history = provider.history(c, min(days), end)
@@ -610,7 +741,10 @@ def _backfill(directory, journal, provider, through):
         except Exception as exc:
             incomplete = True
             errors.append(f'{c.label}: {exc}')
-    count = save_closes(directory, rows, sources=sources) if rows else 0
+    try:
+        count = save_closes(directory, rows, sources=sources, expected_revision=revision) if rows else 0
+    except DataError as exc:
+        return 0, [*errors, str(exc)], True
     return count, errors, incomplete
 
 
@@ -754,7 +888,8 @@ def update_market(directory, journal, state, *, history, provider=None, now=None
     snapshot = read_quotes(directory)
     now = now or datetime.now(timezone.utc)
     try:
-        _, changed, issues = _refresh_quotes(directory, state, provider, now, ModelInputs(provider), snapshot)
+        _, changed, issues = _refresh_quotes(directory, state, provider, now, ModelInputs(provider), snapshot,
+                                             series=journal.option_series)
     except Exception:
         # A failed write must not advertise an uncommitted premium. A
         # concurrent replacement will no longer match the earlier snapshot.

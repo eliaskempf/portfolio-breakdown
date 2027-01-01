@@ -16,7 +16,9 @@ from portfolio_app.performance.history_observations import HistoryScope, Observa
 from portfolio_app.ledger.security_history import cash_postings, history_fingerprint, replay_securities, selected_events
 
 from portfolio_app.performance.history_diagnostics import HistoryIssue as Issue
-from portfolio_app.performance.history_valuation import price_at, provenance, valuation_fx_quotes, ValuationEvidence
+from portfolio_app.performance.history_valuation import (
+    ValuationEvidence, option_price_at, price_at, provenance, valuation_fx_quotes,
+)
 
 ZERO = Decimal(0)
 
@@ -196,6 +198,11 @@ class HistoryCalculation:
         from portfolio_app.performance.history_valuation import scope_observation_dates
         return self._get(('observation_dates', scope, target),
                          lambda: scope_observation_dates(self.journal, scope, self.observations, target))
+
+    @cached_property
+    def option_listings(self):
+        from portfolio_app.market.option_symbols import automatic_listings
+        return automatic_listings(self.journal.option_series)
 
     @cached_property
     def _security_timeline(self):
@@ -696,6 +703,7 @@ def _resolve_close(journal, scope, observations, stamp, target, *, calculation=N
     accounts = (calculation.accounts(stamp) if calculation else replay(journal, as_of=stamp)) if scope.accounts else None
     books = calculation._books if calculation else {b.position_id: b for b in journal.securities}
     total, reasons, quotes = ZERO, [], []
+    option_listings = None
 
     # Every component of this close uses the same dated evidence for its currency.
     rates = {}
@@ -779,8 +787,11 @@ def _resolve_close(journal, scope, observations, stamp, target, *, calculation=N
             if stamp > series.expiry:
                 reasons.append(Issue(f'{series.label}: confirm the expiry outcome', 'transaction'))
                 continue
-            price = price_at(observations, (series.id,), stamp)
-            if price is None or price.currency != series.currency:
+            if option_listings is None:
+                from portfolio_app.market.option_symbols import automatic_listings
+                option_listings = calculation.option_listings if calculation else automatic_listings(journal.option_series)
+            price = option_price_at(observations, series, stamp, option_listings)
+            if price is None:
                 reasons.append(Issue(f'{series.label}: missing option mark on {stamp}', 'price'))
             else:
                 quotes.append(price)

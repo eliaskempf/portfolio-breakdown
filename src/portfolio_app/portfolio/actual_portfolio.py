@@ -231,6 +231,7 @@ def journal_positions(valued, journal, prices, *, reporting_currency='EUR', mark
                               else 'cached fallback' if mark.refresh_failed else 'fresh'),
                 price_source=mark.source if mark else '',
                 option_retrieved=mark.retrieved if mark else '',
+                option_price_inputs=mark.price_inputs if mark else '',
                 option_inputs_incomplete=bool(mark and mark.inputs_incomplete),
                 quote_date=mark.date if mark else '',
                 valuation_note=note)

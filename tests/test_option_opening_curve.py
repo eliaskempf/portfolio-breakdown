@@ -43,7 +43,7 @@ def update(path, monkeypatch, now, replies, *, after_dividends=None, repeat=None
             chain = super().chain(ticker, expiry)
             chain.underlying['regularMarketTime'] = (now - timedelta(minutes=5)).timestamp()
             chain.calls['lastTradeDate'] = now
-            return chain
+            return replace(chain, source=replace(chain.source, retrieved=now.isoformat()))
 
         def dividends(self, ticker):
             result = super().dividends(ticker)

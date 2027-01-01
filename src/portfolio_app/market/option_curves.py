@@ -90,7 +90,7 @@ class CurveInput:
 
 @dataclass(frozen=True)
 class RateCheck:
-    """Last accepted rate for comparison only while a newer trade lacks a model."""
+    """Last automatic rate for comparison, independent of manual assumptions."""
 
     date: str
     rate: Decimal
@@ -108,9 +108,9 @@ class RateCheck:
 
     @classmethod
     def last(cls, quote):
-        if quote is None or quote.source == 'Manual':
+        if quote is None:
             return None
-        if quote.rate is None:
+        if quote.source == 'Manual' or quote.rate is None:
             return quote.prior_rate
         return cls(quote.date, quote.rate, quote.curve)
 
