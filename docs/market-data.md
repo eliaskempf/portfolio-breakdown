@@ -163,7 +163,9 @@ conflicts, missing observations and refusals do not trigger immediate retries.
 Public HTTP 401, 403, 407 and 451 stop that authorization scope for the process.
 Apply the same rules to explicit refusals and throttling while opening an
 HTTPS proxy tunnel. When a proxy joins several retry delays, honor the
-longest valid wait across both dates and seconds.
+longest valid wait across both dates and seconds. Interpret the older
+`asctime` form of an [HTTP date](https://www.rfc-editor.org/rfc/rfc9110.html#section-5.6.7)
+as UTC even though the timestamp omits the zone.
 A 429, server delay or three transient failures can pause the entire scope.
 After a temporary stop, one request tests recovery. Other requests still
 observe the stop. A new refusal or delay stops that request too, including
@@ -524,12 +526,17 @@ source fields. Revaluation replaces the map, including for manual prices.
   XML is eligible, both formats must contain all observations due in the
   requested window. Validate metadata on the enclosing XML elements as
   well as the series and observations. Check the London calendar, including exceptional
-  holidays, and reject dates ahead of the first publication. A current
+  holidays, and reject observations that could not yet have been published
+  at request time, even as partial evidence against an alternative. A current
   window can refresh at the database deadline. Keep the original percent
   and effective day, with the delayed status visible to the reader.
-* A study's SOFR lookback can begin before April 2, 2018. Check the
-  New York Fed series from inception for every due effective date in
-  that interval. OFR requires the entire request to be within its coverage.
+* A study's lookback can start before the first effective date in the
+  benchmark series. Overnight histories reject observations before January 2,
+  1997 for SONIA, April 2, 2018 for SOFR and October 1, 2019 for €STR.
+  Skip the download when the entire interval predates the series. These
+  limits also apply when the primary is the only eligible delivery.
+  Check the New York Fed series from inception for every due effective
+  date in the interval. OFR requires the entire request to be within its coverage.
 * A document that lacks required dates can still establish a conflicting
   observation. Preserve every qualifying effective date seen in that
   request, including observations published ahead of their deadline.
