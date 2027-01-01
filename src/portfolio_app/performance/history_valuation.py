@@ -9,7 +9,7 @@ from portfolio_app.performance.history_observations import index_observations, l
 
 def option_subjects(events, accounts):
     return {fill.contract_id for event in events
-            if event.kind == 'option_trade' and event.scope_id in accounts
+            if event.kind == 'option_trade' and event.in_scope(accounts)
             for fill in event.fills}
 
 
@@ -40,7 +40,7 @@ def scope_observations(journal, scope, observations, target):
             currencies.update(p['currency'] for p in event.costs)
             currencies.update(p['currency'] for lot in event.lots for p in lot.costs)
     for event in events:
-        if event.scope_id in scope.accounts or event.other_account_id in scope.accounts or event.position_id in positions:
+        if event.in_scope(scope.accounts) or event.other_account_id in scope.accounts or event.position_id in positions:
             currencies.update((event.currency, event.other_currency))
     pairs = {(native, target) for native in currencies - {'', target}}
     pairs |= {(right, left) for left, right in tuple(pairs)}

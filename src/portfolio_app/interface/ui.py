@@ -282,7 +282,7 @@ def render_app(data_dir: Path, *, demo: bool = False, demo_dir: Path | None = No
                     from portfolio_app.interface.views.derivatives.option_refresh import portfolio_marks
                     option_marks = portfolio_marks(data_dir, journal, account_state, online=background_prices, force=refresh)
                 valued = journal_positions(valued, journal, price_service, reporting_currency=reporting_currency,
-                    option_marks=option_marks,
+                    option_marks=option_marks, historical=valuation_history,
                     valuations=valuations, fx_rates=manual_fx, state=account_state, index_proxies=leverage.index_proxies)
             except DataError as exc:
                 workspace_error(exc, data_dir, can_restore=can_restore)

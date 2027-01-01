@@ -189,7 +189,7 @@ def render_strategic_overview(valued, config, *, open_position=None, percent=Fal
             scope = config.descendants(bucket) if bucket and bucket != 'unassigned' else {''}
             available = [s for s in source.option_strategies if not bucket or s.bucket_id in scope]
             if available:
-                with st.expander(tr('Option strategies')):
+                with st.popover(tr('Option strategies')):
                     period = (history['view'].requested_start, history['view'].today) if history else (None,None)
                     for strategy in available:
                         st.button(strategy.name,key='performance_option_'+strategy.id,on_click=open_strategy,

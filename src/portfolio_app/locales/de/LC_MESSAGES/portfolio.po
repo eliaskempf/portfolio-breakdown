@@ -15977,3 +15977,15 @@ msgstr "Eine Nettogutschrift bildet keine Renditebasis."
 
 msgid "Choose a settlement date after the trade date."
 msgstr "Wählen Sie ein Abrechnungsdatum nach dem Handelstag."
+
+msgid "Open contracts only. A net premium may have no individual fill prices."
+msgstr "Nur offene Kontrakte. Bei einer Nettoprämie können die Einzelpreise fehlen."
+
+msgid "Strategy gain includes all trades and charges. Return uses the opening debit."
+msgstr "Der Strategiegewinn umfasst alle Geschäfte und Kosten. Die Rendite bezieht sich auf die Anfangsbelastung."
+
+msgid "Missing option price or current exchange rate."
+msgstr "Optionspreis oder aktueller Wechselkurs fehlt."
+
+msgid "Strategy gain includes all trades. A percentage requires a single opening debit."
+msgstr "Der Strategiegewinn umfasst alle Geschäfte. Die Rendite erfordert eine einzelne Anfangsbelastung."

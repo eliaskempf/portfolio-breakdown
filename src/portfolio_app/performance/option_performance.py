@@ -107,7 +107,7 @@ class OptionHistory:
         if not self.events:
             raise DataError('No effective option trades.')
         self.series = {c.id: c for c in journal.option_series}
-        self.standalone = not self.strategy.account_id and not contract_id
+        self.use_trade_flows = not self.strategy.funding and not contract_id
         self.start = self.events[0].date
         self.flows = tuple(
             ExternalFlow(f'capital-{i}', f.date, i, self.convert(f.amount, f.date))
@@ -166,7 +166,7 @@ class OptionHistory:
                     unallocated = True
                     continue
                 amount = convert(execution_cash(event, self.series), event.currency, self.target, stamp, self.observations)
-                if self.standalone and amount != ZERO:
+                if self.use_trade_flows and amount != ZERO:
                     executions.append(ExternalFlow(event.id, stamp, event.sequence, -amount if amount is not None else None))
                 payments = payments + amount if amount is not None and payments is not None else None
             day += timedelta(days=1)
@@ -198,7 +198,7 @@ class OptionHistory:
             pnl = mark + (cash.net if cash else ZERO)
             value = None if missing else self.convert(mark, stamp)
             equity = None if missing or not self.funded else self.convert(native + pnl, stamp)
-            if self.standalone:
+            if self.use_trade_flows:
                 equity = value
             if not missing and (value is None or self.funded and equity is None):
                 missing.append(f'{self.strategy.currency}/{self.target} · {stamp}')
@@ -235,18 +235,16 @@ class OptionHistory:
             reasons.append('Latest mark used for the current endpoint.')
         if self.contract_id:
             reasons.append('Capital belongs to the whole strategy.')
-        elif self.standalone and execution_cash(self.events[0], self.series) >= ZERO:
+        elif self.use_trade_flows and execution_cash(self.events[0], self.series) >= ZERO:
             reasons.append('A net credit does not establish invested capital.')
-        elif not self.funded and not self.standalone:
-            reasons.append('Allocate capital to calculate funded returns.')
         elif any(p.equity is not None and p.equity < 0 for p in self.points.values()):
             reasons.append('Negative strategy equity.')
         else:
             opening = ZERO if start == self.start else first.equity
-            source_flows = executions if self.standalone else self.flows
+            source_flows = executions if self.use_trade_flows else self.flows
             flows = [f for f in source_flows if start <= f.date <= end]
             if any(f.amount is None for f in flows):
-                reasons.append('Missing execution FX.' if self.standalone else 'Missing funding FX.')
+                reasons.append('Missing execution FX.' if self.use_trade_flows else 'Missing funding FX.')
             elif opening is not None and last.equity is not None:
                 twr, reason = daily_time_weighted(
                     self, self.strategy.id, start, end, self.target, opening, last.equity, flows

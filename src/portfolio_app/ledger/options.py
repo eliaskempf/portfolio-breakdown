@@ -87,6 +87,11 @@ class OptionStrategy:
     funding: tuple[FundingChange, ...] = ()
 
     @property
+    def performance_id(self):
+        """Strategy-only return boundary, even when the broker also tracks cash."""
+        return option_scope_id(self.id)
+
+    @property
     def scope_id(self):
         """A standalone strategy has its own performance boundary, never a cash balance."""
         return self.account_id or option_scope_id(self.id)

@@ -7,6 +7,7 @@ from hashlib import sha256
 
 import math
 
+import pandas as pd
 import streamlit as st
 from portfolio_app.interface.shared.display_names import ambiguous_position_labels, instrument_name, position_names
 from portfolio_app.interface.shared.list_ui import ListColumn, render_list
@@ -40,7 +41,8 @@ def position_rows(holdings, allocation=None, *, percent=False):
             quantity=number(getattr(row, 'contracts', row.shares)) if getattr(row, 'instrument_type', '') in ('future','option') else row.shares,
             value=value, allocation=100 * value / total if complete and total > 0 and value is not None else None,
             gain=gain, gainReporting=gain_reporting, returnPct=return_pct,
-            exposure=number(getattr(row, 'signed_notional_reporting', None)), note=getattr(row, 'performance_note', ''),
+            exposure=number(getattr(row, 'delta_exposure_reporting', None) if getattr(row, 'instrument_type', '') == 'option'
+                            else getattr(row, 'signed_notional_reporting', None)), note=getattr(row, 'performance_note', ''),
             valuationLabel=getattr(row, 'valuation_label', '') if isinstance(getattr(row, 'valuation_label', ''), str) else '',
             valuationDetail=getattr(row, 'valuation_detail', '') if isinstance(getattr(row, 'valuation_detail', ''), str) else ''))
         products = holdings.attrs.get('strategy_products', {}).get(row.position_id, ())
@@ -70,8 +72,8 @@ def position_rows(holdings, allocation=None, *, percent=False):
     return rows
 
 
-def strategy_rows(holdings, rows):
-    """Show one selectable row per combination. Keep all signed legs in valuation."""
+def strategy_rows(holdings, rows, *, percent=False):
+    """Render one strategy total and keep each signed contract available inline."""
     if 'option_strategy_name' not in holdings:
         return rows
     records = {row['id']: row for row in rows}
@@ -80,15 +82,32 @@ def strategy_rows(holdings, rows):
         items = [records[pid] for pid in legs.position_id]
         first = items[0]
         first['openOnSelect'] = True
-        first['exposure'] = float(legs.delta_exposure_reporting.sum()) if legs.delta_exposure_reporting.notna().all() else None
-        if len(items) == 1:
-            continue
-        first.update(name=legs.option_strategy_name.iloc[0], fullName=' · '.join(legs.name), quantity=None, optionCombination=True)
-        for field in ('value','allocation','gain','gainReporting'):
-            values = [item[field] for item in items]
-            first[field] = sum(values) if None not in values else None
-        first['returnPct'] = None
-        omitted.update(legs.position_id.iloc[1:])
+        info = legs.iloc[0]
+        if len(items) > 1:
+            children = []
+            for item, leg in zip(items, legs.itertuples()):
+                label = getattr(leg, 'option_contract', leg.name)
+                children.append(dict(item, id='contract:' + item['id'], name=label, title=label,
+                                     note=tr('Open contracts only. A net premium may have no individual fill prices.')))
+            first.update(name=info.option_strategy_name, fullName=' · '.join(child['name'] for child in children),
+                         quantity=info.get('option_units'), optionCombination=True, products=children)
+            for field in ('value', 'allocation', 'exposure'):
+                values = [item[field] for item in items]
+                first[field] = sum(values) if None not in values else None
+            omitted.update(legs.position_id.iloc[1:])
+        if 'option_gain' in legs and len(legs) == info.option_leg_count:
+            gain = float(info.option_gain) if pd.notna(info.option_gain) else None
+            pct = float(info.option_return) if pd.notna(info.option_return) else None
+            note = tr('Strategy gain includes all trades and charges. Return uses the opening debit.')
+            if info.option_transfer_pending:
+                note = tr('Missing share transfer price.')
+            elif info.option_missing_fx:
+                note = tr('Missing execution FX.')
+            elif gain is None:
+                note = tr('Missing option price or current exchange rate.')
+            elif pct is None:
+                note = tr('Strategy gain includes all trades. A percentage requires a single opening debit.')
+            first.update(gainReporting=gain, returnPct=pct, gain=pct if percent else gain, note=note)
     return [row for row in rows if row['id'] not in omitted]
 
 
@@ -126,7 +145,7 @@ def render_position_list(path, snapshot, allocation=None, *, valued=None, accoun
         from portfolio_app.interface.views.history.history_status_ui import render_history_status_list
         render_history_status_list(path, snapshot, displayed, demo=demo)
         return
-    rows = strategy_rows(holdings, position_rows(holdings, allocation, percent=percent))
+    rows = strategy_rows(holdings, position_rows(holdings, allocation, percent=percent), percent=percent)
     instruments = holdings.set_index('position_id').id.to_dict()
     for row in rows:
         # A representative leg is a navigation link, never a strategy metric.
@@ -200,6 +219,9 @@ def _render_table(rows, columns, *, context, revision, on_open, interactive=True
         revision = sha256(repr((revision, products)).encode()).hexdigest()
     else:
         products = None
+    contract_ids = {child['id']: child['id'].removeprefix('contract:')
+                    for group in (products or {}).values() for child in group
+                    if child['id'].startswith('contract:leg:')}
     qualified = ambiguous_position_labels((row['id'], row['name'], row['fullName'], row['account']) for row in rows)
     for row in rows:
         if row['id'] in qualified:
@@ -219,15 +241,15 @@ def _render_table(rows, columns, *, context, revision, on_open, interactive=True
                               secondary_compact='valuationCompact' if field == 'name' else '',
                               display=field + '_display' if field == 'name' or field.startswith('metric_') else '',
                               help={'name': 'Investment name; select a row for position details.',
-                                    'quantity': 'Total units or currently open contracts; a futures investment retains its closed-contract history.',
+                                    'quantity': 'Units held, contracts or sets of the displayed option legs.',
                                     'exposure': 'Signed futures notional in portfolio currency. Exposure is separate from capital value.',
                                     'value': 'Current signed market exposure in portfolio currency.' if label == 'Exposure' else 'Current value in portfolio currency at the available unit price and exchange rate.',
                                     'allocation': ('Current market exposure' if label == '% of exposure' else 'Current position value') + ' as a percentage of ' + (label.removeprefix('% of ') if label.startswith('% of ') else 'the displayed portfolio selection') + '.',
                                     'portfolio': 'Optional portfolio or strategy grouping saved with this position.',
                                     'account': 'Account or storage location saved with this position.',
-                                    'returnPct': 'Recorded gain divided by purchase cost or futures reference capital; see the position note.',
-                                    'gainReporting': 'Unrealized holdings gain or cumulative net futures investment P&L in portfolio currency.',
-                                    'gain': 'Recorded gain divided by purchase cost or futures reference capital.' if label == 'Return (%)' else 'Unrealized holdings gain or cumulative net futures investment P&L.',
+                                    'returnPct': 'Gain relative to purchase cost, opening debit or futures reference capital.',
+                                    'gainReporting': 'Unrealized holdings gain or cumulative strategy gain in portfolio currency.',
+                                    'gain': 'Gain relative to purchase cost, opening debit or futures reference capital.' if label == 'Return (%)' else 'Unrealized holdings gain or cumulative strategy gain in portfolio currency.',
                                     'bucket': 'Category owning this position in the saved allocation hierarchy.',
                                     'metric_beta': 'Sensitivity to the selected benchmark on common weekly reporting-currency returns.',
                                     'metric_volatility': 'Annualized variability estimated from historical weekly reporting-currency returns.'}.get(field, metric_help(field)), tooltip='note' if field in {'gain', 'gainReporting', 'returnPct'} else ('title' if field == 'name' else field + '_note' if field.startswith('metric_') else '')) for field, label in columns]
@@ -238,6 +260,8 @@ def _render_table(rows, columns, *, context, revision, on_open, interactive=True
         # the browser. Let the full rerun finish mounting the new parent list.
         if event.get('stale'):
             st.session_state['position_dialog_host_ready'] = False
+        if event['id'] in contract_ids:
+            event = dict(event, id=contract_ids[event['id']])
         on_open(event)
         if st.session_state.get('position_edit_open_request') or st.session_state.get('position_edit_dialog'):
             from portfolio_app.interface.shared.dialog_runtime import route_position_callback
@@ -252,7 +276,7 @@ def _render_table(rows, columns, *, context, revision, on_open, interactive=True
             dynamic = {row['id']: row for row in position_rows(current)}
             fields = ('valuationLabel', 'valuationDetail', 'valuationCompact', 'note')
             updated_rows = [dict(row, **{field: dynamic[row['id']][field] for field in fields})
-                            if row['id'] in dynamic else row for row in rows]
+                            if row['id'] in dynamic and not row['id'].startswith('leg:') else row for row in rows]
         render_list(updated_rows, column_specs, key=f'position_list_{context}', context=context, title=tr('Positions'),
                     revision=revision, children=products, on_open=open_row if interactive else None, editable=editable, select_row=True,
                     search_label=tr('Filter positions'), search_hint=tr('Find by name, ticker, ISIN, account or category…'),

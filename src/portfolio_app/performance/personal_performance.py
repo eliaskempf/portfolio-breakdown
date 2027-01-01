@@ -139,7 +139,7 @@ class HistoryCalculation:
     def __init__(self, journal, observations):
         self.journal, self.observations = journal, index_observations(observations)
         self._account_events = effective_events(journal)
-        self._standalone = journal.standalone_options
+        self._option_scopes = journal.option_scopes
         self._option_series = {c.id: c for c in journal.option_series}
         self._last_cash_openings = last_cash_openings(self._account_events)
         self._books = {book.position_id: book for book in journal.securities}
@@ -249,7 +249,7 @@ class HistoryCalculation:
             # Futures P&L can change sign between ledger entries. Closing FX
             # can also conflict on a price-only date even when balances are positive.
             if (any(position.account_id in selected for position in self.journal.positions)
-                    or any(s.scope_id in selected for s in self.journal.option_strategies)):
+                    or any(s.scope_id in selected or s.performance_id in selected for s in self.journal.option_strategies)):
                 return True
             reciprocal = {source for source, other in self.observations.reciprocal_closing_pairs if other == target}
             timeline = self._account_timeline
@@ -385,7 +385,7 @@ class HistoryCalculation:
             members.update(self._linked_positions(scope))
             # An ordinary cash flow changes contributions. Its conversion is
             # checked separately on its payment date by external_flows.
-            dates.update(e.date for e in self._account_events if e.scope_id in accounts and e.kind != 'cash_flow')
+            dates.update(e.date for e in self._account_events if e.in_scope(accounts) and e.kind != 'cash_flow')
         for identity in members:
             dates.update(self._receipt_dates_by_position.get(identity, ()))
         return sorted(dates)
@@ -747,13 +747,13 @@ def _resolve_close(journal, scope, observations, stamp, target, *, calculation=N
     position_starts = calculation._position_starts if calculation else account_position_starts(events)
     bank_starts = _portfolio_bank_starts(journal, scope, calculation)
     openings = calculation._last_cash_openings if calculation else last_cash_openings(events)
-    standalone = calculation._standalone if calculation else journal.standalone_options
+    option_scopes = calculation._option_scopes if calculation else journal.option_scopes
     for account in scope.accounts:
         if member_amounts is not None:
             member_amounts.append(ZERO)
         if stamp < bank_starts.get(account, '') or (account in inceptions and stamp < inceptions[account]):
             continue
-        if account not in standalone and (account not in openings or stamp < openings[account]):
+        if account not in option_scopes and (account not in openings or stamp < openings[account]):
             reasons.append(Issue(f'{account}: missing opening cash coverage on {stamp}', 'transaction'))
         for (owner, currency), amount in accounts.cash.items():
             if owner == account:
@@ -777,7 +777,7 @@ def _resolve_close(journal, scope, observations, stamp, target, *, calculation=N
                 quotes.append(price)
                 add(balance.unsettled_pnl(price.amount), balance.contract.currency, identity)
         for leg in accounts.options.values():
-            if leg.strategy.scope_id != account or not leg.quantity:
+            if account not in (leg.strategy.scope_id, leg.strategy.performance_id) or not leg.quantity:
                 continue
             series = leg.contract
             if stamp > series.expiry:
@@ -986,11 +986,20 @@ def external_flows(journal, scope, observations, start, end, target, *, security
     starts = calculation._account_starts if calculation else account_start_dates(journal, account_events, inceptions=inceptions)
     option_series = calculation._option_series if calculation else {c.id: c for c in journal.option_series}
     for e in account_events:
-        inside, other = e.scope_id in accounts, e.other_account_id in accounts
-        initial = include_account_start and (inside and starts.get(e.scope_id) == start
+        option_only = e.kind == 'option_trade' and e.performance_id in accounts
+        owner = e.performance_id if option_only else e.account_id
+        inside, other = owner in accounts, e.other_account_id in accounts
+        initial = include_account_start and (inside and starts.get(owner) == start
                    or other and starts.get(e.other_account_id) == start)
-        if e.kind == 'option_trade' and inside and not e.account_id:
+        if option_only:
             if e.fills[0].effect != 'replace_out':
+                # A pending delivery records the actual strike settlement. Only
+                # the combined stock and option result is known until attribution.
+                if e.transfer_pending and not any(
+                    b.position_id in members and any(r.id == e.delivery_id for r in b.records)
+                    for b in journal.securities
+                ):
+                    issue(Issue(f'{e.id}: missing share transfer price on {e.date}', 'transaction'), e.date)
                 amount = -execution_cash(e, option_series)
                 if amount:
                     add(e.id, e.date, e.sequence, amount, e.currency, include_start=initial,
@@ -1180,7 +1189,7 @@ def _calculate_history(journal, scope, observations, start, end, target='EUR', *
         # marks, solving the reversed cash stream as an investment would be misleading.
         unfunded_credit = (not opening.amount and flows and flows[0].amount < 0
                            and not scope.positions and scope.accounts
-                           and all(key in calculation._standalone for key in scope.accounts))
+                           and all(key in calculation._option_scopes for key in scope.accounts))
         if unfunded_credit:
             mwr_reasons = twr_reasons = (Issue('A net credit does not establish invested capital.', 'funding'),)
         elif negative or opening.amount < 0 or ending.amount < 0:

@@ -172,7 +172,7 @@ def download_scope_observations(directory, journal, scope, store, start, end, ta
             if affected_positions(book,event).intersection(identities):
                 currencies.add(event.valuation_currency)
     for event in journal.events:
-        if event.scope_id in scope.accounts or event.other_account_id in scope.accounts:
+        if event.in_scope(scope.accounts) or event.other_account_id in scope.accounts:
             currencies.update((event.currency, event.other_currency))
     for contract in journal.contracts:
         if not any(p.account_id in scope.accounts and p.contract_id == contract.id for p in journal.positions):

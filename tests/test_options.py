@@ -382,6 +382,10 @@ def test_delivery_awaiting_reference_retains_cash_and_stock():
         assert state.cash[CASH]==4800
         assert replay_securities(book.securities).positions[position].quantity == 100
         assert strategy_results(state,CLOSE)[SPREAD.id].gain == gain
+        from portfolio_app.performance.history_observations import HistoryScope, ObservationStore
+        from portfolio_app.performance.personal_performance import calculate_history
+        scope = HistoryScope(accounts=(SPREAD.performance_id,))
+        assert calculate_history(book, scope, ObservationStore(), DAY, CLOSE, 'USD').gain == gain
 
 
 def test_terms_adjustment_carries_basis_without_fake_trade():

@@ -28,8 +28,12 @@ def render_history_status_list(path, snapshot, holdings, *, demo=False):
     owners.update({p.position_id: p.account_id for p in journal.cash_links})
     accounts = {owners[p] for p in selected if p in owners}
     performance_ids = set(journal.performance_ids)
-    accounts.update(getattr(row, 'account_id', '') for row in holdings.itertuples()
-                    if getattr(row, 'account_id', '') in performance_ids)
+    strategies = {s.id: s.performance_id for s in journal.option_strategies}
+    for row in holdings.itertuples():
+        if getattr(row, 'instrument_type', '') == 'option' and row.strategy_id in strategies:
+            accounts.add(strategies[row.strategy_id])
+        elif getattr(row, 'account_id', '') in performance_ids:
+            accounts.add(row.account_id)
     scope = HistoryScope(tuple(b.position_id for b in journal.securities if b.active and b.position_id in selected), tuple(accounts))
     target = reporting_currency()
     refresh = RefreshStatus() if demo else refresher.request(path.parent, journal, scope, target)

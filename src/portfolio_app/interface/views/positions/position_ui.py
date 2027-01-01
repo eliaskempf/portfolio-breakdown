@@ -252,7 +252,7 @@ def _reload_dialog_values(directory, *, demo, prices=None, inputs=None, journal_
         valuations, rates = load_valuations(directory, journal, state=state)
         from portfolio_app.interface.views.derivatives.option_refresh import portfolio_marks
         valued = journal_positions(valued, journal, prices, reporting_currency=reporting_currency(),
-                                  option_marks=portfolio_marks(directory, journal, state),
+                                  option_marks=portfolio_marks(directory, journal, state), historical=historical,
                                   valuations=valuations, fx_rates=rates, state=state)
     return inputs.snapshot, inputs.allocation, valued
 

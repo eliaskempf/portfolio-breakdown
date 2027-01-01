@@ -166,7 +166,7 @@ def performance(directory, journal, strategy, key, result, marks, *, online=True
         from portfolio_app.performance.history_observations import HistoryScope
         from portfolio_app.performance.personal_history_refresh import refresher
 
-        scope = HistoryScope(accounts=(strategy.scope_id,))
+        scope = HistoryScope(accounts=(strategy.performance_id,))
         if refresher.request(directory, journal, scope, currency).pending:
             @status_fragment()
             def refresh_fx(poll):

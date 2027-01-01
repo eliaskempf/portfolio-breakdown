@@ -152,6 +152,9 @@ class Event:
         """Owner of the event for historical valuation and external payments."""
         return self.account_id
 
+    def in_scope(self, accounts):
+        return self.account_id in accounts
+
     _kinds = KINDS
 
     id: str
@@ -221,6 +224,13 @@ class OptionEvent(Event):
     @property
     def scope_id(self):
         return self.account_id or option_scope_id(self.strategy_id)
+
+    @property
+    def performance_id(self):
+        return option_scope_id(self.strategy_id)
+
+    def in_scope(self, accounts):
+        return self.account_id in accounts or self.performance_id in accounts
 
     _kinds = frozenset({'option_trade'})
     strategy_id: str
@@ -296,6 +306,10 @@ class Journal:
     @property
     def future_ids(self):
         return {p.id for p in (*self.positions, *self.investments, *self.active_strategies)}
+
+    @property
+    def option_scopes(self):
+        return {s.performance_id: s for s in self.option_strategies}
 
     @property
     def standalone_options(self):
@@ -435,7 +449,7 @@ class Journal:
             occupied = positions.keys() | investments.keys() | {s.id for s in self.strategies}
             occupied.update(b.position_id for b in self.securities)
             for strategy in self.option_strategies:
-                if not strategy.account_id and strategy.scope_id in accounts:
+                if strategy.performance_id in accounts:
                     raise DataError('Option performance identity conflicts with an account.')
                 if strategy.id in occupied:
                     raise DataError('An option strategy requires a distinct ID.')

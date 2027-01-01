@@ -52,7 +52,7 @@ def scope_names(directory, journal, scope, *, holdings=None):
     for account in journal.accounts:
         if account.id in scope.accounts:
             names[account.id] = account.name
-    names.update({key: s.name for key, s in journal.standalone_options.items() if key in scope.accounts})
+    names.update({key: s.name for key, s in journal.option_scopes.items() if key in scope.accounts})
     if journal.option_series:
         subjects = option_subjects(effective_events(journal), scope.accounts)
         names.update({c.id: c.label for c in journal.option_series if c.id in subjects})
@@ -139,7 +139,7 @@ def _currencies(journal, scope, observations, target):
                 currencies.add(event.currency)
                 currencies.update(charge.currency for charge in event.charges)
                 currencies.update(cost.get('currency', '') for cost in event.costs)
-    currencies.update(e.currency for e in effective_events(journal) if e.scope_id in scope.accounts)
+    currencies.update(e.currency for e in effective_events(journal) if e.in_scope(scope.accounts))
     subjects = _subjects(journal, scope)
     currencies.update(o.currency for o in active_observations(observations) if o.subject in subjects)
     currencies.update(c.currency for c in journal.contracts if c.id in subjects)
@@ -214,8 +214,8 @@ def missing_inputs(view, journal, scope, observations, target):
     for event in effective_events(journal):
         if not view.all_start <= event.date <= view.today:
             continue
-        amount = execution_cash(event, series) if event.kind == 'option_trade' and not event.account_id else event.amount
-        if event.scope_id in scope.accounts and amount and event.currency:
+        amount = execution_cash(event, series) if event.kind == 'option_trade' and event.performance_id in scope.accounts else event.amount
+        if event.in_scope(scope.accounts) and amount and event.currency:
             if needs_fx(event.currency, target, event.date):
                 missing.add(MissingInput('fx', event.currency+'/'+target, event.date, event.currency, target))
         if event.other_account_id in scope.accounts and event.other_amount and event.other_currency:

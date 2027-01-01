@@ -72,7 +72,7 @@ def assert_cash_editable(path, position_ids):
 
 
 def journal_positions(valued, journal, prices, *, reporting_currency='EUR', marks=None, fx_rates=None, valuations=None, now=None, state=None,
-                      index_proxies=(), option_marks=None):
+                      index_proxies=(), option_marks=None, historical=None):
     from portfolio_app.derivatives.index_proxies import DEFAULT_PROXIES, listed_product
     proxies = {**DEFAULT_PROXIES, **dict(index_proxies)}
     from portfolio_app.ledger.account_journal import replay
@@ -184,6 +184,8 @@ def journal_positions(valued, journal, prices, *, reporting_currency='EUR', mark
                 price_source=mark.source if mark else '',
                 quote_date=mark.date if mark else '',
                 valuation_note=('Signed option value. Premium cash is in the account balance.' if strategy.account_id else 'Signed option value. Cash not tracked.'))
+        from portfolio_app.derivatives.option_holdings import option_figures
+        option_figures(journal, state, rows, reporting_currency, historical)
     for identity, balance in state.positions.items():
         contract, spec = balance.contract, balance.spec
         valuation = valuations[identity]

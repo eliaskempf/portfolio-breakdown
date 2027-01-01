@@ -4,6 +4,7 @@ from datetime import date
 import pandas as pd
 
 from portfolio_app.ledger.bank_accounts import bank_position_ids
+from portfolio_app.ledger.options import option_scope_id
 from portfolio_app.performance.gain_accounting import current_component_values, summarize_known_gain
 from portfolio_app.performance.history_observations import HistoryScope
 from portfolio_app.performance.history_scope import CategoryHistoryScopes
@@ -30,7 +31,6 @@ def known_category_performance(displayed, holdings, config, journal, observation
     scopes = CategoryHistoryScopes(journal, holdings, config, displayed)
     visible = set(displayed.position_id)
     accounts = {account.id for account in journal.accounts}
-    standalone = journal.standalone_options
     securities = {book.position_id for book in journal.securities}
     investments = set(displayed.attrs.get('investment_members', {})) | {'future:overlay'}
     observations = calculation.observations
@@ -40,6 +40,17 @@ def known_category_performance(displayed, holdings, config, journal, observation
                    unrealized_gain_reporting=None)
               for b in journal.securities if b.active and b.position_id not in visible
               and b.position_id in balances and not balances[b.position_id].quantity]
+    if journal.option_strategies:
+        # Keep realized option results visible after the last open contract leaves Holdings.
+        open_strategies = set(displayed.loc[displayed.instrument_type.eq('option'), 'strategy_id']) if 'strategy_id' in displayed else set()
+        traded = {event.strategy_id for event in calculation._account_events if event.kind == 'option_trade'}
+        configured = {b.id for b in config.buckets}
+        for strategy in journal.option_strategies:
+            if strategy.id in traded and strategy.id not in open_strategies:
+                closed.append(dict(position_id=strategy.performance_id, name=strategy.name,
+                                   strategy_id=strategy.id, instrument_type='option', shares=0,
+                                   bucket_id=strategy.bucket_id if strategy.bucket_id in configured else '',
+                                   current_value_reporting=0, unrealized_gain_reporting=None))
     comparison = pd.concat([displayed, pd.DataFrame(closed)], ignore_index=True) if closed else displayed
 
     comparison.attrs = dict(displayed.attrs)
@@ -53,9 +64,8 @@ def known_category_performance(displayed, holdings, config, journal, observation
             if 'journal_managed' in rows and 'account_id' in rows:
                 managed = rows.journal_managed.fillna(False).eq(True)
                 account_rows = accounts.intersection(rows.loc[managed, 'account_id'])
-            if (standalone and 'strategy_id' in rows and rows.instrument_type.eq('option').all()
-                    and set(rows.account_id) <= standalone.keys()):
-                scope = HistoryScope(accounts=tuple(rows.account_id.unique()))
+            if 'strategy_id' in rows and rows.instrument_type.eq('option').all():
+                scope = HistoryScope(accounts=tuple(map(option_scope_id, rows.strategy_id.unique())))
             elif len(identities) == 1 and identities[0] in banks:
                 scope = HistoryScope(accounts=(banks[identities[0]].id,))
             elif any(identity in scopes.linked or identity.startswith('account-') or identity in investments for identity in identities) or (account_rows and not set(identities) <= securities):

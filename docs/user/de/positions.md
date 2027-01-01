@@ -122,7 +122,11 @@ Nutzen Sie **Anpassen** für weitere Käufe, Teilverkäufe oder Richtungswechsel
 
 Bestätigen Sie unter **Abwickeln** wertlosen Verfall, Barausgleich, Ausübung oder Zuteilung. Ohne Bestätigung bleibt die Bewertung nach Verfall offen. Wählen Sie für die Lieferung den passenden Aktienbestand, auch bei anfänglich null Stück. Verknüpfen Sie gegebenenfalls ein bereits erfasstes Geschäft zum Basispreis. Die Differenz zwischen Übertragungspreis und Basispreis entfällt auf die Option, die Aktien werden zum Übertragungspreis bewertet. Der gemeinsame Zahlungsbetrag entspricht vor Kosten der Abrechnung zum Basispreis. Für gebuchte Lieferungen können Sie den Übertragungspreis nachreichen. Bei fehlendem Aktienbestand ist eine tatsächlich gleichzeitige Deckung erforderlich. Komplexe Lieferbedingungen, Leerverkäufe von Aktien, Steuern und Margin erfordern eine gesonderte Prüfung.
 
-In den Positionen und der Kapitalaufteilung erscheint ein Spread als eine Position. Die einzelnen Beine sehen Sie in der Strategie und in der detaillierten Exposure-Aufschlüsselung.
+Unter **Positionen** und in der **Übersicht** erscheint ein Spread einmal. Der Pfeil daneben zeigt die offenen Kontrakte. Negative Stückzahlen kennzeichnen Short-Positionen. Wählen Sie die Strategie oder ein Bein zur Bearbeitung. Die Menge zählt Einheiten im aktuellen Kontraktverhältnis. Bei einem verbleibenden Bein sehen Sie die tatsächliche Kontraktzahl.
+
+Der Strategiegewinn umfasst den aktuellen Wert und alle Zahlungen einschließlich Kosten. Die Prozentangabe bezieht sich auf die Anfangsbelastung in Portfoliowährung. Bei einer Gutschrift oder weiteren Eröffnungen kann sie entfallen. Die Gewinne der einzelnen Beine beziehen sich auf die offenen Lose. Nach Teilverkäufen können sie vom Gesamtergebnis abweichen. Bei einer Nettoprämie kann der Gesamtgewinn auch ohne Einzelpreise bekannt sein.
+
+Eine reine Optionskategorie berücksichtigt die Geschäfte als Zahlungsströme, auch bei verknüpftem Depot. Das Gesamtportfolio zählt Guthaben und Optionswerte jeweils einmal. Geschlossene Strategien bleiben im Vergleich der Wertentwicklung enthalten. Für den Verlauf braucht die App datierte Bewertungen. Für den aktuellen Gewinn kann bereits der letzte Kurs ausreichen.
 
 ### Kurse, Rendite und Exposure
 
