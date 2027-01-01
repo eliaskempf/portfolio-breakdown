@@ -5,6 +5,27 @@ published the following business day and downloaded several days later.
 A retrieval time tells you when the app received the data. A saved value can
 survive a failed refresh. Older snapshots may lack delivery details.
 
+## When the first source fails
+
+If a publication is unavailable, the app can try another delivery of the
+same data. A second format can help if a file is unreadable. It cannot
+solve a publisher outage. The app keeps explicit source choices and manual
+values. It never combines partial files to complete a calculation.
+
+| What you need | Order of eligible sources |
+| --- | --- |
+| ECB exchange rates for tax evidence | ECB archive, ECB Data Portal, Bundesbank, then Frankfurter with the ECB selected. The date and currency determine which sources qualify. |
+| €STR | ECB Data Portal first. For the latest rate the app can also try the ECB web page. The final backup is [Agent Data Hub](https://api.agentdatahub.de/nutzungsbedingungen). |
+| SONIA | Bank of England CSV, then XML on the same service. |
+| SOFR | New York Fed first. The [Office of Financial Research](https://www.financialresearch.gov/short-term-funding-monitor/api/) can verify a completed historical period when it has a later observation. |
+| US Treasury yields | Official CSV, official XML, then [YieldWatch](https://yieldwatch.io/methodology/) for eligible annual files. |
+
+These backups still depend on the original publisher. If a scheduled
+observation is missing or the sources disagree, parts of a calculation
+can remain unavailable. For example, an option premium can be usable
+even if its model estimate is missing. Market FX and the ECB reference
+rates used for tax calculations serve different purposes.
+
 ## Prices, FX and listing selection
 
 The app contacts external providers directly from your computer. A request can
@@ -97,8 +118,9 @@ latest known rate far into the future. Check the last observation before running
 | USD | [Federal Reserve Bank of New York, Secured Overnight Financing Rate (SOFR)](https://www.newyorkfed.org/markets/reference-rates/sofr) | 360 |
 | GBP | [Bank of England, SONIA](https://www.bankofengland.co.uk/markets/sonia-benchmark) | 365 |
 
-The free [SONIA database publication](https://www.bankofengland.co.uk/markets/sonia-benchmark/sonia-key-features-and-policies)
-lags the first release by another working day. A historical study uses the
+The free [SONIA database](https://www.bankofengland.co.uk/markets/sonia-benchmark/sonia-key-features-and-policies)
+can update early. The app expects the rate by 10:00 London time on the
+business day after first publication. A historical study uses the
 effective dates available now. Revisions and publication delays can make those
 inputs different from what you could have known at the time.
 

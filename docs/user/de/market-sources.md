@@ -6,6 +6,28 @@ die Daten erhalten hat. Bei einem fehlgeschlagenen Abruf kann der zuletzt
 gespeicherte Wert erhalten bleiben. Bei älteren Daten fehlen mitunter Angaben
 zum Abruf.
 
+## Wenn die erste Quelle ausfällt
+
+Ist eine Veröffentlichung nicht verfügbar, kann die App dieselben Daten
+auf einem anderen Weg abrufen. Ein zweites Format kann bei einer unlesbaren
+Datei helfen. Bei einem Ausfall des Herausgebers bleiben Lücken möglich.
+Manuelle Werte und ausdrücklich gewählte Quellen bleiben erhalten. Die App
+setzt eine Berechnung nie aus mehreren unvollständigen Dateien zusammen.
+
+| Benötigte Daten | Reihenfolge der verfügbaren Quellen |
+| --- | --- |
+| EZB-Kurse für Steuerbelege | EZB-Archiv, Datenportal der EZB, Bundesbank, dann Frankfurter mit der EZB als Quelle. Die Auswahl hängt von Währung und Datum ab. |
+| €STR | Zuerst das Datenportal der EZB. Für den aktuellen Satz kann die App danach die EZB-Webseite prüfen. Zuletzt folgt [Agent Data Hub](https://api.agentdatahub.de/nutzungsbedingungen). |
+| SONIA | CSV, dann XML vom selben Dienst der Bank of England. |
+| SOFR | Zuerst die New York Fed. Das [Office of Financial Research](https://www.financialresearch.gov/short-term-funding-monitor/api/) kann abgeschlossene Zeiträume bestätigen, wenn ein späterer Wert vorliegt. |
+| US-Staatsanleihen | Offizielle CSV, offizielle XML, dann [YieldWatch](https://yieldwatch.io/methodology/) für geeignete Jahresdaten. |
+
+Alle Abrufwege hängen von der ursprünglichen Veröffentlichung ab. Fehlt
+ein fälliger Wert oder widersprechen sich die Quellen, können Teile der
+Berechnung offenbleiben. So kann eine Optionsprämie vorliegen, während
+der Modellwert fehlt. Die App unterscheidet zwischen Marktkursen für
+Währungen und den EZB-Referenzkursen für die Steuerberechnung.
+
 ## Kurse, Währungen und Handelsplätze
 
 Die App ruft Daten direkt von Ihrem Computer aus ab. Die Anbieter sehen Ihre
@@ -110,8 +132,9 @@ Beobachtungsdatum.
 | GBP | [Bank of England, SONIA](https://www.bankofengland.co.uk/markets/sonia-benchmark) | 365 |
 
 Die kostenlose [SONIA-Datenbank](https://www.bankofengland.co.uk/markets/sonia-benchmark/sonia-key-features-and-policies)
-veröffentlicht den Satz einen weiteren Geschäftstag nach der ersten
-Bekanntgabe. Historische Studien verwenden die heute verfügbaren Werte zum
+kann den Satz früher anzeigen. Die App erwartet ihn bis 10 Uhr Londoner Zeit
+am Geschäftstag nach der ersten Veröffentlichung. Historische Studien
+verwenden die heute verfügbaren Werte zum
 jeweiligen Stichtag. Durch spätere Korrekturen und die Veröffentlichung mit
 Verzug können sie vom damaligen Kenntnisstand abweichen.
 

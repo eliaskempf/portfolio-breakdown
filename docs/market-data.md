@@ -11,9 +11,24 @@ and outstanding gaps. The executable register lives in
 [`market/service.py`](../src/portfolio_app/market/service.py) and
 [`market/feeds.py`](../src/portfolio_app/market/feeds.py).
 
-Each enabled route currently has a single delivery. The alternatives in the
-register remain candidates. Compare new publications and run the outage
-checks below before enabling a second delivery for a specific request.
+Six publication requests have ordered alternatives. An arrow gives the
+preference among eligible deliveries. The [provider register](market-providers.md)
+defines coverage and terms.
+
+| Observation | Order | What a backup can cover |
+| --- | --- | --- |
+| ECB filing FX | ECB historical XML → ECB EXR → Bundesbank → Frankfurter with ECB selected | Different delivery hosts for one official fixing. Historical currencies have narrower limits. |
+| €STR history | ECB SDMX → Agent Data Hub | Complete releases from the same ECB series. |
+| Latest €STR | ECB SDMX → ECB latest table → Agent Data Hub | The structured series takes precedence. All three require the scheduled effective day. |
+| SONIA | Bank of England CSV → XML | A format failure. Both readers share the same access limit and service. |
+| SOFR | New York Fed → Office of Financial Research | Closed historical periods only. The latest due effective day stays on the original feed. |
+| Nominal USD par yields | US Treasury CSV → XML → YieldWatch | Two official formats. The mirror has a separate host and a shorter eligible interval. |
+
+These routes preserve the publisher and the economic observation. None can
+create a missing official publication. Listed quotes, exchange records,
+issuer files, account data and the other single-source requests keep their
+existing providers. A feature must treat an unsupported replacement as
+unavailable.
 
 ## Read an observation
 
@@ -205,7 +220,7 @@ also requires the user's local confirmation for that particular service.
 The local IBKR gateway allows ten per second and the accounts list one
 per five seconds. Local 401 responses pause for at least one minute to
 allow sign-in. Local 429 responses pause for at least ten minutes. The
-historical OFR candidate records each attempt in local state shared by
+historical OFR reader records each attempt in local state shared by
 processes, including failures. It waits at least 24 hours and requires
 a different New York calendar day. A forced request can reuse the archive
 during that interval. The last row confirms that an earlier interval
@@ -392,7 +407,8 @@ source fields. Revaluation replaces the map, including for manual prices.
   For ECB reference FX, the XML archive can establish publication gaps.
   A secondary file can establish its supplied observations. Its omission
   of an unused date leaves that date open for a later consistent file.
-  Every event still requires its due rate and its saved lookback checks.
+  When an alternate is eligible, require the due rate for each event.
+  Always recheck the saved lookback.
   When a mirror confirms the same effective date and rate, the tax record
   identifies the latest delivery and separately retains the original XML
   confirmation and its request time. This allows other listings to recognize
@@ -418,6 +434,19 @@ source fields. Revaluation replaces the map, including for manual prices.
   A later refresh cannot certify the original terms of an older row.
   Retain incompatible evidence for review. Manual marks and posted
   settlements follow their own selection rules.
+* Option marks bind new automatic observations to their provider symbol
+  in `quote_symbols` and in a version-one evidence line. Both must agree.
+  Recheck the symbol across the whole book, exercise and delivery terms,
+  expiry, right, strike and currency before using a mark or close.
+  A trade or spot after delivery cannot become valid by waiting for a cache
+  hit. Keep a valid premium on its own if the spot cannot be verified.
+  Manual entries remain independent. For a same-day edit, `reused_inputs`
+  keeps omitted automatic prices, original source, available observation
+  times and any delta or implied volatility dependent on those prices.
+  The original quote row contains only independent manual values. A typed
+  price counts as explicit even when it equals the previous observation.
+  Use the full contract identifier for a close if the provider symbol is
+  ambiguous. Refuse ambiguous CSV columns before writing.
 * Option marks can include a separate `curve_inputs` map alongside the
   original version-one quote rows. It records the selected Treasury day,
   all reported maturities in percent and delivery metadata. A January
@@ -440,16 +469,18 @@ source fields. Revaluation replaces the map, including for manual prices.
   An alternative delivery cannot fill those gaps after restart. When
   a newer premium lacks model inputs, the separate `prior_rates` map
   retains the last accepted automatic rate per contract for comparison.
-  It never supplies the current price, Greeks or assumptions. A complete
-  replacement removes the comparison entry. An older writer can discard
-  this optional evidence while retaining the estimates.
+  A manual edit keeps this comparison separately in `manual_rate_checks`.
+  It never supplies the current price, Greeks or assumptions. A new complete
+  automatic estimate replaces the comparison entry. Older writers can drop
+  the optional price inputs and curve comparisons when saving an unrelated
+  mark. Use a separate workspace copy when testing an older build.
 * A fresh €STR snapshot must have the [scheduled reference date](https://www.ecb.europa.eu/stats/financial_markets_and_interest_rates/euro_short-term_rate/html/eurostr_overview.en.html).
   Each delivery and each waiting reader checks the 08:00 Frankfurt cutoff.
   Count back one TARGET day from the last scheduled release.
   The [ECB calendar](https://www.ecb.europa.eu/ecb/contacts/working-hours/html/index.en.html)
   distinguishes TARGET closures from local office holidays. Keep the prior
   record on delay. Never construct a rate from the publication calendar.
-  At 09:00 check for the revision window. When enrolled, Agent Data Hub
+  At 09:00 check for the revision window. Agent Data Hub
   supplies one full ECB history for both exact windows and the latest
   effective date. Require live status, the original ECB series and percent
   unit, agreement with its verification points and every publication due.
@@ -506,13 +537,19 @@ source fields. Revaluation replaces the map, including for manual prices.
   From 18:00 it requires all dates due that day. These local cutoffs
   allow for early closes and delays. The app checks the original request
   time for premature rows and the current time for missing publications.
-  The YieldWatch candidate uses one rolling two-year file for the current
-  and previous New York calendar years. Older years require an official
-  delivery. Its eligible interval runs from 22:15 on a Treasury publication
-  day until noon on the next such day, including intervening weekends and
-  holidays. The official 18:00 deadline still applies. Recheck the mirror
-  window before download, on reuse and before attaching a new estimate to
-  a premium. Keep existing recorded estimates with their input dates.
+  Recheck the delivery timestamp and the last curve due through the
+  mark date after loading dividends and on reuse within an option batch.
+  A clock reversal cannot make a future receipt valid. The cache edition
+  advances on a scheduled publication, including a dated empty row.
+  Weekends alone cannot trigger a new edition.
+  YieldWatch uses one rolling two-year file for the current and previous
+  New York calendar years. Older years require an official delivery.
+  For the current year, allow the mirror from 06:30 on the calendar day
+  after a Treasury publication until noon on the next publication day.
+  This conservative window includes intervening weekends and holidays.
+  A complete prior year is eligible throughout the day. Recheck the window
+  before download, on reuse and before attaching a new estimate to a
+  premium. Keep existing recorded estimates with their input dates.
   Select an entire annual curve from one file. Recheck dates even on
   warm reads.
   A late official file can still expose a conflict on overlapping terms.
@@ -594,11 +631,12 @@ and are outside the financial provider registry.
    ambiguity, quota headers and latency. Include corporate actions, currency
    subunits, genuine missing dates, publication delays and year boundaries.
    Measure different upstream dependencies separately from format diversity.
-4. Sample at least three distinct new publication days for a live route.
-   Multiple downloads of a release, a holiday repeat or past dates in one
-   file count once. Preserve redacted measurements outside Git. Three days
-   do not establish an uptime guarantee. Continue to withhold unsupported
-   subsets and document longer-term gaps.
+4. Compare at least three distinct publication dates. Historical data
+   can establish agreement on earlier releases. Count a repeated value
+   for the same date only once. Measure delivery latency and availability
+   separately using actual timed requests. Keep redacted evidence outside
+   Git and document untested release windows and longer-term reliability
+   gaps. No short sample establishes an uptime guarantee.
 5. Exercise the real decision path offline using invented providers and
    fault injection. Test timeout, refusal, throttling, malformed data,
    empty, partial and conflicting responses, concurrent refreshes, cache

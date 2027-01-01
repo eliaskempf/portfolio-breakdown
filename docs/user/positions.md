@@ -645,6 +645,12 @@ Use **Resolve** for confirmed worthless expiry, cash settlement, exercise or ass
 
 Automatic marks and daily closes cover standard American options with physical delivery of 100 units. For different terms, enter prices manually using the full contract identifier. If the underlying currency is missing or differs from the premium currency, a valid premium can still be shown. The app leaves the automatic spot and model estimates blank.
 
+In **Prices & Greeks → Current mark**, check **Kept if left blank** before saving. For the same date, a blank premium or spot keeps the displayed value. For example, entering just a broker delta keeps both prices and their recorded sources. Typing a price, even the same number, confirms that field manually. Changing the date or contract prevents reuse.
+
+To save, enter a premium or delta, or supply spot, annual rate, dividend yield and IV together. Choose **Estimate Greeks** to supply model inputs or **Broker Greeks per long unit** to enter additional sensitivities.
+
+For **Daily close**, select the contract. For **CSV**, use the contract key shown for that leg. A provider symbol shared by several contracts cannot identify a close. A manual confirmation stays with the contract. If a listing changes, the app leaves mismatched automatic prices and estimates that depend on them unavailable. The original observations remain in the file.
+
 After an unsuccessful check, the app identifies any saved premiums it still uses. **Exposure → Source positions & price details → Show price details** shows the source and retrieval time. A confirmed premium may have incomplete model inputs. If the same trade previously had a complete estimate, the app keeps that estimate with its original assumptions. Gaps in historical closing prices are reported separately at the last history check. **Refresh prices** checks both current and historical prices again.
 
 - **Prices & Greeks** accepts dated manual marks, spot and sensitivities per long unit. Enter negative put delta. A manual quote wins on its date. Tracked listed contracts refresh in the background. A dated last trade can be used for up to four calendar days. A midpoint requires its own timestamp within 15 minutes and a positive uncrossed spread of at most 20% of midpoint. Spot must be within 30 minutes of the selected observation for automatic modeling.
