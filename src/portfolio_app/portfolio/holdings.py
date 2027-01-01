@@ -45,6 +45,15 @@ def empty_investments(positions):
 
 
 def load_holdings(path: Path) -> pd.DataFrame:
+    """Load current security balances. Document writers use read_snapshot for source cells."""
+    if path.name == 'holdings.csv' and ((path.parent/'account-journal.json').exists()
+                                       or (path.parent/'.history-publication.json').exists()):
+        from portfolio_app.ledger.account_journal import load_journal
+        from portfolio_app.ledger.security_history import effective_holdings
+        from portfolio_app.portfolio.positions import read_snapshot
+        snapshot = read_snapshot(path)
+        journal, _ = load_journal(path.parent)
+        return effective_holdings(snapshot.holdings, journal.securities) if journal.securities else snapshot.holdings
     try:
         return parse_holdings(path.read_text(encoding="utf-8-sig"))
     except (OSError, UnicodeError) as exc:

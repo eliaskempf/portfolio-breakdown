@@ -107,7 +107,7 @@ def render_transaction_list(records, frame, *, key, revision, on_edit, on_remove
         cells = values.to_dict()
         cells.update(Transaction=transaction, Status=tr(cells['Status']))
         rows.append(dict(id=event.id, date=event.date, sequence=event.sequence, order=index,
-                         removable=event.kind not in ('opening', 'checkpoint'), editable=True,
+                         removable=event.kind not in ('opening', 'checkpoint') or event.source == 'confirmed_replacement', editable=True,
                          selectLabel=format_message('Select {name}', name=label),
                          editLabel=format_message('Edit {name}', name=label), cells=list(map(str, cells.values()))))
     labels = dict(table=tr('Transactions'), edit=tr('Edit'), remove=tr('Remove selected ({count})'),

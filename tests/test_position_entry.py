@@ -101,7 +101,10 @@ def test_existing_holding_saves_direct_cost_and_metadata_without_purchases(tmp_p
     assert saved.shares == 7 and saved.acquisition_price == 50
     assert saved.account == 'Synthetic account' and saved.target_allocation == .25
     assert not saved.get('purchase_history')
-    assert not load_journal(tmp_path)[0].securities
+    book, = load_journal(tmp_path)[0].securities
+    event, = book.records
+    assert book.active and event.kind == 'opening' and event.quantity == 7
+    assert Decimal(event.costs[0]['amount']) == 350
 
 
 @pytest.mark.parametrize('shares,should_save', [('2', True), ('-1', False)])

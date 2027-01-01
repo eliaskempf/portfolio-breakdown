@@ -148,11 +148,16 @@ def test_linked_total_cost_conversion_and_metadata_edit_preserve_evidence(tmp_pa
     app.session_state['position_edit_action'] = 'Edit position'
     app.session_state['position_edit_dialog'] = True
     app.run()
+    by_label(app.get('button_group'), 'Edit position').set_value('Details').run()
+    assert not any(field.label == 'Quantity held (total)' for field in app.text_input)
     by_label(app.text_input, 'Instrument name').set_value('Invented renamed cost').run()
     by_label(app.button, 'Save position').click().run()
     assert not app.exception and not app.error, [item.value for item in app.error]
     saved = read_snapshot(directory / 'holdings.csv').holdings.iloc[-1]
     assert active_components(saved) == parts
+    from portfolio_app.portfolio.holdings import load_holdings
+    current = load_holdings(directory / 'holdings.csv').iloc[-1]
+    assert current['name'] == 'Invented renamed cost' and active_components(current) == parts
 
 
 @pytest.mark.parametrize('rate,expected', [('0.75', 225), ('', None)])

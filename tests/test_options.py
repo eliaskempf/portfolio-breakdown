@@ -333,7 +333,8 @@ def test_net_only_spread_preserves_group_without_inventing_prices():
 
 @pytest.mark.parametrize('right,side,spot,shares', [('call', 1, 55, 100), ('call', -1, 55, -100),
                                                     ('put', 1, 45, -100), ('put', -1, 45, 100)])
-def test_physical_delivery_cash_and_shares(right, side, spot, shares):
+@pytest.mark.parametrize('applied', [True, False])
+def test_physical_delivery_cash_and_shares(right, side, spot, shares, applied):
     from portfolio_app.ledger.option_commands import deliver
     from portfolio_app.ledger.security_history import replay_securities
     from portfolio_app.portfolio.holdings import parse_holdings
@@ -341,6 +342,10 @@ def test_physical_delivery_cash_and_shares(right, side, spot, shares):
     holdings = parse_holdings('id,name,ticker,shares,instrument_type\ninvented-stock,Invented,SYN,100,equity\n')
     entry = trade('enter', OptionFill(c.id, side, 2, 'open'))
     journal = record_options(account(), (entry,), series=(c,), strategies=(SPREAD,))
+    if applied:
+        from portfolio_app.ledger.holding_commands import prepare_confirmations
+        holdings['holdings_confirmed_on'] = DAY
+        journal = prepare_confirmations(journal, holdings, ['position-0'], source='holding_confirmation')
     delivered = deliver(journal, SPREAD.id, c.id, 1, CLOSE, spot, holdings=holdings,
                         position_id=holdings.iloc[0].position_id, opening_date=DAY, notice_date='2025-03-08')
     restored = journal_from_dict(journal_to_dict(delivered))
@@ -374,7 +379,10 @@ def test_delivery_awaiting_reference_retains_cash_and_stock():
     holdings = parse_holdings('id,name,ticker,shares,instrument_type\ninvented-stock,Invented,SYN,0,equity\n')
     journal = record_options(account(), (trade('in',OptionFill(c.id,1,2,'open')),),series=(c,),strategies=(SPREAD,))
     position = holdings.iloc[0].position_id
-    pending = deliver(journal,SPREAD.id,c.id,1,CLOSE,None,holdings=holdings,position_id=position)
+    with pytest.raises(DataError, match='balance date'):
+        deliver(journal, SPREAD.id, c.id, 1, CLOSE, None, holdings=holdings, position_id=position)
+    pending = deliver(journal, SPREAD.id, c.id, 1, CLOSE, None, holdings=holdings,
+                      position_id=position, opening_date=DAY)
     resolved = attribute_delivery(pending,pending.events[-1].id,55)
     for book,gain in ((pending,None),(resolved,300)):
         book = journal_from_dict(journal_to_dict(book))

@@ -25,10 +25,18 @@ Use CSV, delimited TXT/TSV or Excel XLS/XLSX. QIF and PDF are unsupported.
 4. Confirm quantities are shares/units and prices are amounts per unit. Convert
    nominal bond amounts and percentage quotes before import; the app does not
    infer that conversion.
-5. Optionally map identifiers, account, costs and dated snapshot prices. Review
+5. Enter **Holding as of** for each file whose closing balances you can verify.
+   A blank date retains undated summaries with limited performance coverage.
+   The report’s unit price has a separate date. Optionally map identifiers, account,
+   costs and dated snapshot prices. Review
    warnings and resolve duplicate positions. Names alone never merge instruments.
 6. Choose **Import reviewed positions** to save accepted fields. Use allocation
    setup afterwards; targets and classifications are not inferred from the report.
+
+A dated row establishes an opening in **Transactions**. Saving it creates no
+purchase or payment. For transactions on or before that date, review the
+replacement of the opening or exclude overlapping records. A file starting
+partway through ownership needs a supported earlier starting balance.
 
 Costs may be average per unit **or** total cost of the remaining holding, with
 an acquisition currency. Leave unknown values blank. A WKN is not a quote ticker.

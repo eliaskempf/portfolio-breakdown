@@ -262,10 +262,11 @@ Until History is applied, the CSV supplies the position’s quantity and purchas
 costs. Once applied, the journal supplies both. The CSV still identifies the
 position and supplies its metadata. Editing a valid quantity or buy-in in that
 CSV row leaves the journal balance unchanged. To correct the balance, use
-**Edit position → Correct balance**. Back up the entire workspace. Draft evidence, original
-records, observations, coverage reviews and closed positions are included. A
-failed first activation may leave stable position keys, but never a partially
-applied trade or duplicate cash posting.
+**Transactions → Edit** on the original entry. For a later closing balance, choose **Edit position → Replace balance**. Back up the entire workspace. Draft evidence, original
+records, observations, coverage reviews and closed positions are included. Before [converting older dated holdings](positions.md#balances), make a full backup.
+A confirmation saves the holdings identities and journal together. An interrupted
+save rolls back on the next access. If either file changed independently,
+preserve the files and restore the complete backup separately.
 
 See the [release and upgrade notes](releases.md) before updating or
 downgrading an installation.

@@ -168,7 +168,7 @@ def test_alternate_holding_entry_keeps_the_two_drafts_separate(ux_page):
     runs.click(page, fallback)
     playwright.expect(field('Quantity bought')).to_have_count(0)
     playwright.expect(field('Quantity held (total)')).to_have_value('')
-    playwright.expect(dialog.get_by_text('This saves the total you held.', exact=False)).to_be_visible()
+    playwright.expect(dialog.get_by_text('Performance starts at the closing value', exact=False)).to_be_visible()
     runs.commit_text(page, field('Quantity held (total)'), '15')
     runs.click(page, dialog.get_by_role('button', name='Enter a purchase', exact=True))
     for name, value in purchase:
@@ -288,7 +288,12 @@ def test_existing_holding_draft_resumes_without_purchase_calculator(ux_page):
     saved = load_holdings(directory / 'holdings.csv').iloc[-1]
     assert saved.shares == 5 and saved.acquisition_price == 112.6
     assert not saved.get('purchase_history')
-    assert load_journal(directory) == journal
+    updated = load_journal(directory)[0]
+    assert updated.securities[:-1] == journal[0].securities
+    book = updated.securities[-1]
+    assert book.position_id == saved.position_id and book.active
+    opening, = book.records
+    assert opening.kind == 'opening' and opening.quantity == 5
 
 
 def test_search_selection_and_settings_help(ux_page):
@@ -564,3 +569,76 @@ def test_existing_destination_backfill_opens_the_same_review(ux_page, another):
     book, = load_journal(root)[0].securities
     assert not book.active and book.position_id == 'stock-c'
     assert not page.get_by_test_id('stException').count()
+
+
+def test_confirmed_holding_chart_and_correction_after_reload(ux_page):
+    from datetime import date, timedelta
+    from portfolio_app.performance.history_observations import Observation, ObservationStore, save_observations
+    from portfolio_app.portfolio.positions import read_snapshot, save_position
+    from test_trade_commands import state
+
+    page, directory = ux_page
+    path = directory/'holdings.csv'
+    start = date.today()-timedelta(days=7)
+    save_position(path, dict(name='Invented closing balance', shares='50', acquisition_price='150',
+                             acquisition_currency='EUR', holdings_confirmed_on=start.isoformat()),
+                  expected_revision=read_snapshot(path).revision)
+    key = read_snapshot(path).holdings.iloc[-1].position_id
+    save_observations(directory, ObservationStore(tuple(
+        Observation(f'price-{i}', 'price', key, (start+timedelta(days=i)).isoformat(), 180+i, 'EUR')
+        for i in range(8))), None)
+    page.reload()
+    page.locator('.js-plotly-plot').first.wait_for()
+    select_tab(page, 'Positions')
+    runs = page.streamlit_reruns
+    runs.click(page, page.locator(f'tr[data-position-id="{key}"]'))
+    dialog = page.get_by_role('dialog')
+    playwright.expect(dialog.get_by_role('radio', name='Holdings', exact=True)).to_have_attribute('aria-checked', 'true')
+    dialog.locator('.js-plotly-plot').first.wait_for()
+    runs.click(page, dialog.get_by_text('Transactions', exact=True))
+    table = dialog.get_by_role('table', name='Transactions', exact=True)
+    playwright.expect(table.get_by_text('Opening position', exact=True)).to_be_visible()
+    runs.click(page, table.get_by_role('button', name=re.compile('^Edit ')))
+    runs.commit_text(page, dialog.get_by_role('textbox', name='Total quantity', exact=True), '55')
+    runs.click(page, dialog.get_by_role('button', name='Review correction', exact=True))
+    assert state(directory)[0].iloc[-1].shares == 50
+    runs.click(page, dialog.get_by_role('button', name='Apply correction', exact=True))
+    playwright.expect(table.get_by_text('55', exact=True)).to_be_visible()
+    assert state(directory)[0].iloc[-1].shares == 55
+    playwright.expect(page.get_by_test_id('stException')).to_have_count(0)
+
+
+def test_review_dated_legacy_and_cancel_bulk_replacement(ux_page):
+    from portfolio_app.ledger.account_journal import load_journal
+    page, directory = ux_page
+    path = directory/'holdings.csv'
+    rows = path.read_text().splitlines()
+    rows[0] += ',holdings_confirmed_on'
+    rows[1] += ',2024-01-02'
+    rows[2:] = [r+',' for r in rows[2:]]
+    path.write_text('\n'.join(rows)+'\n')
+    page.reload()
+    page.locator('.js-plotly-plot').first.wait_for()
+    select_tab(page, 'Positions')
+    page.get_by_role('button', name='More actions', exact=True).click()
+    page.get_by_role('menuitem', name='Update balances', exact=True).click()
+    page.get_by_text('Review dated holdings', exact=True).click()
+    settle(page)
+    apply = page.get_by_role('button', name='Apply selected openings')
+    playwright.expect(apply).to_be_disabled()
+    assert load_journal(directory)[1] is None
+    page.get_by_text(re.compile('Invented Global.*2024-01-02')).first.click()
+    playwright.expect(apply).to_be_enabled()
+    page.streamlit_reruns.click(page, apply)
+    original = load_journal(directory)
+    book, = original[0].securities
+    assert book.position_id == 'fund-a' and book.records[0].quantity == 2
+    playwright.expect(page.get_by_text('Review dated holdings', exact=True)).to_have_count(0)
+    page.get_by_text('Confirm all displayed balances as of today').click()
+    page.get_by_role('button', name='Preview changes').click()
+    dialog = page.get_by_role('dialog')
+    playwright.expect(dialog.get_by_role('button', name='Save replacement balances')).to_be_visible()
+    dialog.get_by_role('button', name='Discard changes').click()
+    playwright.expect(dialog).to_have_count(0)
+    assert load_journal(directory) == original
+    playwright.expect(page.get_by_test_id('stException')).to_have_count(0)

@@ -99,8 +99,7 @@ keep the trade pending until you apply the history.
 If your holding has no date, the app cannot tell whether its quantity
 already includes the trade. To record a new purchase or sale, choose **Set
 opening balance**. Pick a day before the trade when you held the displayed
-quantity. **Save opening balance** dates the existing holding and keeps its
-quantity and costs unchanged. You return to your draft to check the result
+quantity. **Save opening balance** starts history at that close with the recorded quantity and costs. You return to your draft to check the result
 and choose **Save purchase** or **Save sale**. The date remains saved even
 if you cancel the trade. If an opening balance already awaits review,
 **Save and review** lets you check both entries together before applying them.
@@ -121,9 +120,12 @@ position does not create cash balances or deposits.
 
 If you only know your total units, choose **Add position → Enter without purchase history**.
 Enter the total and **Holding as of** date. You can include an average or total
-cost for gain calculations. Saving this summary alone does not establish a
-performance history. Add dated trades or record an opening position under
-**Transactions** to track returns. **Enter a purchase** returns to the trade
+cost for gain calculations. **Save position** records an applied **Opening position**
+at the close of that day. With closing prices and any needed exchange rates,
+you can track performance immediately, even if you never trade again.
+The opening leaves cash unchanged. Choosing a **Linked cash account** identifies
+where later purchases and sales settle. An account label alone does not link cash.
+**Enter a purchase** returns to the trade
 fields and restores any amounts you entered.
 
 Search for a
@@ -215,12 +217,26 @@ FIFO carrying costs and realized gains; it is not a tax-lot reporting service.
 
 ## Replace balances {#balances}
 
-In **Update balances**, **Manage history and linked balances** opens the transaction history or cash account that owns a managed balance.
+Use **Positions → More actions → Update balances** to review several positions together.
+Enter closing quantities, optional average or total costs and confirmation dates.
+Check **Preview changes** before choosing **Save replacement balances**.
+Only changed rows are saved. Targets, classifications and linked cash stay in place.
 
-Use **Positions → More actions → Update balances** for several current summaries at once.
-Enter quantities and optional average or total buy-ins. **Preview changes** compares the proposed fields with the saved balances. Choose **Save replacement balances** in the preview, return to editing, or discard the draft. Repeating a balance snapshot replaces quantities;
-it does not add purchases. Targets and classifications stay saved. Quantity
-confirmation dates are distinct from purchase dates and market-price timestamps. Changed quantities or buy-ins replace active cost components and invalidate incompatible conversions; they do not infer sales or splits. Metadata-only edits preserve conversions.
+- **Undated holding** contributes its current value and any supported unrealized gain.
+  Enter a date you can verify to start personal history. A price date alone is insufficient.
+- For older dated rows, choose **Review dated holdings**. Check the date, quantity
+  and costs for each account, especially when an earlier update replaced a balance.
+  Select only verified rows and choose **Apply selected openings**. Review pending
+  evidence separately in **Transactions**. Opening the portfolio leaves it unchanged.
+- For applied history, choose a date after the latest activity. A replacement
+  records a **Balance checkpoint**. It starts a new return interval and replaces
+  the remaining lots with an aggregate balance. A changed quantity or cost also
+  replaces earlier conversion details. Record actual trades, transfers and splits
+  individually to retain the lot history.
+
+Use **Open transactions** to inspect entries or **Open cash & financing** for linked cash.
+Back up the complete portfolio before converting older data. To go back, restore
+that backup to a separate portfolio and verify it before switching.
 
 ## Record several purchases {#purchases}
 
@@ -500,16 +516,20 @@ when the review starts at zero because a saved opening balance is excluded.
 If a purchase is missing, choose **Add buy** and enter it before applying.
 If the data changes while the review is open, review the updated
 comparison before applying.
-No separate acceptance checkbox is needed. Backfilled shares are not added to the
-current holding a second time. Resolve discrepancies by correcting records or
+For overlapping transactions, exclude the transactions already covered or
+confirm that the selected history replaces the opening. Confirm zero holdings
+only if the first acquisition is included. For partial records, supply a verified
+earlier opening. The review counts each unit once. Resolve discrepancies by correcting records or
 explicitly accepting the reconstructed balance; **Back to transactions**
 leaves saved transactions available for later review.
 
-For an active history, use **Edit position → Correct balance** to set a new
-total quantity and acquisition cost as of a date. Choose **Review correction**
-and check the resulting holding. **Apply correction** starts a new tracking
-interval and keeps earlier transactions. The list identifies the entry as a
-**Balance correction**. To fix a specific trade, edit that trade directly.
+To fix a mistake, edit the original opening in **Transactions**. Choose
+**Review correction** and check later quantities, costs and linked balances
+before **Apply correction**. The original evidence is retained. Use
+**Edit position → Replace balance** for a later observation. Choose **Review replacement**
+and **Apply replacement** to start a new interval. You can select a
+replacement checkpoint for removal and review the resulting balance.
+Use **Edit position → Details** for names, classifications and valuation settings.
 
 Advanced record, lot and fee editing opens from **Edit transactions, starting lots and fees** beside the transaction selection;
 earlier records and corrections remain in its **Retained evidence** view.
@@ -531,9 +551,7 @@ billionth of the recorded quantity. Comparable costs use a one-cent tolerance.
 These tolerances label differences; they never manufacture an adjustment.
 Unknown or incompatible converted costs are shown as unknown, not as agreement.
 Opening **History** automatically loads available dated prices and FX in the
-background, from the beginning of recorded history through today. A reconstructed
-purchase/sale history opens this view even before its first prices have loaded;
-snapshot-only positions keep the existing clean default. Saved observations are
+background, from the beginning of recorded history through today. An applied positive opening or trade history opens the Holdings chart even before its first prices have loaded. Saved observations are
 reused on later visits. Failed refreshes retain them and offer **Retry prices**.
 FX currencies come from saved transactions and observed price currency. Manual
 observations are preserved, and downloads never create transactions. Missing prices, FX or transaction records still need to be supplied.
@@ -565,8 +583,7 @@ fees** in the review lets you supply or confirm them. It saves a correction and
 retains the original record without changing the holding until you apply history.
 Cost and average buy-in remain unknown when required costs or FX are missing;
 the review explains the missing input. **Complete exchange rates** accepts a
-manual rate for each missing date without using current FX. Applying history is disabled while the
-reconstructed cost or affected cash balance is unknown.
+manual rate for each missing date without using current FX. Unknown costs limit gain calculations. Resolve unknown linked cash changes before applying.
 
 Fees can have their own currency and date; **Starting lots, fees and taxes**
 supports multiple fees and recorded taxes. The old purchase-batch editor retains
@@ -596,7 +613,7 @@ proceeds cross the selected position's investment boundary.
 
 Activated holdings obtain current quantities and costs from history. Use **Replace
 balance** for a summary replacement, and Rebalance for category/target edits.
-**Update balances** continues to edit snapshot-only positions. Closed histories
+**Update balances** supports both summaries and applied histories. Closed histories
 remain saved. Valid edits to the original CSV quantity or buy-in leave an
 activated position’s balance unchanged.
 

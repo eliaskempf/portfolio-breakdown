@@ -53,7 +53,7 @@ _fix_history(path, journal, revision, snapshot, book_for(journal, row), row, 'gr
         save_journal(tmp_path, replace(journal, securities=(applied,)), revision)
         assert replay_securities((applied,)).positions['test'].quantity == D('2.25000000000000002')
         app = launch(tmp_path, editing_position=True)
-        label(app.button, 'Correct balance').click().run()
+        label(app.button, 'Replace balance').click().run()
         assert label(app.text_input, 'Total quantity').value == '2.25000000000000002'
         assert D(label(app.text_input, 'Total acquisition cost').value) == 24
         assert not app.exception

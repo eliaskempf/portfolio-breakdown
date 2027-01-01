@@ -158,7 +158,7 @@ If the purchase records are missing, choose **Enter without purchase history**. 
 the listing that matches your statement. If the investment is missing from search,
 choose **Manual entry** and enter its name. The ticker is optional.
 Enter the quantity you currently hold and its **Holding as of** date. Buy-in cost
-and allocation targets are optional. **Save position** writes to the selected portfolio.
+and allocation targets are optional. **Save position** starts tracking that holding at the close of the confirmed day. Earlier performance requires earlier records.
 Check the saved row and its valuation status. A blank price is unknown, not zero. For an asset without a
 quote, choose **Valuation method → Manual pricing** and enter a dated price. For a physical holding,
 choose **Physical asset**. Gold spot is preselected. Choose the metal you own

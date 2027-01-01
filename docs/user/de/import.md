@@ -8,11 +8,14 @@ Unter **Positionen → Importieren** können Sie Transaktionen aus einer CSV-Dat
 2. Wählen Sie das Zahlenformat der **Quelldatei**. Die Sprache der Oberfläche und das regionale Anzeigeformat bestimmen die Interpretation der Datei nicht.
 3. Ordnen Sie die Spalten für Namen und Stückzahl zu. Schließen Sie Überschriften und Summenzeilen aus. Prüfen Sie, ob Mengen in Stück und Kurse je Stück angegeben sind.
 4. Ergänzen Sie bekannte Kennungen, Anschaffungskosten, Währungen und Kursdaten. Anschaffungskosten können als Durchschnitt je Stück oder als Gesamtkosten des verbleibenden Bestands erfasst werden. Fehlende Angaben bleiben leer.
-5. Prüfen Sie die Positionen und speichern Sie die Auswahl. Ziele und Klassifikationen können Sie anschließend festlegen.
+5. Geben Sie je Datei den bestätigten Stichtag des Bestands an. Ohne Stichtag bleibt der Bestand ohne persönlichen Renditeverlauf. Das Kursdatum gilt ausschließlich für die Bewertung.
+6. Prüfen Sie die Positionen und speichern Sie die Auswahl. Ziele und Klassifikationen können Sie anschließend festlegen.
 
 ## Transaktionen prüfen {#transactions}
 
 Ordnen Sie jede Anlage einer vorhandenen oder neuen Position zu. Prüfen Sie die rekonstruierten Bestände, Gebühren, Währungen und erkannten Duplikate. Bei PDF-Abrechnungen beziehen sich offene Fragen auf die einzelne Abrechnung. Erst mit der Übernahme werden die geprüften Angaben gespeichert.
+
+Bei Geschäften bis einschließlich zum Stichtag prüfen Sie, ob diese bereits im Anfangsbestand enthalten sind. Schließen Sie die betreffenden Geschäfte aus oder bestätigen Sie die Ersetzung des Anfangsbestands. Bestätigen Sie einen Start bei null nur, wenn der erste Erwerb erfasst ist. Bei einer unvollständigen Historie benötigen Sie einen belegten früheren Anfangsbestand.
 
 ### Spalten der Transaktions-CSV
 

@@ -57,13 +57,20 @@ def test_add_fractional_position_with_total_cost_and_reopen(tmp_path):
     assert performance.cost_basis.iloc[0] == pytest.approx(123.45)
     assert performance.unrealized_gain.iloc[0] == pytest.approx(26.55)
     position_action(app, 'Edit position')
-    total_mode(app)
-    assert float(by_label(app.text_input, 'Total buy-in (optional)').value) == pytest.approx(123.45)
-    # Replacement quantity, same total cost: recompute the unit average.
-    by_label(app.text_input, 'Quantity held (total)').set_value(str(.0625)).run()
-    by_label(app.button, 'Save position').click().run()
+    from portfolio_app.ledger.account_journal import load_journal
+    from portfolio_app.interface.views.history.history_ui import _key
+    from test_trade_commands import state
+    book, = load_journal(tmp_path)[0].securities
+    key = _key(tmp_path, book.position_id)
+    app.session_state[key+'edit_record'] = book.records[0].id
+    app.session_state[key+'screen'] = 'edit'
+    app.run()
+    assert float(by_label(app.text_input, 'Total acquisition cost').value) == pytest.approx(123.45)
+    by_label(app.text_input, 'Total quantity').set_value(str(.0625)).run()
+    by_label(app.button, 'Review correction').click().run()
+    by_label(app.button, 'Apply correction').click().run()
     assert not app.exception and not app.error
-    assert load_holdings(path).acquisition_price.iloc[0] == pytest.approx(1975.2)
+    assert state(tmp_path)[0].acquisition_price.iloc[0] == pytest.approx(1975.2)
 
 
 @pytest.mark.parametrize('quantity,currency,message', [(0., 'EUR', 'quantity greater than zero')])

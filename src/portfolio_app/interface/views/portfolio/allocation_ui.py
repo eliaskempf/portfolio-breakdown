@@ -28,26 +28,58 @@ def render_balances(path, snapshot):
         return
     rows = snapshot.holdings.copy()
     from portfolio_app.ledger.account_journal import load_journal
-    journal, _ = load_journal(path.parent)
-    managed = {b.position_id for b in journal.securities if b.active} | {link.position_id for link in journal.cash_links}
-    managed_rows = rows.loc[rows.position_id.isin(managed)]
-    if not managed_rows.empty:
+    from portfolio_app.ledger.holding_commands import confirmation_status, convert_summaries
+    from portfolio_app.ledger.security_history import effective_holdings
+    journal, journal_revision = load_journal(path.parent)
+    if rows.attrs.get('history_journal_revision', journal_revision) != journal_revision:
+        st.warning(tr('History or holdings changed. Reload and review again.'))
+        return
+    if 'history_journal_revision' not in rows.attrs:
+        rows = effective_holdings(rows, journal.securities)
+    books = {b.position_id: b for b in journal.securities}
+    linked = {link.position_id for link in journal.cash_links}
+    managed = rows.loc[rows.position_id.isin(linked | {b.position_id for b in books.values() if b.active or b.records})]
+    if not managed.empty:
         from portfolio_app.interface.views.positions.position_list import list_context
-        linked_cash = {link.position_id for link in journal.cash_links}
-        with st.popover(tr('Manage history and linked balances')):
-            names = position_names(managed_rows, account='separate')
-            labels = {row.position_id: ' · '.join(filter(None, (names[row.position_id], row.account, row.portfolio)))
-                      for row in managed_rows.itertuples()}
-            identity = st.selectbox(tr('Managed position'), list(labels), format_func=labels.get, key=f'balance_managed_{snapshot.revision}')
-            cash = identity in linked_cash
+        labels = position_names(managed, account='always')
+        with st.container(horizontal=True, vertical_alignment='bottom'):
+            identity = (next(iter(labels)) if len(labels) == 1 else
+                        st.selectbox(tr('Managed position'), list(labels), format_func=labels.get))
+            cash = identity in linked
             route = dict(id=identity, context=list_context(path), revision=snapshot.revision,
                          action='details', history_target='accounts' if cash else 'transactions')
             st.button(tr('Open cash & financing') if cash else tr('Open transactions'),
-                      help=tr('Review linked cash movements.') if cash else tr('Review the holding’s history and available balance corrections.'),
                       on_click=st.session_state.update, kwargs={'position_edit_open_request': route})
-        rows = rows.loc[~rows.position_id.isin(managed)].copy()
-        if rows.empty:
-            return
+    rows = rows.loc[~rows.position_id.isin(linked)].copy()
+    if linked:
+        st.caption(tr('Manage linked balances in Cash & financing.'))
+    if rows.empty:
+        return
+    statuses = ['Cash' if row.get('instrument_type') == 'cash' else
+                confirmation_status(row, books.get(row.position_id)) for _, row in rows.iterrows()]
+    rows['coverage'] = [tr(status) for status in statuses]
+    eligible = rows.loc[[s in ('Dated holding', 'Verify replacement date') for s in statuses]]
+    if not eligible.empty and st.toggle(tr('Review dated holdings'), key=f'balance_convert_{snapshot.revision}_{journal_revision}'):
+        st.caption(tr('Confirm the closing quantities and dates. Earlier returns remain unknown. No payment is recorded.'))
+        names = position_names(eligible, account='separate')
+        selected = []
+        from portfolio_app.ledger.security_history import recorded_balance
+        for _, row in eligible.iterrows():
+            quantity, costs = recorded_balance(row, None)
+            cost = ' + '.join(f"{part['amount']} {part['currency']}" if part['amount'] else '—' for part in costs)
+            label = ' · '.join(filter(None, (names[row.position_id], row.account, row.holdings_confirmed_on,
+                                             str(quantity), cost, row.coverage)))
+            if st.checkbox(label, key=f'convert_{snapshot.revision}_{journal_revision}_{row.position_id}'):
+                selected.append(row.position_id)
+        if st.button(tr('Apply selected openings'), type='primary', disabled=not selected):
+            try:
+                convert_summaries(path, selected, expected_revision=snapshot.revision,
+                                  expected_journal_revision=journal_revision)
+            except (DataError, OSError) as exc:
+                st.error(tr(str(exc)))
+            else:
+                st.rerun()
+        return
     for column, default in [('holdings_confirmed_on', ''), ('acquisition_currency', '')]:
         if column not in rows:
             rows[column] = default
@@ -58,15 +90,15 @@ def render_balances(path, snapshot):
         rows['total_buy_in'] = rows.shares * rows.acquisition_price
     generation_key = f'balance_generation_{path}'
     generation = st.session_state.get(generation_key, 0)
-    key = f'balance_editor_{path}_{snapshot.revision}_{cost_field}_{generation}'
+    key = f'balance_editor_{path}_{snapshot.revision}_{journal_revision}_{cost_field}_{generation}'
     fields = ['shares', cost_field, 'acquisition_currency', 'holdings_confirmed_on']
     with st.form(key):
         names = position_names(rows, account='separate')
-        edited = persistent_editor(rows[['position_id', 'name', 'account', *fields]],
+        edited = persistent_editor(rows[['position_id', 'name', 'account', 'coverage', *fields]],
                                 display_style=lambda data: style_editor_labels(data, 'name', names),
                                 key=key + '_rows', hide_index=True,
-                                disabled=['position_id', 'name', 'account'], width='stretch',
-                                column_config={**column_labels('name', 'account'), 'position_id': None, 'shares': st.column_config.NumberColumn(tr('Quantity'), help=tr('Number of held units, including fractional quantities.'), min_value=0., format='%.10f'),
+                                disabled=['position_id', 'name', 'account', 'coverage'], width='stretch',
+                                column_config={**column_labels('name', 'account'), 'coverage': tr('History'), 'position_id': None, 'shares': st.column_config.NumberColumn(tr('Quantity'), help=tr('Number of held units, including fractional quantities.'), min_value=0., format='%.10f'),
                                                cost_field: st.column_config.NumberColumn(tr('Total buy-in (optional)') if total_buy_in else tr('Average buy-in (optional)'), min_value=0., format='%.8f',
                                                                                         help=tr('Cost of the quantity currently held, in the buy-in currency.') if total_buy_in else None),
                                                'acquisition_currency': tr('Buy-in currency'),
@@ -78,7 +110,7 @@ def render_balances(path, snapshot):
         try:
             changes = replacement_changes(edited, rows, total_buy_in=total_buy_in,
                                           confirmed_on=date.today().isoformat() if confirm_today else None)
-            differences = preview_replacement(path, changes, expected_revision=snapshot.revision)
+            differences = preview_replacement(path, changes, expected_revision=snapshot.revision, expected_journal_revision=journal_revision)
             st.session_state['balance_pending_review'] = review_key, changes, differences
         except (DataError, OSError) as exc:
             _dismiss_balance_review()
@@ -86,7 +118,7 @@ def render_balances(path, snapshot):
     pending = st.session_state.get('balance_pending_review')
     if pending:
         if pending[0] == review_key:
-            _balance_review(path, snapshot.revision, rows, *pending[1:], key, generation_key)
+            _balance_review(path, snapshot.revision, journal_revision, rows, *pending[1:], key, generation_key)
         else:
             _dismiss_balance_review()
 
@@ -96,7 +128,7 @@ def _dismiss_balance_review():
 
 
 @localized_dialog('Preview balance changes', width='large', on_dismiss=_dismiss_balance_review)
-def _balance_review(path, reviewed_revision, rows, changes, differences, key, generation_key):
+def _balance_review(path, reviewed_revision, journal_revision, rows, changes, differences, key, generation_key):
     changed_ids = {position_id for position_id, *_ in differences}
     unchanged = len(rows) - len(changed_ids)
     st.write(format_message('{changed_ids_count} changed · {unchanged} unchanged',
@@ -114,13 +146,14 @@ def _balance_review(path, reviewed_revision, rows, changes, differences, key, ge
         frame = pd.DataFrame(entries)
         shown = frame.style.format({'Field': tr}) if preferences().language != 'en' else frame
         st.dataframe(shown, hide_index=True, width='stretch', column_config=column_labels(*frame.columns))
-    st.caption(tr('Saving records every displayed holding in the replacement snapshot, including unchanged rows.'))
+    st.caption(tr('Only changed rows are saved. A later balance restarts performance and replaces the remaining lots. Cash stays unchanged.'))
     with st.container(horizontal=True):
         if st.button(tr('Save replacement balances'), type='primary'):
             try:
                 from portfolio_app.workspace.workspace_lock import workspace_lock
                 with workspace_lock(path.parent):
-                    patch_holdings(path, changes, expected_revision=reviewed_revision, replacement=True)
+                    patch_holdings(path, changes, expected_revision=reviewed_revision, replacement=True,
+                                   expected_journal_revision=journal_revision)
             except (DataError, OSError) as exc:
                 st.error(tr(str(exc)))
             else:

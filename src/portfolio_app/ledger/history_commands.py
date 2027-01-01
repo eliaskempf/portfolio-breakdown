@@ -6,7 +6,6 @@ from pathlib import Path
 from uuid import NAMESPACE_URL, uuid4, uuid5
 
 from portfolio_app.ledger.account_journal import load_journal, save_journal, replay
-from portfolio_app.portfolio.actual_portfolio import freeze_position_keys
 from portfolio_app.performance.cost_basis import stored_snapshot
 from portfolio_app.portfolio.holdings import DataError
 from portfolio_app.portfolio.positions import read_snapshot
@@ -113,7 +112,11 @@ def _balance_comparisons(journal, holdings, positions, before, after, target, hi
     current = effective_holdings(holdings, journal.securities, security_state=before).set_index('position_id')
     states = after.positions
     comparisons = []
-    for identity in sorted(positions):
+    # A corrected upstream lot can change an unchanged transfer's destination,
+    # even through several transfers. Compare the already replayed states.
+    downstream = {key for key, state in after.positions.items()
+                  if key in before.positions and before.positions[key] != state and key in current.index}
+    for identity in sorted(set(positions) | downstream):
         if identity not in current.index or identity not in states:
             raise DataError('Every affected holding needs an explicit starting balance before applying.')
         row, state = current.loc[identity], states[identity]
@@ -135,12 +138,13 @@ def _balance_comparisons(journal, holdings, positions, before, after, target, hi
 
 def record_reviews(proposed, positions, comparison_date, *, resolution='accept'):
     """Shared audit record of the balances accepted during application."""
-    from portfolio_app.ledger.security_history import security_history_fingerprint
+    from portfolio_app.ledger.security_history import review_dependencies, security_history_fingerprint
+    dependencies = review_dependencies(proposed)
     books = []
     for book in proposed.securities:
         if book.position_id in positions:
             review = HistoryReview(uuid4().hex, book.active_ids, comparison_date, resolution,
-                facts_fingerprint=security_history_fingerprint(proposed, book.position_id))
+                facts_fingerprint=security_history_fingerprint(proposed, book.position_id, dependencies=dependencies))
             book = replace(book, reviews=(*book.reviews, review))
         books.append(book)
     return replace(proposed, securities=tuple(books))
@@ -201,21 +205,25 @@ def save_history(directory, book, *, expected_journal_revision, expected_holding
             before, after = replay(journal), replay(proposed)
             if (before.cash, before.unknown_cash) != (after.cash, after.unknown_cash) and not accept_cash_change:
                 raise DataError('Review and accept the linked cash changes before activation.')
+            touched.update(item['position_id'] for item in comparisons)
             proposed = record_reviews(proposed, touched, date.today().isoformat(), resolution=resolution)
-        snapshot = freeze_position_keys(directory, snapshot.revision)
         effective_holdings(snapshot.holdings, proposed.securities)
-        save_journal(directory, proposed, revision)
+        if 'position_key' not in snapshot.holdings:
+            from portfolio_app.portfolio.actual_portfolio import position_keys_content
+            from portfolio_app.ledger.history_publication import publish_positions_and_history
+            content = position_keys_content(directory/'holdings.csv', snapshot)
+            publish_positions_and_history(directory, content, proposed, snapshot.revision, revision)
+        else:
+            save_journal(directory, proposed, revision)
         return proposed
 
 
-def automatic_opening(event):
-    return event.kind == 'opening' and event.source == 'holding_snapshot' and not event.replaces
-
-
 def covered_snapshots(records):
-    """Automatic openings include the trades through their end-of-day date."""
+    """A confirmed closing inventory already includes trades through its date."""
     first_trade = min((e.date for e in records if e.kind in ('buy', 'sell') and e.date), default=None)
-    return {e.id for e in records if automatic_opening(e) and first_trade and first_trade <= e.date}
+    from portfolio_app.ledger.security_history import CONFIRMED_SOURCES
+    return {e.id for e in records if e.kind == 'opening' and e.source in CONFIRMED_SOURCES
+            and first_trade and first_trade <= e.date}
 
 
 def reconstruction_candidate(book, selected_ids, *, starts_at_zero=False):
@@ -252,7 +260,7 @@ def reconstruction_candidate(book, selected_ids, *, starts_at_zero=False):
     return replace(candidate, active_ids=(opening.id, *candidate.active_ids))
 
 
-def correct_transaction(book, event_id, **changes):
+def correct_transaction(book, event_id, *, correction_id=None, **changes):
     """Retain an editable correction; selected authority changes only on review."""
     from portfolio_app.ledger.security_history import append_evidence
     original = next((e for e in book.records if e.id == event_id), None)
@@ -279,7 +287,9 @@ def correct_transaction(book, event_id, **changes):
         raise DataError('This starting balance has individual lots. Edit those lots in the advanced editor before changing its quantity or cost.')
     if balance_changed and original.costs and 'costs' not in changes:
         candidate = replace(candidate, costs=())
-    return append_evidence(book, (replace(candidate, id=uuid4().hex, replaces=original.id),))
+    if any(p.get('date', '') > candidate.date for p in candidate.costs) and candidate.kind in ('opening', 'checkpoint'):
+        raise DataError('The holding date precedes a recorded cost. Check the starting balance.')
+    return append_evidence(book, (replace(candidate, id=correction_id or uuid4().hex, replaces=original.id),))
 
 
 def remove_transactions(book, event_ids):
