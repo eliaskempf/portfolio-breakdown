@@ -97,7 +97,9 @@ def _history(directory, journal, strategy, result, marks, currency, key, *, onli
                 groups.setdefault(contract.listing, []).append((contract, leg.balance.quantity))
 
     controls = st.container(horizontal=True, horizontal_alignment="distribute", vertical_alignment="center")
+    listed = [(c, n) for legs in groups.values() for c, n in legs if c.provider_symbol]
     if groups:
+        modes = ["Holdings", "Price", "Underlying"] if listed else ["Holdings", "Underlying"]
         mode_key = key + "mode"
         if mode_key not in st.session_state:
             closes = index_observations(observation_snapshot(directory)[0]).price_dates
@@ -111,7 +113,7 @@ def _history(directory, journal, strategy, result, marks, currency, key, *, onli
             st.session_state[mode_key] = "Holdings" if dated else "Underlying"
         mode = controls.segmented_control(
             tr("History type"),
-            ["Holdings", "Underlying"],
+            modes,
             format_func=option_labels(),
             required=True,
             key=mode_key,
@@ -125,7 +127,43 @@ def _history(directory, journal, strategy, result, marks, currency, key, *, onli
         on_click=st.session_state.__setitem__,
         args=(key + "action", "Performance"),
     )
-    if mode == "Underlying":
+    if mode == "Price":
+        from portfolio_app.derivatives.option_price_history import OptionPriceHistory
+        from portfolio_app.market.market_data import history_for
+
+        choices = {c.id: c.label for c, _ in listed}
+        if (
+            len(listed) > 1
+            and len(listed) == sum(map(len, groups.values()))
+            and len({c.multiplier for c, _ in listed}) == 1
+        ):
+            choices = {"": tr("Strategy"), **choices}
+        selected = (
+            next(iter(choices))
+            if len(choices) == 1
+            else st.selectbox(tr("Contract"), list(choices), format_func=choices.get, key=key + "price_leg")
+        )
+        legs = tuple((c, 1) for c, _ in listed if c.id == selected) if selected else tuple(listed)
+        active = _position_view_guard(strategy.performance_id, include_view=False)
+        render_market_history(
+            strategy.id,
+            directory,
+            key=key + "price_",
+            compact=True,
+            heading="",
+            expected_currency=strategy.currency,
+            native_only=True,
+            service=OptionPriceHistory(history_for(directory), legs),
+            overlay=lambda fig: fig.update_traces(mode="lines+markers", marker_size=4),
+            is_active=lambda: active() and st.session_state.get(mode_key) == "Price",
+        )
+        if not selected:
+            st.caption(
+                tr(
+                    "Premium per unit at the current leg ratio. Only dates with a close for every leg are shown."
+                )
+            )
+    elif mode == "Underlying":
         listing = (
             next(iter(groups))
             if len(groups) == 1

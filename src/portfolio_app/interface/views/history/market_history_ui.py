@@ -12,7 +12,7 @@ from portfolio_app.interface.shared.render_sections import render_sections
 from portfolio_app.interface.shared.charts import chart_config, style_figure, PALETTE
 from portfolio_app.interface.shared.currency_display import reporting_currency
 from portfolio_app.market.history import HistoryResult, HistoryService, DemoHistoryProvider, PERIODS
-from portfolio_app.market.market_data import BackgroundHistory, history_for
+from portfolio_app.market.market_data import history_for
 
 
 @dataclass
@@ -35,7 +35,7 @@ def render_market_history(ticker, data_dir, *, key, demo=False, manual=False,
     if service is None:
         service = HistoryService(DemoHistoryProvider(data_dir), data_dir / '.cache' / 'history') if demo else history_for(data_dir)
     def quote(symbol, period, **options):
-        if isinstance(service, BackgroundHistory):
+        if hasattr(service, 'snapshot'):
             return service.snapshot(symbol, period, **options)
         result = service.get(symbol, period, **options)
         return result, not demo and service.pending(symbol, period)
@@ -119,7 +119,7 @@ def render_market_history(ticker, data_dir, *, key, demo=False, manual=False,
             elif result.note and (not compact or result.status not in {'fresh', 'cached'}):
                 failed = result.status == 'stale' or ((reference_source or expected_currency) and result.status == 'unavailable' and not reading.pending)
                 message = details['market_note'].warning if failed else details['market_note'].info
-                message(tr(result.note) if reference_source else result.note)
+                message(tr(result.note) if reference_source or native_only else result.note)
             with details['market_refresh']:
                 if reading.pending:
                     st.caption(tr('Updating market-price history in the background…'))

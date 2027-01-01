@@ -16004,3 +16004,18 @@ msgstr "Für den Verlauf werden mindestens zwei Positionswerte mit Datum benöti
 
 msgid "Gaps indicate missing prices or exchange rates."
 msgstr "Lücken zeigen fehlende Kurse oder Wechselkurse an."
+
+msgid "Contract price history is unavailable in the required currency."
+msgstr "Für die benötigte Währung fehlen historische Kontraktpreise."
+
+msgid "No matching closing dates for the selected contracts."
+msgstr "Für die ausgewählten Kontrakte gibt es keine gemeinsamen Schlusskurse."
+
+msgid "Premium per unit at the current leg ratio. Only dates with a close for every leg are shown."
+msgstr "Prämie je Einheit im aktuellen Kontraktverhältnis. Angezeigt werden nur Tage mit Schlusskursen für alle Beine."
+
+msgid "Showing saved contract prices."
+msgstr "Gespeicherte Kontraktpreise werden angezeigt."
+
+msgid "Loading market prices…"
+msgstr "Marktpreise werden geladen…"
