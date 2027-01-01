@@ -1,5 +1,5 @@
 """One actionable history checklist inside the existing Positions views."""
-from portfolio_app.interface.shared.language import format_message, tr
+from portfolio_app.interface.shared.language import tr
 from datetime import date
 from hashlib import sha256
 
@@ -113,7 +113,7 @@ def _render_history_status_list(path, snapshot, holdings, journal, observations,
                          market=item.market, money_weighted=item.money_weighted, time_weighted=item.time_weighted, freshness=item.freshness, action=tr('Strategy details') if item.position_id in options else item.action, explanation=((f'Checked {item.start} – {item.end}. ' if item.start else '')+' '.join(explanations))))
         if children and item.position_id in children:
             legs = children[item.position_id]
-            rows[-1].update(openOnSelect=True, groupLabel=format_message('{count} legs', count=len(legs)))
+            rows[-1]['openOnSelect'] = True
             for leg in legs:
                 details[leg['id']] = item
     if not rows:
@@ -126,7 +126,7 @@ def _render_history_status_list(path, snapshot, holdings, journal, observations,
         st.session_state['position_edit_open_request'] = dict(event, context=list_context(path), revision=snapshot.revision, history_target=item.target, history_screen=item.screen)
         from portfolio_app.interface.shared.dialog_runtime import route_position_callback
         route_position_callback()
-    columns = [ListColumn('name', 'Position', translate_label=True), ListColumn('transactions', 'Transactions', tooltip='explanation', translate_label=True),
+    columns = [ListColumn('name', 'Position', wrap=True, translate_label=True), ListColumn('transactions', 'Transactions', tooltip='explanation', translate_label=True),
                ListColumn('market', 'Market data', tooltip='explanation', translate_label=True),
                ListColumn('money_weighted', 'Annualized', tooltip='explanation', translate_label=True),
                ListColumn('time_weighted', 'TWR', tooltip='explanation', translate_label=True),

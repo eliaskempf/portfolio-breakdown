@@ -84,12 +84,21 @@ def _payoff(legs, cash, *, shares=0, cost=0.0):
     st.plotly_chart(plot, width='stretch')
 
 
-def analyse(result, quotes):
+def strategy_payoff(result):
     active = [x for x in result.legs if x.balance.quantity]
     if result.transfer_pending:
         st.warning(tr('Missing share transfer price.'))
     else:
         _payoff([(x.balance.contract, x.balance.quantity) for x in active], result.net_cash)
+
+
+def analyse(result, quotes):
+    strategy_payoff(result)
+    strategy_greeks(result, quotes)
+
+
+def strategy_greeks(result, quotes):
+    active = [x for x in result.legs if x.balance.quantity]
     rows = []
     for x in active:
         c = x.balance.contract
@@ -240,6 +249,10 @@ def performance(directory, journal, strategy, key, result, marks, *, online=True
             ),
             hide_index=True,
         )
+    transactions(journal, strategy, (e for e in history.events if days[0] <= e.date <= days[-1]), contract_id)
+
+
+def transactions(journal, strategy, events, contract_id=None):
     contracts = {c.id: c for c in journal.option_series}
     st.dataframe(
         [
@@ -252,8 +265,7 @@ def performance(directory, journal, strategy, key, result, marks, *, online=True
                 tr('Fees'): amount(sum(f.fee for f in e.fills)),
                 tr('Taxes'): amount(sum(f.tax for f in e.fills)),
             }
-            for e in history.events
-            if days[0] <= e.date <= days[-1]
+            for e in events
         ],
         hide_index=True,
     )

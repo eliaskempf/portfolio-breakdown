@@ -103,6 +103,7 @@ def option_figures(journal, state, rows, target, historical):
                 name=f'{leg.strategy.name} · {leg.contract.label}' if len(legs) > 1 else name,
                 option_strategy_name=name, option_units=units, option_leg_count=len(legs),
                 option_contract=leg.contract.label, option_gain=gain, option_return=pct,
+                option_opening_debit=float(basis) if basis is not None else None,
                 option_missing_fx=net[key] is None, option_transfer_pending=cash.transfer_pending,
                 cost_basis_reporting=cost, unrealized_gain_reporting=unrealized,
                 return_pct=100 * unrealized / cost if unrealized is not None and cost > 0 else None,

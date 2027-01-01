@@ -28,6 +28,7 @@ class _MarketReading:
 def render_market_history(ticker, data_dir, *, key, demo=False, manual=False,
                           heading='Market-price history', index_points=False, is_active=None, reference_source=None,
                           expected_currency=None, native_currency=None, service=None, compact=False, render_details=None,
+                          native_only=False, overlay=None,
                           caption='Instrument closing prices in {currency} · Excludes dividend reinvestment · Not your personal return history'):
     if not compact and heading:
         st.markdown(f'**{heading}**')
@@ -41,7 +42,7 @@ def render_market_history(ticker, data_dir, *, key, demo=False, manual=False,
 
     def selectable_currency(source):
         native = source[0].currency or expected_currency or native_currency
-        return native if native and not index_points and native != reporting_currency() else None
+        return native if native and not native_only and not index_points and native != reporting_currency() else None
 
     def read(source, period, history_currency):
         result, pending = source
@@ -78,7 +79,8 @@ def render_market_history(ticker, data_dir, *, key, demo=False, manual=False,
                 ready = None
             source = ready.source if ready is not None else quote(ticker, period, manual=manual)
             native = selectable_currency(source)
-            units = reporting_currency()
+            # Fixed price levels (e.g. option strikes) share the native quote unit.
+            units = (expected_currency or source[0].currency) if native_only else reporting_currency()
             if native:
                 units = st.selectbox(tr('Currency'), [units, native], key=key+'currency_code', width=110,
                     help=tr('Chart currency. Conversion uses historical exchange rates.'))
@@ -90,7 +92,7 @@ def render_market_history(ticker, data_dir, *, key, demo=False, manual=False,
         sections = render_sections(key, 'market_plot', 'market_description', 'market_status')
         if result.prices:
             with sections['market_plot']:
-                _draw_prices(result, index_points)
+                _draw_prices(result, index_points, overlay=overlay)
             if not compact:
                 sections['market_description'].caption(caption.format(currency=result.currency))
 
@@ -169,11 +171,13 @@ def render_market_history(ticker, data_dir, *, key, demo=False, manual=False,
     return market_result()
 
 
-def _draw_prices(result, index_points):
+def _draw_prices(result, index_points, *, overlay=None):
     units = 'Index points' if index_points else result.currency
     figure = style_figure(go.Figure(go.Scatter(x=result.dates, y=result.prices, mode='lines',
         name='Price', line=dict(color=PALETTE[0], width=2.5), hovertemplate='Price: %{y:,.2f} '+units+'<extra></extra>')))
     figure.update_layout(height=340, yaxis_title=units, margin=dict(l=0, r=0, t=12, b=0))
+    if overlay:
+        overlay(figure)
     if not index_points:
         money_history_axes(figure, result.currency)
     st.plotly_chart(chart_hover(figure), width='stretch', config=chart_config())

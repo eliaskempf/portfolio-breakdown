@@ -332,7 +332,7 @@ def review(directory, snapshot, revision, before, journal, strategy, *, adding=F
             save_journal(directory, journal, revision)
         st.session_state.option_saved = True
         if in_dialog:
-            st.session_state.position_edit_option_request = ('Analysis', None)
+            st.session_state.position_edit_option_request = ('History', None)
         else:
             st.session_state.update(option_requested=strategy.id, option_return_to_positions=True)
         if adding:

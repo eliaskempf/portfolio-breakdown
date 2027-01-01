@@ -7,6 +7,15 @@ from portfolio_app.interface.shared.currency_display import money, reporting_cur
 from portfolio_app.interface.shared.number_format import annualized_qualifiers, return_metric
 
 
+def position_metrics(value, gain, *, currency=None, help=None):
+    first, second, third = st.columns([2, 1, 1])
+    with first.container(key='position_summary_value'):
+        st.metric('Position value', money(value, currency=currency), delta=money(gain, signed=True, currency=currency),
+                  delta_color='normal' if gain is not None and gain == gain and gain != 0 else 'off',
+                  delta_arrow='off', help=help)
+    return first, second, third
+
+
 def render_position_summary(row, directory, journal, *, has_history, input_revisions=None, demo=False, is_active=None):
     from portfolio_app.interface.views.history.history_ui import prepared_history_view, prepared_history_calculation
     from portfolio_app.performance.history_observations import FILE, HistoryScope
@@ -71,11 +80,8 @@ def render_position_summary(row, directory, journal, *, has_history, input_revis
                 reasons = readable_reasons(directory, journal, scope, full.money_weighted_reasons)
                 return_help += ' ' + brief_reasons(reasons)
         with st.container(key='position_summary'):
-            first, second, third = st.columns([2, 1, 1])
-            with first.container(key='position_summary_value'):
-                st.metric('Position value', money(value), delta=money(gain, signed=True),
-                    delta_color='normal' if gain is not None and gain == gain and gain != 0 else 'off',
-                    delta_arrow='off', help='Current position value. Gain uses the same personal accounting basis in both history modes. '+gain_help)
+            first, second, third = position_metrics(value, gain,
+                help='Current position value. Gain uses the same personal accounting basis in both history modes. '+gain_help)
             if gain_note:
                 first.caption(gain_note, help=gain_help)
             second.metric('Invested capital', money(capital), help=capital_help)

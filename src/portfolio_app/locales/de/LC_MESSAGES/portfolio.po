@@ -15993,5 +15993,14 @@ msgstr "Der Strategiegewinn umfasst alle Geschäfte. Die Rendite erfordert eine 
 msgid "Estimated TWR uses recorded option premiums where closing prices were missing."
 msgstr "Für die geschätzte TWR werden bei fehlenden Schlusskursen die erfassten Optionsprämien verwendet."
 
-msgid "{count} legs"
-msgstr "{count} Beine"
+msgid "Opening debit"
+msgstr "Anfangsbelastung"
+
+msgid "Greeks"
+msgstr "Griechen"
+
+msgid "A history chart needs at least two dated position values."
+msgstr "Für den Verlauf werden mindestens zwei Positionswerte mit Datum benötigt."
+
+msgid "Gaps indicate missing prices or exchange rates."
+msgstr "Lücken zeigen fehlende Kurse oder Wechselkurse an."

@@ -83,25 +83,22 @@ def _render(directory, snapshot, allocation, demo, exposure, valued, funds, deta
     if any(x.strategy_id == identity for x in state.pending.values()):
         views['Receive'] = tr('Post cash')
     if detail_id:
-        action = _detail_controls(title, views, key)
-        value, gain, debit = st.columns(3)
-        value.metric(tr('Value') + ' · ' + result.currency, amount(result.value))
-        gain.metric(tr('Gain') + ' · ' + result.currency, amount(result.gain))
-        debit.metric(tr('Return on opening debit'), percent(result.return_on_debit))
+        from portfolio_app.interface.views.derivatives.option_position_ui import position_view
+
+        action = position_view(directory, title, strategy, result, valued, journal, marks, quotes, views, key, online=not demo)
+        if not action:
+            return
     else:
         st.markdown('**' + strategy.name + ' · ' + strategy.currency + '**')
-    if not strategy.account_id:
-        st.caption(tr('Cash account') + ' · ' + tr('Not tracked'))
-    totals = [
-        f'{tr("Realized")} {amount(result.realized)}',
-        f'{tr("Unrealized")} {amount(result.unrealized)}',
-        f'{tr("Fees")} {amount(result.fees)}',
-        f'{tr("Taxes")} {amount(result.taxes)}',
-    ]
-    if not detail_id:
-        totals.append(f'{tr("Return on opening debit")} {percent(result.return_on_debit)}')
-    st.caption(' · '.join(totals))
-    if not detail_id:
+        if not strategy.account_id:
+            st.caption(tr('Cash account') + ' · ' + tr('Not tracked'))
+        st.caption(' · '.join([
+            f'{tr("Realized")} {amount(result.realized)}',
+            f'{tr("Unrealized")} {amount(result.unrealized)}',
+            f'{tr("Fees")} {amount(result.fees)}',
+            f'{tr("Taxes")} {amount(result.taxes)}',
+            f'{tr("Return on opening debit")} {percent(result.return_on_debit)}',
+        ]))
         action = st.selectbox(
             tr('Strategy details'), list(views), format_func=views.get, key=key + 'view' + identity
         )
@@ -183,31 +180,3 @@ def _strategy_picker(snapshot, allocation, exposure, valued, funds, results, jou
         st.button(label, key=key + 'row' + identity, on_click=_select, args=(identity,), width='stretch')
     identity = st.session_state.get(key + 'selection')
     return identity if identity in results else next(iter(results))
-
-
-def _detail_controls(title, views, key):
-    from portfolio_app.interface.shared.command_menu import command_menu
-    from portfolio_app.interface.views.positions.position_detail import position_header
-
-    tabs = ['Analysis', 'Performance', 'Evidence']
-    if request := st.session_state.pop('position_edit_option_request', None):
-        view, period = request
-        st.session_state[key + 'action'] = None if view in tabs else view
-        st.session_state[key + 'tab'] = view if view in tabs else 'Analysis'
-        if period:
-            st.session_state['option_requested_dates'] = period
-    actions = position_header(title)
-    current = st.session_state.get(key + 'action')
-    if current in views:
-        actions.button(tr('Back'), icon=':material/arrow_back:', key=key + 'back',
-                       on_click=st.session_state.pop, args=(key + 'action', None))
-        st.subheader(views[current])
-        return current
-
-    with actions, command_menu(tr('Actions'), key='option_position_actions'):
-        for action, label in views.items():
-            if action not in tabs:
-                st.button(label, width='stretch', key=key + 'choose_' + action,
-                          on_click=st.session_state.__setitem__, args=(key + 'action', action))
-    return st.segmented_control(tr('Position detail view'), tabs, format_func=views.get,
-                                key=key + 'tab', required=True, label_visibility='collapsed') or 'Analysis'

@@ -270,17 +270,51 @@ def exercise_options(page, root):
     settle(page)
     playwright.expect(dialog).to_be_visible()
     playwright.expect(dialog).to_contain_text('Synthetic spread')
-    playwright.expect(dialog).to_contain_text('1,200.00')
-    playwright.expect(dialog.get_by_role('radio', name='Legs & payoff')).to_be_checked()
-    dialog.get_by_role('radio', name='Performance', exact=True).click()
+    playwright.expect(dialog.get_by_role('radio', name='History', exact=True)).to_be_checked()
+    summary = dialog.locator('.st-key-position_summary')
+    playwright.expect(summary).to_contain_text('€2,880.00')
+    playwright.expect(summary).to_contain_text('Opening debit')
+    playwright.expect(dialog.get_by_role('radio', name='Underlying', exact=True)).to_be_checked()
+    plot = dialog.locator('.js-plotly-plot')
+    playwright.expect(plot).to_contain_text('400 · Long call', timeout=12000)
+    playwright.expect(plot).to_contain_text('450 · Short call')
+    assert plot.evaluate("p => [p.data[0].name, p._fullLayout.yaxis.tickprefix]") == ['SYN', '$']
+    assert plot.evaluate("p => p.layout.shapes.map(s => s.y0)") == [400, 450]
+    dialog.get_by_role('radio', name='Holdings', exact=True).click()
     settle(page)
-    playwright.expect(dialog).to_contain_text('60.00%')
+    playwright.expect(plot).to_have_count(0)
+    playwright.expect(dialog).not_to_contain_text('Max profit')
+    playwright.expect(dialog).not_to_contain_text('Realized')
+    for tab, expected in [('Key metrics', 'Max profit'), ('Transactions', 'Contract'), ('Details', 'Realized')]:
+        dialog.get_by_role('radio', name=tab, exact=True).click()
+        settle(page)
+        if tab == 'Transactions':
+            playwright.expect(dialog.get_by_test_id('stDataFrame')).to_have_count(1)
+        else:
+            playwright.expect(dialog).to_contain_text(expected)
     dialog.get_by_role('button', name='Close', exact=True).first.click()
     playwright.expect(dialog).to_be_hidden()
     settle(page)
     playwright.expect(children).to_have_count(2)
     page.get_by_role('button', name='Collapse Synthetic spread', exact=True).click()
-    playwright.expect(expand).to_contain_text('2 legs')
+    playwright.expect(expand).to_have_text('▸')
+    click('Overview')
+    overview = page.locator('tr[data-position-id^="leg:"]').first
+    playwright.expect(overview).to_be_visible()
+    # Long terms and even unbroken custom labels must fit without clipping the amounts.
+    overview.evaluate('''row => {
+        const label = row.querySelector('.hierarchy-label > span:last-child');
+        label.firstChild.textContent = 'Synthetic vertical spread · ' + 'ABC'.repeat(50);
+    }''')
+    assert overview.evaluate('''row => {
+        const box = row.closest('.scroll');
+        return box.scrollWidth <= box.clientWidth && row.cells[0].scrollWidth <= row.cells[0].clientWidth;
+    }''')
+    overview.click()
+    settle(page)
+    playwright.expect(dialog.get_by_role('radio', name='History', exact=True)).to_be_checked()
+    dialog.get_by_role('button', name='Close', exact=True).first.click()
+    settle(page)
     click('Exposure')
     content('Exposure view')
     click('Positions')
@@ -320,7 +354,7 @@ def exercise_options(page, root):
     click('Synthetic spread')
     content('Performance period')
     content('1,200.00')
-    playwright.expect(dialog.get_by_role('radio', name='Performance', exact=True)).to_be_checked()
+    playwright.expect(dialog.get_by_role('button', name='Back', exact=True)).to_be_visible()
     dialog.get_by_role('button', name='Close', exact=True).first.click()
     playwright.expect(dialog).to_be_hidden()
     settle(page)
@@ -339,6 +373,11 @@ def test_option_review_mark_close_reload(tmp_path):
     script.write_text(
         'from pathlib import Path\nfrom portfolio_app.interface.ui import render_app\n'
         'from portfolio_app.market.prices import PriceService, StaticProvider\n'
+        'from portfolio_app.market.history import HistoryResult, YahooHistoryProvider\n'
+        'YahooHistoryProvider.history = lambda self, ticker, period: HistoryResult('
+        '("2025-01-03", "2025-01-06"), (410., 420.), "USD", "fresh")\n'
+        'from portfolio_app.market.fx import HistoricalFX, DatedRate\n'
+        'HistoricalFX.cached = lambda self, source, target, day: (DatedRate(.90, day, "Synthetic"), False)\n'
         'from portfolio_app.market.instruments import Instrument, InstrumentSearch\n'
         'from portfolio_app.market.option_market import NY, YahooOptions\n'
         f'{inspect.getsource(listed_chain)}\n'

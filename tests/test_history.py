@@ -409,3 +409,31 @@ def test_history_reuses_path_revision_when_handle_reports_different_ctime(tmp_pa
             result, due = reader.cached('INVENTED', 'Max')
             assert not due and result.prices == (price,)
     assert loads == 2
+
+
+def test_native_price_overlay_rejects_mismatched_history_currency(tmp_path):
+    from streamlit.testing.v1 import AppTest
+    app = AppTest.from_string("""
+from pathlib import Path
+import streamlit as st
+from portfolio_app.market.history import HistoryResult
+from portfolio_app.interface.views.history.market_history_ui import render_market_history
+
+class Provider:
+    def pending(self, ticker, period):
+        return False
+
+    def get(self, ticker, period, **options):
+        return HistoryResult(('2025-01-02', '2025-01-03'), (40., 42.), 'EUR', 'fresh')
+
+def overlay(figure):
+    raise AssertionError('Cannot overlay USD strikes on EUR closes')
+
+root = Path(st.session_state.directory)
+render_market_history('INVENTED', root, key='native_', service=Provider(),
+                      native_only=True, expected_currency='USD', overlay=overlay)
+""", default_timeout=10)
+    app.session_state.directory = str(tmp_path)
+    app.run()
+    assert not app.exception and not app.get('plotly_chart') and not app.selectbox
+    assert any('unexpected currency' in item.value for item in app.warning)

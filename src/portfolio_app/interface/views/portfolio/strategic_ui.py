@@ -446,7 +446,7 @@ def render_strategic_overview(valued, config, *, open_position=None, percent=Fal
                     if row['position_id']:
                         positions[row['id']] = row['position_id']
                         if contracts := legs.get(row['position_id']):
-                            row.update(openOnSelect=True, groupLabel=format_message('{count} legs', count=len(contracts)))
+                            row['openOnSelect'] = True
                             children[row['id']] = contracts
                             positions.update({leg['id']: leg['position_id'] for leg in contracts})
                     if not flat and row['parent_id']:
@@ -460,7 +460,7 @@ def render_strategic_overview(valued, config, *, open_position=None, percent=Fal
                     elif pid and open_position:
                         open_position(pid)
                 render_list(roots, [ListColumn(column, 'Investment' if flat and column == 'Category' else f'% of {scope}' if column == 'Current (%)' else column,
-                            tooltip='Row details' if column == 'Category' else '',
+                            wrap=column == 'Category', tooltip='Row details' if column == 'Category' else '',
                             secondary=('Assigned category' if flat else 'Account') if column == 'Category' else '',
                             help=target_help.get(column, column_help(column, scope=scope)), numeric=column not in {'Category', 'Status', 'Assigned category', 'Account'}, signed=column in {'Gap', 'Gap (pp)'}, color_signed=False) for column in columns],
                             key='strategic_allocation_table', context=f'{position_context}_{bucket}_{measure}_{flat}',

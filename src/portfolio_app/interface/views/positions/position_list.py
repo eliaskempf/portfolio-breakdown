@@ -90,8 +90,7 @@ def strategy_rows(holdings, rows, *, percent=False):
                 children.append(dict(item, id='contract:' + item['id'], name=label, title=label,
                                      note=tr('Open contracts only. A net premium may have no individual fill prices.')))
             first.update(name=info.option_strategy_name, fullName=' · '.join(child['name'] for child in children),
-                         quantity=info.get('option_units'), optionCombination=True, products=children,
-                         groupLabel=format_message('{count} legs', count=len(children)))
+                         quantity=info.get('option_units'), optionCombination=True, products=children)
             for field in ('value', 'allocation', 'exposure'):
                 values = [item[field] for item in items]
                 first[field] = sum(values) if None not in values else None
@@ -246,7 +245,7 @@ def _render_table(rows, columns, *, context, revision, on_open, interactive=True
     column_specs = [ListColumn(field, money_label(tr(label)) if field in {'value', 'gainReporting', 'exposure'} or (field == 'gain' and label == 'Gain') else tr(label), numeric=field in numeric or field.startswith('metric_'), decimals=10 if field == 'quantity' else 2,
                               signed=field in {'gainReporting', 'metric_revenue_growth', 'metric_earnings_growth'} or (field == 'gain' and label == 'Gain'),
                               directional=field == 'returnPct' or (field == 'gain' and label == 'Return (%)'),
-                              secondary='valuationLabel' if field == 'name' else '',
+                              wrap=field == 'name', secondary='valuationLabel' if field == 'name' else '',
                               secondary_help='valuationDetail' if field == 'name' else '',
                               secondary_compact='valuationCompact' if field == 'name' else '',
                               display=field + '_display' if field == 'name' or field.startswith('metric_') else '',

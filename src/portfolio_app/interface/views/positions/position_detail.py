@@ -24,6 +24,14 @@ def position_header(title):
         return st.container(horizontal=True, width='content', gap='small')
 
 
+POSITION_VIEWS = ['History', 'Key metrics', 'Transactions', 'Details']
+
+
+def position_tabs(key):
+    return st.segmented_control(tr('Position detail view'), POSITION_VIEWS, format_func=option_labels(),
+                                default='History', required=True, key=key, label_visibility='collapsed') or 'History'
+
+
 def render_position_detail(row, data_dir, *, demo=False, allocation=None, on_edit=None, funds=(),
                            input_revisions=None, checked_journal=None, qualified_name=None):
     actions = position_header(qualified_name or instrument_name(row))
@@ -43,11 +51,9 @@ def render_position_detail(row, data_dir, *, demo=False, allocation=None, on_edi
         # A journal was published between selecting the effective row and opening it.
         st.rerun()
     view_key = f'position_edit_detail_view_{row.position_id}'
-    views = ['History', 'Key metrics', 'Transactions', 'Details']
     if st.session_state.get(view_key) == 'Price history':
         st.session_state[view_key] = 'History'
-    view = st.segmented_control(tr('Position detail view'), views, format_func=option_labels(),
-        default='History', required=True, key=view_key, label_visibility='collapsed') or views[0]
+    view = position_tabs(view_key)
     from portfolio_app.performance.position_summary import render_position_summary
     view_guard = partial(_position_view_guard, row.position_id, checked_journal=checked_journal)
     headline_repairs = render_position_summary(row, data_dir, journal, has_history=has_history, demo=demo, input_revisions=input_revisions,
@@ -55,7 +61,7 @@ def render_position_detail(row, data_dir, *, demo=False, allocation=None, on_edi
     # The browser changes the radio before Python switches views. Remove the
     # outgoing panel from layout and hit testing as soon as the user selects
     # another view. Incoming controls can appear as soon as they are rendered.
-    panels = {name: 'position_active_'+name.replace(' ', '_') for name in views}
+    panels = {name: 'position_active_'+name.replace(' ', '_') for name in POSITION_VIEWS}
     rules = []
     for index, panel in enumerate(panels.values(), 1):
         selected = f'[class*="st-key-position_edit_detail_view_"] [role="radio"]:nth-of-type({index})[aria-checked="true"]'

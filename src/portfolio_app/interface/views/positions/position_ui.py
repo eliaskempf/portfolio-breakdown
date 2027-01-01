@@ -53,7 +53,7 @@ def request_position(position_id, *, editing=False, local=True):
 def request_option_position(strategy, *, editing=False, period=None):
     """Use the same modal host for a strategy, either leg and closed trades."""
     request_position(strategy.performance_id, local=False)
-    view = 'Performance' if period else 'Adjust' if editing else 'Analysis'
+    view = 'Performance' if period else 'Adjust' if editing else 'History'
     st.session_state.position_edit_option_request = (view, period)
     st.session_state.pop('position_edit_option_review', None)
     from portfolio_app.interface.shared.dialog_runtime import route_position_callback
@@ -73,8 +73,7 @@ def _consume_position_event(path, snapshot, journal=None):
             from portfolio_app.interface.shared.input_cache import current_account_state
             state = current_account_state(path.parent, journal, snapshot.holdings.attrs.get('history_journal_revision'))
             if leg := next((b for b in state.options.values() if b.id == identity), None):
-                request_option_position(leg.strategy, editing=event.get('action') == 'edit',
-                                        period=(None, None) if event.get('history_target') else None)
+                request_option_position(leg.strategy, editing=event.get('action') == 'edit')
             else:
                 st.warning(tr('This position no longer exists.'))
             return

@@ -92,6 +92,7 @@ def test_reporting_fx_and_history_are_strategy_specific(linked):
 
     frame = valued(store)
     spread = parent(frame)
+    assert frame.loc[frame.instrument_type.eq('option'), 'option_opening_debit'].tolist() == [1800, 1800]
     assert spread['gain'] == pytest.approx(1368) and spread['returnPct'] == pytest.approx(76)
     assert sum(leg['gain'] for leg in spread['products']) == pytest.approx(1368)
     missing = parent(valued(ObservationStore()))
@@ -154,3 +155,19 @@ def test_two_strategies_sharing_a_broker_never_inherit_each_others_results():
     calc = HistoryCalculation(journal, with_quotes)
     assert calc.value(HistoryScope(accounts=(second.performance_id,)), CLOSE, 'USD').amount == 2500
     assert calc.value(HistoryScope(accounts=('broker',)), CLOSE, 'USD').amount == 11700
+
+
+def test_strike_overlay_groups_shared_levels_and_identifies_calendar_legs():
+    import plotly.graph_objects as go
+    from portfolio_app.interface.views.derivatives.option_position_ui import strike_overlay
+
+    figure = go.Figure(go.Scatter(x=[DAY, CLOSE], y=[398., 403.]))
+    later = replace(LOW, expiry='2026-03-20')
+    strike_overlay(figure, listing=LOW.listing, legs=[(HIGH, -1), (LOW, 2), (later, -1)])
+    assert figure.data[0].name == LOW.listing
+    assert list(figure.data[0].y) == [398., 403.]
+    low, high = figure.layout.shapes
+    assert low.y0 == low.y1 == 400 and high.y0 == high.y1 == 450
+    assert 'Long call × 2' in low.name and 'Short call' in low.name
+    assert '2025' in low.name and '2026' in low.name
+    assert 'Short call' in high.name and low.line.dash != high.line.dash
