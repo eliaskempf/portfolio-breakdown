@@ -10,6 +10,7 @@ import math
 import streamlit as st
 from portfolio_app.interface.shared.display_names import ambiguous_position_labels, instrument_name, position_names
 from portfolio_app.interface.shared.list_ui import ListColumn, render_list
+from portfolio_app.derivatives.option_presentation import option_groups
 from portfolio_app.derivatives.futures_presentation import future_summary, future_name
 
 
@@ -75,7 +76,7 @@ def strategy_rows(holdings, rows):
         return rows
     records = {row['id']: row for row in rows}
     omitted = set()
-    for _, legs in holdings.loc[holdings.instrument_type.eq('option')].groupby('strategy_id', sort=False):
+    for legs in option_groups(holdings):
         items = [records[pid] for pid in legs.position_id]
         first = items[0]
         first['openOnSelect'] = True

@@ -42,6 +42,26 @@ def category_labels(config, *, qualify=None):
 
 
 
+def allocation_positions(positions, combinations, *, known_only=False):
+    """Net option legs for display after valuation or exposure projection.
+
+    The first leg links to the strategy. Keep the underlying ledger positions
+    intact for coverage, history, target editing and exposure attribution.
+    """
+    if not combinations:
+        return positions
+    result = positions.set_index('position_id', drop=False)
+    omitted = []
+    for first, members in combinations.items():
+        legs = result.loc[list(members)]
+        result.at[first, 'name'] = legs.option_strategy_name.iloc[0]
+        result.at[first, 'current_value_reporting'] = legs.current_value_reporting.sum(
+            min_count=1 if known_only else len(legs))
+        result.at[first, 'within_bucket_target'] = legs.within_bucket_target.sum(min_count=len(legs))
+        omitted.extend(members[1:])
+    return result.drop(index=omitted).reset_index(drop=True)
+
+
 def bucket_positions(valued: pd.DataFrame, config: Allocation, bucket: str = "") -> pd.DataFrame:
     if not bucket:
         return valued.copy()

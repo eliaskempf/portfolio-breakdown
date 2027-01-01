@@ -88,6 +88,8 @@ Later target edits preserve the choice. The parent chart can show individual inv
 the parent's direct holdings. Click a displayed member to open its subcategory and see the group’s allocation.
 Inside that subcategory, click the investment to open its details.
 
+The allocation chart and table show each multi-leg option strategy once. Capital allocation uses the net market value of its legs. Market exposure uses their net delta-adjusted exposure. Open the strategy to inspect its contracts.
+
 The allocation table shows immediate subcategories alongside directly owned investments.
 Category rows start collapsed. Open a row's chevron to reveal its investments
 and subcategories, slightly indented beneath the combined value and target.

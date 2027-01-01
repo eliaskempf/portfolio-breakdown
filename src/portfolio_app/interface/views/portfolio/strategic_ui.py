@@ -22,7 +22,8 @@ from portfolio_app.interface.shared.list_ui import ListColumn, frame_rows, rende
 from portfolio_app.interface.shared.presentation import value_metric
 from portfolio_app.interface.shared.number_format import percentage, return_percent
 from portfolio_app.performance.performance import position_performance, summarize_performance
-from portfolio_app.portfolio.strategic import allocation_chart_nodes, bucket_paths, category_labels, bucket_positions, strategic_summary, strategic_tree, strategic_performance
+from portfolio_app.derivatives.option_presentation import option_combinations
+from portfolio_app.portfolio.strategic import allocation_positions, allocation_chart_nodes, bucket_paths, category_labels, bucket_positions, strategic_summary, strategic_tree, strategic_performance
 
 
 def render_strategic_overview(valued, config, *, open_position=None, percent=False, on_toggle_gain=None, edit_position=None, position_context="overview", analytics=None, exposure_result=None, future=None, data_dir=None, leverage_enabled=True, open_exposure_targets=None, open_capital_targets=None, invest_in_category=None, current_valued=None, automatic_history=False, show_sold_positions=False, history_holdings=None, journal=None, observation_snapshot=None, input_revisions=None):
@@ -263,8 +264,11 @@ def render_strategic_overview(valued, config, *, open_position=None, percent=Fal
                 scoped_rows = exposure_result.exposures.loc[exposure_result.exposures.source_position_id.isin(plotted_selection.position_id)]
                 render_exposure_coverage(scoped_rows, plotted)
                 st.caption(tr('Chart and Known exposure show only resolved contributions. Total exposure stays unavailable for affected rows.'))
+            combinations = option_combinations(valued)
+            plotted = allocation_positions(plotted, combinations)
+            chart_positions = allocation_positions(chart_positions, combinations, known_only=True) if partial else plotted
             with chart_column:
-                chart_selection = bucket_positions(chart_positions, config, bucket) if partial else plotted_selection
+                chart_selection = bucket_positions(chart_positions, config, bucket) if partial or combinations else plotted_selection
                 values = chart_selection.current_value_reporting
                 signed = values.lt(0).any()
                 has_chart = signed or values.gt(0).any()
@@ -288,7 +292,10 @@ def render_strategic_overview(valued, config, *, open_position=None, percent=Fal
                 elif has_chart:
                     tree = companion_nodes(sort_allocation_nodes(nodes), future)
                     figure = hierarchy_chart(tree, 'Sunburst', preserve_order=True)
-                    reference = allocation_tree if not market and not bucket else strategic_tree(valued, config)
+                    reference = allocation_tree
+                    if market or bucket:
+                        capital = allocation_positions(valued, combinations) if market else plotted
+                        reference = strategic_tree(capital, config)
                     colors = dict(zip(reference.node_id, strategic_colors(reference, config)))
                     position_colors = {json.loads(row.node_id)[2]: colors[row.node_id] for row in reference.itertuples() if row.kind == 'holding'}
                     linked_color = position_colors.get(future.proxy_position_id) if future else None
@@ -371,7 +378,8 @@ def render_strategic_overview(valued, config, *, open_position=None, percent=Fal
                     from portfolio_app.exposure.exposure_target_presentation import TARGET_COLUMN_HELP, render_market_target_summary
                     target_table = render_market_target_summary(exposure_result, config, data_dir, bucket,
                                                                 open_targets=edit_targets if open_exposure_targets is not None else None, controls=target_controls,
-                                                                composition_table=table, open_composition=edit_targets if open_capital_targets is not None else None, flat=flat)
+                                                                composition_table=table, combinations=combinations,
+                                                                open_composition=edit_targets if open_capital_targets is not None else None, flat=flat)
                     if target_table is not None:
                         table = target_table
                         target_help = {**TARGET_COLUMN_HELP, 'Target (%)': 'Saved target share within this scope. A percentage comparison does not require a total exposure multiple.'}
