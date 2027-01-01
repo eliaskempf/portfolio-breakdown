@@ -20,7 +20,8 @@ from urllib.parse import urljoin, urlsplit
 from weakref import WeakValueDictionary
 
 from portfolio_app.market._yahoo_fields import (
-    _details, _has_statistics, _listing_fields, normalize_info, normalize_results as normalize_results, search_evidence,
+    _details, _has_statistics, _listing_fields, check_catalog, normalize_info,
+    normalize_results as normalize_results, search_evidence,
 )
 from portfolio_app.market._yahoo_response import _Chart, _ListingData, _match_terms, _positive_number, _underlying
 from portfolio_app.market.acquisition import (
@@ -320,6 +321,7 @@ class YahooAdapter:
             if not actual and not meta.get('currency'):
                 raise Unavailable(Failure.INCOMPLETE)
             return DailyBars(frame, pair.target, zone=meta.get('exchangeTimezoneName') or '', **identity)
+        check_catalog(symbol, meta, chart=True)
         currency = meta.get('currency') or ''
         venue = meta.get('exchangeName') or ''
         zone = meta.get('exchangeTimezoneName') or ''
@@ -331,6 +333,7 @@ class YahooAdapter:
             price, stamp = None, None
             try:
                 info = ticker.get_info() or {}
+                check_catalog(symbol, info)
                 if (str(info.get('symbol', '')).upper() == symbol.upper()
                         and currency and quote_unit(info.get('currency', '')) == quote_unit(currency)
                         and not (venue and info.get('exchange') and info['exchange'] != venue)):
@@ -365,6 +368,7 @@ class YahooAdapter:
                 raise Unavailable(Failure.INVALID)
             if 'symbol' in raw and (not isinstance(raw['symbol'], str) or raw['symbol'].upper() != key):
                 raise Unavailable(Failure.IDENTITY)
+            check_catalog(key, raw)
             fields = _listing_fields(raw)
             # An SDK may catch an error from a constituent request. Check for
             # a pending denial or expired deadline before publishing anything.

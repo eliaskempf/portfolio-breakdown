@@ -9,6 +9,7 @@ import re
 from urllib.parse import parse_qs, urlsplit
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
+from portfolio_app.market._yahoo_fields import check_catalog
 from portfolio_app.market.acquisition import Failure, Unavailable
 from portfolio_app.market.contracts import Basis
 from portfolio_app.market.currencies import quote_unit
@@ -24,7 +25,7 @@ def _positive_number(value):
 def _match_terms(terms, row):
     # Compare only listing fields. Financial statements, fund assets and
     # underlying securities can be reported in other currencies.
-    for key in ('currency', 'quoteType', 'exchange'):
+    for key in ('currency', 'quoteType', 'exchange', 'isin'):
         value = row.get(key)
         if not isinstance(value, str) or not value:
             continue
@@ -34,6 +35,12 @@ def _match_terms(terms, row):
             continue  # Compare only short Yahoo venue codes.
         if key == 'currency':
             value = quote_unit(value)
+        if key == 'isin':
+            from portfolio_app.market.instruments import valid_isin
+
+            value = valid_isin(value)
+            if not value:
+                continue
         if terms.setdefault(key, value) != value:
             raise Unavailable(Failure.CONFLICT)
 
@@ -65,9 +72,10 @@ def _check_listing(payload, symbol, url='', terms=None, expiries=None):
             raise Unavailable(Failure.INCOMPLETE)
         if any(not isinstance(value, str) or value.upper() != symbol for value in symbols):
             raise Unavailable(Failure.IDENTITY)
-        if terms is not None:
-            for item in sources:
-                if isinstance(item, dict):
+        for item in sources:
+            if isinstance(item, dict):
+                check_catalog(symbol, item, chart=key == 'chart')
+                if terms is not None:
                     _match_terms(terms, item)
         if key == 'optionChain':
             if expiries is not None:
@@ -290,6 +298,7 @@ def _underlying(row, ticker):
         raise Unavailable(Failure.INVALID)
     if str(row.get('symbol', ticker)).upper() != ticker.upper():
         raise ValueError('Option chain has the wrong underlying.')
+    check_catalog(ticker, row)
     fields = {}
     if 'symbol' in row:
         fields['symbol'] = row['symbol']

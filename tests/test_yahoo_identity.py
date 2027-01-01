@@ -130,8 +130,9 @@ def test_optional_empty_summary_does_not_hide_an_identified_quote():
     ({'currency': 'GBX'}, {'currency': 'GBP'}),
     ({'exchange': 'NYQ'}, {'exchange': 'NMS'}),
     ({'quoteType': 'ETF'}, {'quoteType': 'EQUITY'}),
+    ({'isin': 'US67066G1040'}, {'isin': 'US0378331005'}),
 ])
-def test_same_symbol_cannot_relabel_currency_kind_or_venue_across_replies(first, second):
+def test_same_symbol_cannot_relabel_listing_terms_across_replies(first, second):
     def read(url, **kwargs):
         if 'quoteSummary' in url:
             row = {'quoteType': {'symbol': 'SYN', 'quoteType': 'EQUITY', **first},

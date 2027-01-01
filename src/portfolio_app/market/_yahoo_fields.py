@@ -1,6 +1,7 @@
 """Normalize Yahoo search, profile and statistics fields without retaining SDK responses."""
 from __future__ import annotations
 
+from collections.abc import Mapping
 from dataclasses import replace
 import re
 from typing import TYPE_CHECKING
@@ -31,6 +32,26 @@ def _catalog_conflict(listing: Instrument, isin: str, currency: str, venue: str,
                 or currency and quote_unit(currency) != quote_unit(listing.currency)
                 or venue and venue != listing.exchange.upper() and venue not in venue_codes
                 or kind and kind != listing.kind and not category_exception)
+
+
+def check_catalog(ticker: str, row: Mapping, *, chart: bool = False) -> None:
+    """Reject contradictory terms on the first read, even without a prior search."""
+    from portfolio_app.market.instruments import CATALOG_BY_TICKER, valid_isin
+
+    listing = CATALOG_BY_TICKER.get(ticker.upper())
+    if listing is None:
+        return
+
+    # Read individual fields only. Some SDK mappings load unrelated data
+    # when enumerated. An envelope can contain a nested quoteType object.
+    def field(name):
+        value = row.get(name)
+        return value.strip() if isinstance(value, str) else ''
+
+    venue = field('exchangeName' if chart else 'exchange').upper()
+    kind = field('instrumentType' if chart else 'quoteType').upper()
+    if _catalog_conflict(listing, valid_isin(field('isin')), field('currency'), venue, kind):
+        raise Unavailable(Failure.CONFLICT)
 
 
 def normalize_results(quotes: list[dict]) -> SearchResults:
