@@ -40,6 +40,10 @@ _EXR_CODES = frozenset('AUD BRL CAD CHF CNY CZK DKK GBP HKD HUF IDR ILS INR ISK 
                        'MXN MYR NOK NZD PHP PLN RON SEK SGD THB TRY USD ZAR'.split())
 _FIRST = date(2017, 12, 25)
 _CLOSED_THROUGH = {'BGN': 2025, 'HRK': 2022, 'RUB': 2021}
+_PARTIAL_EXR = {
+    ('ISK', 2018): (date(2018, 2, 1), date.max),
+    ('RUB', 2022): (date.min, date(2022, 3, 1)),
+}
 
 
 def _historical_exr(currency: str, year: int, days: frozenset[date]) -> bool:
@@ -47,13 +51,14 @@ def _historical_exr(currency: str, year: int, days: frozenset[date]) -> bool:
         return True
     # Both boundary years have gaps. Require an explicit, wholly covered
     # event set and let the normal publication checks verify each due fixing.
-    if not days:
-        return False
-    if currency == 'ISK' and year == 2018:
-        return min(days) >= date(2018, 2, 1)
-    if currency == 'RUB' and year == 2022:
-        return max(days) <= date(2022, 3, 1)
-    return False
+    bounds = _PARTIAL_EXR.get((currency, year))
+    return bool(days and bounds and bounds[0] <= min(days) and max(days) <= bounds[1])
+
+
+def _exr_window(currency, first, last):
+    """Keep approved lookbacks but never confirm a suspended effective date."""
+    low, high = _PARTIAL_EXR.get((currency, last.year), (first, last))
+    return max(first, low), min(last, high)
 
 
 class FixingBatch(Feeds):
@@ -282,8 +287,9 @@ def _selection(gateway, currency, first, last, days, saved, *, alternate, compar
         now = gateway.now()
         latest = fixing_latest(document.source.as_of(now))
         current = {}
-        for offset in range((last - first).days + 1):
-            day = first + timedelta(days=offset)
+        opening, closing = _exr_window(currency, first, last) if source == ECB_EXR else (first, last)
+        for offset in range((closing - opening).days + 1):
+            day = opening + timedelta(days=offset)
             key = day.isoformat()
             if (rate := document.value.rate(key, currency)) is not None:
                 if day > latest or day >= _FIRST and not target_day(day):
@@ -318,14 +324,16 @@ def dated_fixings(currency: str, year: int, today: date, required, *, feeds=None
 
     earlier = {}
     if after_release and year < today.year:
-        def relevant(book):
+        def relevant(book, window=(first, last)):
             # A current-only file says nothing about a closed year. Once
             # there are observations for this year and currency, the newer
             # edition must pass the full selection and correction checks.
-            return any(book.rate((first + timedelta(days=i)).isoformat(), currency) is not None
-                       for i in range((last - first).days + 1))
+            opening, closing = window
+            return any(book.rate((opening + timedelta(days=i)).isoformat(), currency) is not None
+                       for i in range((closing - opening).days + 1))
 
-        earlier = {source: (today, relevant) for source in (ECB_XML, ECB_EXR, DATAHUB_ECB)}
+        earlier = {source: (today, relevant) for source in (ECB_XML, DATAHUB_ECB)}
+        earlier[ECB_EXR] = (today, partial(relevant, window=_exr_window(currency, first, last)))
 
     publications = {ECB_XML: (latest, _bulk_xml)}
     current_series = currency in _EXR_CODES and first >= _FIRST and (currency != 'ISK' or year >= 2019)

@@ -806,3 +806,30 @@ def test_partial_mirror_does_not_veto_a_later_publication_in_the_same_window(mon
     monkeypatch.setattr(fixings, 'bundesbank', lambda *_: complete)
     assert dated_fixings('USD', 2025, TODAY, [start, latest],
                          feeds=choose(ECB_XML, ECB_EXR, BUNDESBANK)).require() == complete
+
+
+@pytest.mark.parametrize('currency,day,extra', [
+    ('ISK', '2018-02-01', '2018-01-31'),
+    ('RUB', '2022-03-01', '2022-03-02'),
+])
+def test_exr_does_not_confirm_a_suspended_fixing_or_block_xml_recovery(monkeypatch, currency, day, extra):
+    from portfolio_app.market import fixings
+
+    dated = {day: {currency: Decimal('13')}}
+    extended = {**dated, extra: {currency: Decimal('14')}}
+    tick = 0.
+    registry = Feeds(Gateway(clock=lambda: tick))
+    monkeypatch.setattr(fixings, '_bulk_xml', lambda: {})
+    monkeypatch.setattr(fixings, 'ecb_exr', lambda _: extended)
+    query = currency, int(day[:4]), TODAY, [day]
+    saved = []
+    first = dated_fixings(*query, feeds=registry, compare=saved.append)
+    assert first.require() == dated and first.source.provider == ECB_EXR.id
+    assert first.source.coverage.first == first.source.coverage.last == day
+    assert len(saved) == 1 and saved[0].source.coverage == first.source.coverage
+    monkeypatch.setattr(fixings, '_bulk_xml', lambda: dated)
+    tick += 3601  # Respect the empty primary's cooldown.
+    for feeds in (registry, choose(ECB_XML, ECB_EXR)):
+        with fresh_request():
+            result = dated_fixings(*query, feeds=feeds, saved=saved[0], pin=ECB_XML.id)
+        assert result.require() == dated and result.source.provider == ECB_XML.id
