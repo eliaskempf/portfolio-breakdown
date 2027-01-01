@@ -18,6 +18,7 @@ from portfolio_app.interface.shared.charts import hatch_foregrounds, hierarchy_c
 from portfolio_app.interface.shared.chart_navigation import sync_chart_category
 from portfolio_app.interface.views.positions.position_list import render_overview_positions
 from portfolio_app.interface.views.studies.futures_position_ui import render_future_position
+from portfolio_app.interface.shared.display_names import ambiguous_position_labels
 from portfolio_app.interface.shared.list_ui import ListColumn, frame_rows, render_list
 from portfolio_app.interface.shared.presentation import value_metric
 from portfolio_app.interface.shared.number_format import percentage, return_percent
@@ -26,7 +27,7 @@ from portfolio_app.derivatives.option_presentation import option_combinations
 from portfolio_app.portfolio.strategic import allocation_positions, allocation_chart_nodes, bucket_paths, category_labels, bucket_positions, strategic_summary, strategic_tree, strategic_performance
 
 
-def _allocation_legs(selection, combinations, *, market, flat):
+def _allocation_legs(selection, combinations, *, market):
     """Show the signed inputs to each displayed total without assigning leg targets."""
     if not combinations:
         return {}
@@ -35,7 +36,6 @@ def _allocation_legs(selection, combinations, *, market, flat):
     legs = selection.loc[selection.instrument_type.eq('option')].set_index('position_id', drop=False)
     amount = 'Exposure' if market else 'Value'
     share = '% of exposure' if market else 'Current (%)'
-    secondary = 'Assigned category' if flat else 'Account'
     result = {}
     for parent, members in combinations.items():
         if parent not in legs.index:
@@ -48,7 +48,7 @@ def _allocation_legs(selection, combinations, *, market, flat):
             quantity = leg.get('contracts', leg.shares)
             rows.append({'id': 'contract:' + pid, 'position_id': pid,
                          'Category': leg.get('option_contract', leg['name']),
-                         secondary: f'{tr("Contracts")} · {quantity:g}', amount: value,
+                         'subtitle': f'{tr("Contracts")} · {quantity:g}', amount: value,
                          share: 100 * value / total if total and total > 0 and value is not None else None})
         result[parent] = rows
     return result
@@ -419,12 +419,6 @@ def render_strategic_overview(valued, config, *, open_position=None, percent=Fal
                 if not show_sold_positions:
                     sold = set(valued.loc[valued.shares.eq(0), 'position_id'])
                     table = table.loc[~table.position_id.isin(sold)].copy()
-                if 'Account' in table:
-                    accounts = table.Account.astype('string').str.strip().fillna('')
-                    if not flat:
-                        distinct = accounts.ne('') & accounts.str.casefold().ne(table.Category.astype('string').str.casefold())
-                        accounts = ('Account: ' + accounts).where(distinct, '')
-                    table['Account'] = accounts
                 identity_columns = {'row_id', 'parent_id', 'position_id', 'category_id'}
                 for col in table:
                     if col not in {'Category', 'Status', 'Assigned category', 'Account'} | identity_columns:
@@ -437,13 +431,22 @@ def render_strategic_overview(valued, config, *, open_position=None, percent=Fal
                     'Empty': 'No current holdings.'})
                 columns = [column for column in table if column not in {'Status', 'Row details'} | identity_columns |
                            ({'Target exposure', 'Gap'} if market else set()) |
-                           ({'Assigned category'} if flat else {'Account'})]
+                           {'Assigned category', 'Account'}]
                 rows = frame_rows(table, id_column='row_id')
-                legs = _allocation_legs(plotted_selection, combinations, market=market, flat=flat)
+                # Resolve only visible positions, after filtering sold holdings.
+                qualified = ambiguous_position_labels(
+                    (r['id'], r['Category'], r['Category'], r.get('Account'))
+                    for r in rows if r['position_id'])
+                legs = _allocation_legs(plotted_selection, combinations, market=market)
                 children = {}
                 roots, positions = [], {}
                 for row in rows:
                     if row['position_id']:
+                        if row['id'] in qualified:
+                            row['Category'] = qualified[row['id']]
+                        elif row.get('Account') and row['Account'] != row['Category']:
+                            row['Row details'] = ' · '.join(filter(None, (row['Row details'], row['Account'])))
+                        row['subtitle'] = row.get('Assigned category', '')
                         positions[row['id']] = row['position_id']
                         if contracts := legs.get(row['position_id']):
                             row['openOnSelect'] = True
@@ -461,8 +464,8 @@ def render_strategic_overview(valued, config, *, open_position=None, percent=Fal
                         open_position(pid)
                 render_list(roots, [ListColumn(column, 'Investment' if flat and column == 'Category' else f'% of {scope}' if column == 'Current (%)' else column,
                             wrap=column == 'Category', tooltip='Row details' if column == 'Category' else '',
-                            secondary=('Assigned category' if flat else 'Account') if column == 'Category' else '',
-                            help=target_help.get(column, column_help(column, scope=scope)), numeric=column not in {'Category', 'Status', 'Assigned category', 'Account'}, signed=column in {'Gap', 'Gap (pp)'}, color_signed=False) for column in columns],
+                            secondary='subtitle' if column == 'Category' else '',
+                            help=target_help.get(column, column_help(column, scope=scope)), numeric=column != 'Category', signed=column in {'Gap', 'Gap (pp)'}, color_signed=False) for column in columns],
                             key='strategic_allocation_table', context=f'{position_context}_{bucket}_{measure}_{flat}',
                             title=title, default_sort='% of exposure' if market else 'Value',
                             children=children or None, on_open=open_allocation_row)

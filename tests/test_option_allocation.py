@@ -114,20 +114,19 @@ def test_strategy_comparison_keeps_both_legs_in_history_scope():
 
 
 @pytest.mark.parametrize('market', [False, True])
-@pytest.mark.parametrize('flat', [False, True])
-def test_expandable_allocation_legs_share_the_scope_denominator(market, flat):
+def test_expandable_allocation_legs_share_the_scope_denominator(market):
     from portfolio_app.interface.views.portfolio.strategic_ui import _allocation_legs
 
     source = spread().assign(contracts=[1, -1])
     other = spread((800., 0.), strategy='other').assign(instrument_type='equity')
     scope = pd.concat([source, other], ignore_index=True)
-    rows = _allocation_legs(scope, option_combinations(scope), market=market, flat=flat)['spread-0']
+    rows = _allocation_legs(scope, option_combinations(scope), market=market)['spread-0']
     assert [r['position_id'] for r in rows] == ['spread-0', 'spread-1']
     assert [r['Exposure' if market else 'Value'] for r in rows] == [500, -300]
     assert [r['% of exposure' if market else 'Current (%)'] for r in rows] == [50, -30]
-    assert '-1' in rows[1]['Assigned category' if flat else 'Account']
+    assert rows[1]['subtitle'] == 'Contracts · -1'
     assert not any('Target (%)' in row for row in rows)
     scope.loc[0, 'current_value_reporting'] = float('nan')
-    rows = _allocation_legs(scope, option_combinations(scope), market=market, flat=flat)['spread-0']
+    rows = _allocation_legs(scope, option_combinations(scope), market=market)['spread-0']
     assert rows[0]['Exposure' if market else 'Value'] is None
     assert rows[1]['% of exposure' if market else 'Current (%)'] is None

@@ -93,7 +93,9 @@ The allocation chart and table show each multi-leg option strategy once. Capital
 The allocation table shows immediate subcategories alongside directly owned investments.
 Category rows start collapsed. Open a row's chevron to reveal its investments
 and subcategories, slightly indented beneath the combined value and target.
-Closed positions are hidden in expanded and flattened groups unless **Show sold positions** is enabled under **App menu → Settings**. Their history and targets remain retained. When the account differs from the displayed investment name, its subtitle is prefixed **Account:**.
+Closed positions are hidden in expanded and flattened groups unless **Show sold positions** is enabled under **App menu → Settings**. Their history and targets are preserved.
+Allocation and Positions show account names only to distinguish otherwise identical investments.
+Hover over an investment name to see its account.
 Expansion changes only the table; the chart, selection and percentage denominator
 stay unchanged. Sorting keeps members beneath their category. Click an investment
 to open its details. Member rows are included in their parent totals, not additional
