@@ -1,6 +1,13 @@
 """Normal-workspace studies; settings writes never touch the actual journal."""
-from portfolio_app.interface.shared.language import format_message, option_labels, tr
+from copy import deepcopy
+from portfolio_app.interface.shared.language import format_message, option_labels, preferences, tr
 from portfolio_app.interface.shared.money import format_money
+from portfolio_app.interface.views.studies.benchmark_notices import (
+    bank_caption, bank_cells, bank_details, notice_records, proxy_details,
+)
+from portfolio_app.interface.shared.listing_picker import literal_label
+from portfolio_app.interface.shared.visible_choices import choose as choose_item
+from portfolio_app.interface.views.studies.study_controls import scenario_choice
 from datetime import date, timedelta
 from hashlib import sha256
 import json
@@ -17,6 +24,11 @@ from portfolio_app.studies.generalized_studies import (
 from portfolio_app.interface.views.studies.study_validation import (
     COHORTS, FORWARD, MODES, MONTE_CARLO, PROXY, ROLLING, SETTLEMENTS,
     _integer, active_currencies, policy, study_issues,
+)
+from portfolio_app.studies.proxy_inputs import fetch_proxy_rows, used_proxy_inputs
+from portfolio_app.studies.bank_rates import (
+    bank_evidence as _bank_evidence, bank_rate_rows as _bank_rate_rows, benchmark_start,
+    retain_bank_evidence as _retain_bank_evidence,
 )
 from portfolio_app.portfolio.holdings import DataError
 from portfolio_app.workspace.storage import load_finite_json, save_document
@@ -71,7 +83,7 @@ def _study_draft(saved):
             for k, v in saved.items() if k != 'other_inputs'}}
 
 
-def _benchmark_period(config):
+def _benchmark_period(config, currency):
     mode = config['mode']
     if mode in MONTE_CARLO:
         start, end = date.fromisoformat(config['start']), date.fromisoformat(config['end'])
@@ -90,27 +102,14 @@ def _benchmark_period(config):
         else:
             start, end = min(dates), max(dates)
     last = min(end, date.today())
-    return min(start, last-timedelta(days=30)), last
+    return benchmark_start(currency, start, last), last
 
 
-def _bank_rate_rows(existing, observed, pool):
-    """Update observed bank rates while preserving other dated assumptions."""
-    if pool is None or any(pd.isna(pool.get(field)) for field in ('broker_credit', 'broker_debit')):
-        raise DataError(f'Enter broker credit and debit rates for {observed.currency} in the cash table.')
-    updates = {stamp.date().isoformat(): float(rate) for stamp, rate in observed.values.items()}
-    rows = []
-    matched = set()
-    for row in existing:
-        day = row.get('date')
-        if row.get('currency') == observed.currency and day in updates:
-            row = {**row, 'bank_credit': updates[day], 'source': observed.source}
-            matched.add(day)
-        rows.append(row)
-    for day, rate in updates.items():
-        if day not in matched:
-            rows.append(dict(date=day, currency=observed.currency, bank_credit=rate,
-                broker_credit=pool['broker_credit'], broker_debit=pool['broker_debit'], source=observed.source))
-    return rows
+def _proxy_help(evidence):
+    lines = [tr('Adjusted prices include fund costs and tracking differences. FX uses exact price dates. Check the index and return convention.')]
+    if details := proxy_details(evidence):
+        lines.append(literal_label(details))
+    return '\n\n'.join(lines)
 
 
 def _example(unit):
@@ -142,8 +141,10 @@ def render_generalized_studies(directory=None, *, positions=(), reporting_curren
     records = {str(p['id']): p for p in positions}
     selected = None
     if records:
-        selected = st.selectbox(tr('Study position'), list(records), format_func=lambda key: records[key]['name'],
-                                key=f'generalized_position_{context}')
+        selected = choose_item(tr('Study position'), {key: row['name'] for key, row in records.items()},
+                               f'generalized_position_{context}')
+        if selected is None:
+            return
     position = records.get(selected)
     selected_contract = ScenarioContract.from_spec(position['contract']) if position else None
     identity = selected if position else 'example' if example else 'manual'
@@ -155,9 +156,13 @@ def render_generalized_studies(directory=None, *, positions=(), reporting_curren
     base_key = f'{identity}:{reporting_currency}'
     names = ['Default', *(k[len(base_key)+1:] for k in saved_all if k.startswith(base_key+':'))]
     mode_area, scenario_area = st.columns([2, 1]) if directory else (st.container(), None)
-    scenario_name = scenario_area.selectbox(tr('Saved scenario'), names, accept_new_options=True,
-        format_func=lambda name: tr('Default') if name == 'Default' else name,
-        key=f'generalized_scenario_{context}_{identity}_{reporting_currency}') if directory else 'Default'
+    scenario_key = f'generalized_scenario_{context}_{identity}_{reporting_currency}'
+    scenario_name = 'Default'
+    if directory:
+        with scenario_area:
+            scenario_name = scenario_choice(names, scenario_key)
+            if scenario_name is None:
+                return
     key = base_key if scenario_name == 'Default' else base_key+':'+scenario_name
     saved = _example(reporting_currency) if example else saved_all.get(key, {})
     scope = ('isolated:' if len(records) > 1 else 'single:')+key
@@ -172,8 +177,7 @@ def render_generalized_studies(directory=None, *, positions=(), reporting_curren
     controls_area = st.container(key=prefix+'controls')
     results_area = st.container(key=prefix+'results')
     settings_area = st.container(key=prefix+'assumptions')
-    actions = settings_area.container(horizontal=True)
-    if actions.button(tr('Reset example') if example else tr('Reload saved study settings'), key=prefix+'reload'):
+    if settings_area.button(tr('Reset example') if example else tr('Reload saved study settings'), key=prefix+'reload'):
         for state_key in list(st.session_state):
             if state_key.startswith(prefix):
                 del st.session_state[state_key]
@@ -181,7 +185,8 @@ def render_generalized_studies(directory=None, *, positions=(), reporting_curren
     if prefix+'draft' not in st.session_state:
         st.session_state[prefix+'draft'] = _study_draft(saved)
     draft = st.session_state[prefix+'draft']
-    mode = mode_area.selectbox(tr('Study mode'), MODES, format_func=option_labels(), index=MODES.index(draft.get('mode', FORWARD)), key=prefix+'mode')
+    mode = mode_area.radio(tr('Study mode'), MODES, format_func=option_labels(), horizontal=True,
+                           index=MODES.index(draft.get('mode', FORWARD)), key=prefix+'mode')
     config = {'mode': mode}
     draft['mode'] = mode
 
@@ -193,31 +198,48 @@ def render_generalized_studies(directory=None, *, positions=(), reporting_curren
     def number(label, name, default, **kwargs):
         return remember(name, st.number_input(tr(label), value=draft.get(name, default), key=prefix+name, **kwargs))
 
-    def text_input(label, name, default, *, help=None):
-        field = _draft_field(mode, name)
-        return remember(name, st.text_input(tr(label), value=draft.get(field, default), key=prefix+field, help=help))
+    replacements = set()
 
-    def choose(label, name, options, default):
+    def replace_field(name, value):
+        # Set the live widget as well as the draft. Reusing the same key with a
+        # different default alone leaves the previous value in the browser.
+        field = _draft_field(mode, name)
+        draft[field] = st.session_state[prefix+field] = value
+        replacements.add(field)
+
+    def text_input(label, name, default, *, help=None, disabled=False):
+        field = _draft_field(mode, name)
+        value = None if field in replacements else draft.get(field, default)
+        return remember(name, st.text_input(tr(label), value=value, key=prefix+field,
+                                           help=help, disabled=disabled))
+
+    def choose(label, name, options, default, *, disabled=False):
         field = _draft_field(mode, name)
         display = option_labels() if isinstance(default, str) else str
-        return remember(name, st.selectbox(tr(label), options, format_func=display,
-                        index=options.index(draft.get(field, default)), key=prefix+field))
+        index = None if field in replacements else options.index(draft.get(field, default))
+        return remember(name, st.radio(tr(label), options, format_func=display, horizontal=True,
+                        index=index, key=prefix+field, disabled=disabled))
 
     def checkbox(label, name):
         return remember(name, st.checkbox(tr(label), value=draft.get(name, False), key=prefix+name))
 
-    def table(label, name, defaults, *, columns=None, help=None):
+    def table(label, name, defaults, *, columns=None, help=None, notices=()):
         st.caption(tr(label), help=tr(help) if help else None)
         field = _draft_field(mode, name)
         generation = st.session_state.get(prefix+field+'_generation', 0)
         # A change in the cash grid's visible FX column remounts Streamlit's editor.
         # Seed the new layout from the same complete draft, including filtered columns.
         layout = '_dated_fx' if name == 'pools' and mode in (SETTLEMENTS, PROXY) else ''
+        if notices and preferences().language != 'en':
+            # The editor's read-only publication notes follow the selected language.
+            layout = '_'+preferences().language
         widget = prefix+field+layout+str(generation)
         bases = st.session_state.setdefault(prefix+'table_bases', {})
         if widget not in st.session_state or field not in bases:
             values = draft.get(field, defaults)
             bases[field] = pd.DataFrame(values) if values else pd.DataFrame(columns=defaults[0])
+            if notices:
+                bases[field]['bank_rate_details'] = bank_cells(values, notices)
             if name == 'history' and mode in (PROXY, COHORTS):
                 bases[field] = bases[field].drop(columns=['roll_entry', 'next_expiry'], errors='ignore')
             if name == 'history':
@@ -225,9 +247,14 @@ def render_generalized_studies(directory=None, *, positions=(), reporting_curren
                     if column in bases[field]:
                         bases[field][column] = bases[field][column].astype(float)
         labels = {c: tr(c.replace('_', ' ').capitalize()) for c in bases[field] if c not in CURRENCIES}
+        disabled = ['currency'] if name == 'pools' else False
+        if name == 'rate_schedule' and 'bank_rate_details' in bases[field]:
+            disabled = ['bank_rate_details']
         frame = st.data_editor(bases[field], num_rows='fixed' if name == 'pools' else 'dynamic',
-                               disabled=['currency'] if name == 'pools' else False,
+                               disabled=disabled,
                                hide_index=True, key=widget, column_config=labels | (columns or {}))
+        if name == 'rate_schedule' and 'bank_rate_details' in frame:
+            frame = frame.drop(columns='bank_rate_details')
         return remember(name, _records(frame))
 
     def import_table(name, rows):
@@ -250,7 +277,8 @@ def render_generalized_studies(directory=None, *, positions=(), reporting_curren
         contract_area.caption(' · '.join(source))
     else:
         contract = None
-        with contract_area.expander(tr('Contract and scenario'), expanded=not example):
+        with (settings_area if example else contract_area):
+            st.markdown('**' + tr('Contract and scenario') + '**')
             a, b, c = st.columns(3)
             with a:
                 product = text_input('Product identifier', 'product', '')
@@ -308,9 +336,11 @@ def render_generalized_studies(directory=None, *, positions=(), reporting_curren
             st.caption(tr('Recorded inputs and estimates')+' · '+' · '.join(original))
     path_label = {FORWARD: 'Monte Carlo assumptions', ROLLING: 'Monte Carlo assumptions and rolls',
                   SETTLEMENTS: 'Observed settlements', PROXY: 'Historical proxy', COHORTS: 'Funding cohort inputs'}[mode]
-    path_area = settings_area.expander(tr(path_label), expanded=mode != FORWARD)
-    cash_area = settings_area.expander(tr('Cash, collateral and currency'))
+    path_area = settings_area.container()
+    path_area.markdown('**' + tr(path_label) + '**')
+    cash_area = settings_area.container()
     with cash_area:
+        st.markdown('**' + tr('Cash, collateral and currency') + '**')
         st.caption(format_message('All totals report in {reporting_currency}. FX is {reporting_currency_next} per currency unit. '
             'These are separate scenario reserves, never additional assets in your portfolio. Foreign '
             'collateral supports margin after a haircut but does not pay settlement.',
@@ -345,7 +375,8 @@ def render_generalized_studies(directory=None, *, positions=(), reporting_curren
             and draft.get('policies') == previous):
         import_table('policies', defaults)
     st.session_state[prefix+'suggested_policies'] = defaults
-    with controls_area.expander(tr('Funding policies')+' · '+currency):
+    with settings_area.container():
+        st.markdown('**' + tr('Funding policies') + ' · ' + currency + '**')
         st.caption(tr('Policy target and trigger are settlement-currency cash amounts. Source order determines which '
                    'bank currency funds a transfer first. Currency conversion occurs at dispatch; arrival follows '
                    'the maintenance check. Below maintenance triggers a close; equality does not.'))
@@ -356,7 +387,8 @@ def render_generalized_studies(directory=None, *, positions=(), reporting_curren
                    'Mode is target or buffer above maintenance. Proportional scales the target/buffer with price. '
                    'Optional monthly/quarterly excess withdrawals return settlement-currency cash to the bank with the same delay. '
                    'Add rows for parameter sweeps on identical paths.'))
-    with settings_area.expander(tr('Execution costs and manual payments')):
+    with settings_area.container():
+        st.markdown('**' + tr('Execution costs and manual payments') + '**')
         number('Fee per contract per side, contract currency', 'fee', float(facts.get('fee', 0.)), min_value=0.)
         number('Slippage per side in points', 'slippage', 0., min_value=0.)
         table('Optional manually scheduled payments; no tax calculations', 'payments',
@@ -378,21 +410,30 @@ def render_generalized_studies(directory=None, *, positions=(), reporting_curren
         if mode in (PROXY, COHORTS):
             from portfolio_app.derivatives.derivative_market import CATALOG
             known = CATALOG.get(selected_contract.product if selected_contract else product)
-            text_input('Underlying index identity for this scenario', 'history_benchmark', '',
-                       help=known.underlying if known else None)
-            ticker = text_input('Optional free proxy ticker', 'ticker', '')
-            years = choose('Proxy history years', 'history_years', [1, 3, 5, 10], 3)
+            identity_area = st.container()
+            active = active_currencies(config, currency, reporting_currency)
+            a, b = st.columns(2)
+            with a:
+                ticker = text_input('Optional free proxy ticker', 'ticker', '')
+            with b:
+                years = choose('Proxy history years', 'history_years', [1, 3, 5, 10], 3)
+            pairs = [f'{code}/{reporting_currency}' for code in CURRENCIES if code in active and code != reporting_currency]
+            st.caption(format_message('Dated FX for this scenario · {pairs}', pairs=', '.join(pairs))
+                       if pairs else tr('This scenario uses only the reporting currency.'))
             if st.button(tr('Load free proxy and dated FX'), key=prefix+'load_history', disabled=not ticker.strip(),
                          help=tr('Load dated prices and FX for a public listing. Verify that the index, currency and return convention match the contract.')):
                 try:
-                    rows, provenance = fetch_proxy_rows(ticker, years, reporting_currency, directory)
+                    rows, evidence = fetch_proxy_rows(ticker.strip(), years, reporting_currency, directory, active=active)
                     import_table('history', rows)
-                    st.session_state[prefix+'download_provenance'] = provenance
-                    st.rerun()
+                    draft['proxy_evidence'] = evidence
+                    replace_field('history_currency', evidence['currency'])
+                    publisher = evidence['price']['origin'] if evidence['price'] else ''
+                    replace_field('history_source', evidence['ticker']+' · '+publisher if publisher else '')
+                    # The downloaded listing cannot certify either contract assumption.
+                    replace_field('history_benchmark', '')
+                    replace_field('history_convention', 'unknown')
                 except (DataError, ValueError, OSError) as exc:
                     st.error(str(exc))
-            if provenance := st.session_state.get(prefix+'download_provenance'):
-                st.info(provenance)
         if mode not in MONTE_CARLO:
             history_field = _draft_field(mode, 'history')
             # Older Monte Carlo settings could contain manually entered, untyped history.
@@ -401,23 +442,43 @@ def render_generalized_studies(directory=None, *, positions=(), reporting_curren
                              help=tr('Use these rows only if their prices are the evidence required by this study.')):
                     import_table('history', draft['legacy_history'])
                     for name in ('history_source', 'history_currency'):
-                        field = _draft_field(mode, name)
                         if 'legacy_'+name in draft:
-                            draft[field] = draft['legacy_'+name]
-                            st.session_state.pop(prefix+field, None)
-                    st.rerun()
-            source = 'Settlement price source' if mode == SETTLEMENTS else 'Historical proxy source'
-            text_input(source, 'history_source', '')
-            choose('Historical series currency', 'history_currency', CURRENCIES,
-                   selected_contract.currency if selected_contract else currency)
+                            replace_field(name, draft['legacy_'+name])
+            source_area = st.container()
             row = dict(date='', price=0., **{c: 1. if c == reporting_currency else None for c in CURRENCIES})
             if mode == SETTLEMENTS:
                 row.update(roll_entry=None, next_expiry='')
                 label = 'Observed settlements and dated FX. For a roll, enter the new contract price and expiry.'
             else:
-                choose('Historical series return convention', 'history_convention', ['price', 'net', 'gross', 'unknown'], 'unknown')
                 label = 'Proxy index levels and dated FX'
-            table(label, 'history', [row], help=tr('Enter dated FX for the contract, reporting currency and every currency used by cash, collateral or payments.'))
+            previous = draft.get(history_field, ())
+            rows = table(label, 'history', [row], help=tr('Enter dated FX for the contract, reporting currency and every currency used by cash, collateral or payments.'))
+            evidence = draft.get('proxy_evidence') if mode != SETTLEMENTS else None
+            if evidence and rows != previous:
+                # FX edits alone must never unlock the native price unit.
+                if len(rows) != len(previous) or any(
+                        (old.get('date'), old.get('price')) != (new.get('date'), new.get('price'))
+                        for old, new in zip(previous, rows)):
+                    draft.pop('proxy_evidence')
+                    evidence = None
+                    replace_field('history_source', '')
+                    replace_field('history_benchmark', '')
+                    replace_field('history_convention', 'unknown')
+                else:
+                    evidence['fx'] = {unit: source for unit, source in evidence['fx'].items()
+                                      if all(old.get(unit) == new.get(unit) for old, new in zip(previous, rows))}
+            if mode != SETTLEMENTS:
+                with identity_area:
+                    text_input('Underlying index identity for this scenario', 'history_benchmark', '',
+                               help=known.underlying if known else None)
+            with source_area:
+                source = 'Settlement price source' if mode == SETTLEMENTS else 'Historical proxy source'
+                text_input(source, 'history_source', '', disabled=bool(evidence and evidence['price']),
+                           help=_proxy_help(evidence) if evidence else None)
+                choose('Historical series currency', 'history_currency', CURRENCIES,
+                       selected_contract.currency if selected_contract else currency, disabled=bool(evidence))
+                if mode != SETTLEMENTS:
+                    choose('Historical series return convention', 'history_convention', ['price', 'net', 'gross', 'unknown'], 'unknown')
         if mode == COHORTS:
             number('Cohort observations', 'cohort_window', 253, min_value=2, step=1)
             number('Cohort start step', 'cohort_step', 21, min_value=1, step=1)
@@ -425,21 +486,38 @@ def render_generalized_studies(directory=None, *, positions=(), reporting_curren
                 number('Prior volatility limit (%)', 'threshold', 15., min_value=0.)
             st.caption(tr('Cohort dates are translated to the scenario start. FX movements use the opening FX rates. '
                        'Overlapping cohorts are dependent observations.'))
-    with cash_area:
-        benchmark_currency = st.selectbox(tr('Optional free bank-rate benchmark currency'), CURRENCIES, key=prefix+'rate_currency')
-        if st.button(tr('Load free bank benchmark rates'), key=prefix+'load_rates'):
+    with cash_area.container(key=prefix+'benchmark_rates'):
+        benchmark_currency = st.radio(tr('Optional free bank-rate benchmark currency'), CURRENCIES,
+                                      horizontal=True, key=prefix+'rate_currency')
+        importing_rates = st.button(tr('Load free bank benchmark rates'), key=prefix+'load_rates')
+        if importing_rates:
             try:
                 from portfolio_app.studies.study_market import benchmark_history
-                first, last = _benchmark_period(config)
+                first, last = _benchmark_period(config, benchmark_currency)
                 observed = benchmark_history(benchmark_currency, first.isoformat(), last.isoformat())
                 current = next((r for r in pools if r['currency'] == benchmark_currency), None)
-                rows = _bank_rate_rows(draft.get('rate_schedule', ()), observed, current)
+                rows = _bank_rate_rows(draft.get('rate_schedule', ()), observed, current, draft.get('bank_evidence', ()))
+                draft['bank_evidence'] = [_bank_evidence(observed), *draft.get('bank_evidence', ())]
+                import_table('rate_schedule', rows)
+            except (DataError, ValueError, TypeError, OSError, ImportError) as exc:
+                st.error(tr(str(exc)))
+        previous = draft.get('rate_schedule', [])
+        notices = notice_records(previous, draft.get('bank_evidence', ()))
+        rows = table('Dated annual rate overrides by effective date', 'rate_schedule',
+            [dict(date='', currency=reporting_currency, bank_credit=0., broker_credit=0., broker_debit=0., source='Manual')],
+            columns={'source': tr('Bank rate source')}, help='Publication may follow the effective date.', notices=notices)
+        if importing_rates or previous != rows:
+            prior = draft.get('bank_evidence', [])
+            draft['bank_evidence'], reset = _retain_bank_evidence(prior, previous, rows)
+            updated = notice_records(rows, draft['bank_evidence'])
+            if reset or (not importing_rates and notices != updated):
+                # Remount the editor so its visible and exported source labels match the draft.
                 import_table('rate_schedule', rows)
                 st.rerun()
-            except (DataError, ValueError, TypeError, OSError, ImportError) as exc:
-                st.error(str(exc))
-        table('Optional dated annual rate overrides; known only from their effective date', 'rate_schedule',
-            [dict(date='', currency=reporting_currency, bank_credit=0., broker_credit=0., broker_debit=0., source='Manual')])
+            notices = updated
+        with st.container():
+            for record in notices:
+                st.caption(bank_caption(record), help=bank_details(record))
         st.caption(tr('Downloaded benchmark rates apply only to bank yield; broker credit/debit assumptions remain explicit. '
                    'A prospective run holds the latest known input rate; historical overrides are never applied before their date.'))
     if selected_contract:
@@ -453,15 +531,20 @@ def render_generalized_studies(directory=None, *, positions=(), reporting_curren
     for field in ('ticker', 'history_years'):
         effective.pop(field, None)
     digest = sha256(json.dumps(effective, sort_keys=True, default=str).encode()).hexdigest()
-    if directory and actions.button(tr('Save study settings'), key=prefix+'save'):
+    if directory and settings_area.button(tr('Save study settings'), key=prefix+'save'):
         try:
             mounted = {_draft_field(mode, name) for name in config}
             other = {name: value for name, value in draft.items() if name not in mounted}
             save_study_settings(directory, key, {**config, 'other_inputs': other}, draft_revision)
             st.session_state[prefix+'draft_revision'] = load_study_settings(directory)[1]
-            st.success(tr('Scenario settings saved. Actual portfolio records are unchanged.'))
+            st.session_state[prefix+'saved'] = True
+            if scenario_name not in names:
+                st.session_state[scenario_key + '_created'] = scenario_name
+                st.rerun()
         except (DataError, OSError) as exc:
             st.error(str(exc))
+    if st.session_state.pop(prefix+'saved', False):
+        settings_area.success(tr('Scenario settings saved. Actual portfolio records are unchanged.'))
     issues = study_issues(config, selected_contract, reporting_currency)
     with controls_area:
         if issues:
@@ -486,17 +569,23 @@ def render_generalized_studies(directory=None, *, positions=(), reporting_curren
             scenario, path_source, policy_map = prepare_study(config, contract, reporting_currency)
             with st.spinner(tr('Running identical paths for every policy…')):
                 result = compare_policies(scenario, path_source, policy_map)
-            st.session_state[prefix+'result'] = (digest, result)
+            # A later import can change delivery or retrieval time without
+            # changing the calculation. Keep exports tied to the run.
+            proxy = None
+            if mode in (PROXY, COHORTS):
+                active = active_currencies(config, contract.currency, reporting_currency)
+                proxy = used_proxy_inputs(draft.get('proxy_evidence'), active, config['history_currency'], reporting_currency)
+            st.session_state[prefix+'result'] = (digest, result, deepcopy(notices), deepcopy(proxy))
         except (DataError, ValueError, TypeError, KeyError, OverflowError) as exc:
             controls_area.error(tr(str(exc)))
     with results_area:
         cached = st.session_state.get(prefix+'result')
         if cached:
-            if cached[0] != digest:
+            if cached[0] != digest or len(cached) != 4:
                 st.info(tr('Inputs changed. Run the study to refresh the results.'))
                 return
             from portfolio_app.interface.views.studies.study_results_ui import comparison
-            comparison(cached[1], prefix, reporting_currency)
+            comparison(cached[1], prefix, reporting_currency, cached[2], cached[3])
 
 
 def prepare_study(config, contract, reporting_currency):
@@ -580,30 +669,3 @@ def prepare_study(config, contract, reporting_currency):
             else:
                 raise DataError('Unsupported study mode.')
     return scenario, paths, policies
-
-
-def fetch_proxy_rows(ticker, years, reporting_currency, directory=None, *, service=None):
-    """Free adjusted history plus exact-date FX; never infer instrument semantics."""
-    if service is None:
-        from portfolio_app.analytics.risk_data import RiskHistoryService, YahooRiskHistoryProvider
-        cache = Path(directory)/'.cache'/'generalized-study-history' if directory else None
-        service = RiskHistoryService(YahooRiskHistoryProvider(), cache)
-    observed = service.get(ticker, years, refresh=True)
-    if observed.prices.empty or observed.status not in ('fresh', 'cached') or observed.currency not in CURRENCIES:
-        raise DataError('Fresh supported-currency proxy history is unavailable. Enter identified manual observations.')
-    fx = {}
-    for currency in CURRENCIES:
-        if currency == reporting_currency:
-            fx[currency] = pd.Series(1., index=observed.prices.index)
-        else:
-            rates = service.cash(currency, reporting_currency, years, refresh=True)
-            if rates.status not in ('fresh', 'cached') or rates.currency != reporting_currency:
-                raise DataError('Dated FX is unavailable. Existing observations are retained; manual entry remains available.')
-            fx[currency] = rates.prices.reindex(observed.prices.index)
-    frame = pd.DataFrame(dict(price=observed.prices, **fx))
-    if frame.isna().any().any():
-        raise DataError('Proxy and FX dates do not fully align. Supply exact dated observations; no forward fill is applied.')
-    rows = [dict(date=stamp.date().isoformat(), **row, roll_entry=None, next_expiry='') for stamp, row in frame.to_dict('index').items()]
-    return rows, (f'{ticker}: adjusted history in {observed.currency}; source Yahoo Finance. '
-                  'FX supplied on exact price dates. Fund costs and tracking differences remain in the proxy. '
-                  'Enter this source and confirm identity/currency/return convention before running.')

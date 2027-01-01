@@ -10,7 +10,7 @@ import yaml
 
 from portfolio_app.ledger.account_journal import Account, Event, Journal, save_journal
 from portfolio_app.performance.cost_basis import component
-from portfolio_app.demo_data.demo import create_demo_data, _write_csv
+from portfolio_app.demo_data.demo import create_demo_data, _write_csv, synthetic_quote_time
 from portfolio_app.ledger.history_commands import book_for
 from portfolio_app.performance.history_observations import HistoryScope, Observation, ObservationStore, save_observations
 from portfolio_app.performance.personal_performance import external_flows, value_at
@@ -117,9 +117,10 @@ def create_history_demo(directory: Path, *, end: date | None = None, market_pric
             for side, value in (('before',after-flow.amount),('after',after)):
                 observations.append(Observation(f'{scope.key}-{flow.id}-{side}','value',scope.key,flow.date,value,'EUR',side=side,boundary=flow.id,source='Invented exact flow boundary'))
     save_observations(directory,replace(store,observations=tuple(observations)),None)
+    observed_at = synthetic_quote_time(end) if market_prices is None else end.isoformat() + 'T12:00:00+00:00'
     (directory/'demo_prices.json').write_text(json.dumps({'prices':{
-        'XDWD.DE':{'price':float(price('world',730)),'currency':'EUR','observed_at':end.isoformat()+'T12:00:00+00:00'},
-        'XEON.DE':{'price':float(price('money-market',730)),'currency':'EUR','observed_at':end.isoformat()+'T12:00:00+00:00'},
+        'XDWD.DE':{'price':float(price('world',730)),'currency':'EUR','observed_at':observed_at},
+        'XEON.DE':{'price':float(price('money-market',730)),'currency':'EUR','observed_at':observed_at},
     },'fx':{}}))
     if market_prices is not None:
         (directory/'.market-history-demo').write_text(json.dumps({'source':'Yahoo Finance', 'through':end.isoformat()}))

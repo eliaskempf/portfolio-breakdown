@@ -14,7 +14,8 @@ from urllib.request import urlopen
 import pandas as pd
 import pytest
 
-from portfolio_app.funds.etf import FundSnapshot
+from portfolio_app.funds.etf import FundSnapshot, load_funds
+from portfolio_app.funds.etf_refresh import snapshot_key, write_json
 from portfolio_app.funds.etf_sources import install_snapshot, publish_snapshot
 from test_etf_discovery import Provider, FUND, invented_isin
 from browser_support import settle_layout
@@ -23,9 +24,9 @@ playwright = pytest.importorskip('playwright.sync_api')
 
 
 @pytest.fixture
-def fund_page(tmp_path):
+def fund_page(tmp_path, request):
     full = install_snapshot(tmp_path / 'etfs', FUND, fetch=Provider())
-    partial = replace(full, fund_id='partial', name='Invented partial bonds', isin=invented_isin(444),
+    partial = replace(full, fund_id='partial', name='Invented partial bonds', isin=invented_isin(444), wkn='',
                       manifest_path=tmp_path / 'etfs/partial.yaml')
     partial_frame = full.constituents.iloc[:1].copy()
     partial_frame['name'] = 'Invented partial bond'
@@ -41,15 +42,37 @@ def fund_page(tmp_path):
         pd.DataFrame(columns=['isin', 'constituent_id']), tmp_path / 'etfs/rate.yaml',
         asset_class='money_market', replication='synthetic', breakdown_basis='economic')
     publish_snapshot(rate, frame, date(2026, 1, 2), basket=basket)
+    if getattr(request, 'param', '') == 'failed':
+        saved = next(f for f in load_funds(tmp_path / 'etfs') if f.isin == FUND)
+        write_json(tmp_path / '.cache/etf-refresh/status.json',
+                   {FUND: dict(status='failed', error='Invented outage', snapshot=snapshot_key(saved),
+                               checked_at='2026-01-03T14:00:00+00:00', attempted_at='2026-01-04T15:00:00+00:00')})
     (tmp_path / 'holdings.csv').write_text('id,name,isin,shares,instrument_type,manual_price,manual_price_currency,manual_price_date,quantity_unit\n'
         f'fund,Invented fund,{FUND},1,etf,100,EUR,2026-01-02,units\n'
         f'partial,Invented partial bonds,{partial.isin},1,etf,100,EUR,2026-01-02,units\n'
         f'rate,Invented overnight fund,{rate_isin},1,etf,100,EUR,2026-01-02,units\n')
     app = tmp_path / 'app.py'
     app.write_text('''from pathlib import Path
+import time
 from portfolio_app.interface.ui import render_app
 from portfolio_app.market.prices import PriceService, UnavailableProvider
-render_app(Path(__file__).parent, demo=True, price_service=PriceService(UnavailableProvider()))
+from portfolio_app.market.service import Market
+from portfolio_app.funds.etf_refresh import RefreshCoordinator, coordinator
+
+def check(fund):
+    root = Path(__file__).parent
+    (root / 'checking').touch()
+    deadline = time.monotonic() + 20
+    while not (root / 'complete').is_file():
+        if time.monotonic() >= deadline:
+            raise TimeoutError('Invented check did not finish')
+        time.sleep(0.05)
+    return fund
+
+coordinator.refresh = check
+coordinator.schedule = lambda *a, **kw: kw.get('force', False) and RefreshCoordinator.schedule(coordinator, *a, **kw)
+Market.search = lambda self, query, limit: []
+render_app(Path(__file__).parent, demo=False, ignore_selection=True, price_service=PriceService(UnavailableProvider()))
 ''')
     with socket.socket() as sock:
         sock.bind(('127.0.0.1', 0))
@@ -90,18 +113,8 @@ def test_bond_summary_defaults_charts_and_security_details(fund_page):
     page = fund_page
     dialog = detail(page, 'Invented issuer bond one', 'Invented fund')
     def choose_summary(name):
-        control = dialog.get_by_role('combobox', name='Summarize by')
-        # Keep the selector away from the dialog's bottom edge before opening
-        # its popup. Scrolling to an off-screen option can close that popup.
-        page.wait_for_function("document.querySelector('[data-testid=stApp]')?.getAttribute('data-test-script-state') === 'notRunning'")
-        page.wait_for_function("""() => !document.querySelector('[data-testid=stDialog]')
-            .getAnimations({subtree: true}).some(animation => animation.playState === 'running'
-                && animation.effect.getTiming().iterations !== Infinity)""")
-        control.evaluate("el => el.scrollIntoView({block: 'center', inline: 'nearest', behavior: 'instant'})")
-        control.evaluate('el => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))')
-        control.click()
-        page.get_by_role('option', name=name, exact=True).click()
-    dialog.get_by_role('combobox', name='Summarize by').wait_for()
+        dialog.get_by_role('radio', name=name, exact=True).press('Space')
+    dialog.get_by_role('radio', name='Issuer', exact=True).wait_for()
     playwright.expect(dialog.locator('.js-plotly-plot')).to_have_count(1)
     playwright.expect(dialog.locator('.js-plotly-plot')).to_be_visible()
     # Plotly upgrades must not expose cloud sharing for local portfolio charts.
@@ -109,7 +122,7 @@ def test_bond_summary_defaults_charts_and_security_details(fund_page):
     assert dialog.locator('.modebar-btn[data-attr="showSendToCloud"]').count() == 0
     choose_summary('Maturity')
     # The caption below is also present for Issuer. Wait for the new chart,
-    # otherwise the previous selection's rerun can close the next dropdown.
+    # otherwise a previous rerun can still be rendering its chart.
     page.wait_for_function("""[...document.querySelectorAll('[role=dialog] .js-plotly-plot')]
         .some(chart => chart.layout?.yaxis?.title?.text === 'Maturity')""")
     playwright.expect(dialog.get_by_text('Calculated from holdings dated 2026-01-02; missing metadata remains Unknown.')).to_be_visible()
@@ -127,11 +140,13 @@ def test_overnight_economic_view_and_separate_basket(fund_page):
     playwright.expect(dialog.get_by_text('Invented overnight exposure. This represents', exact=False)).to_be_visible()
     playwright.expect(dialog.get_by_text('Solactive', exact=False)).to_have_count(0)
     dialog.get_by_role('radio', name='Holdings', exact=True).click()
-    dialog.get_by_text('Actual substitute basket · excluded from portfolio exposure', exact=True).click()
+    holdings = dialog.get_by_role('table', name='Invented overnight fund holdings', exact=True)
+    playwright.expect(holdings).to_be_visible()
+    playwright.expect(holdings.get_by_text('Invented substitute bond')).to_have_count(0)
+    dialog.get_by_role('radio', name='Substitute basket', exact=True).click()
     playwright.expect(dialog.get_by_text('Net basket coverage', exact=False)).to_be_visible()
-    # The caption arrives before the holdings component and the final Close
-    # control. Do not click the previous fragment's button during its replacement.
-    playwright.expect(dialog.get_by_role('table', name='Invented overnight fund holdings', exact=True)).to_be_visible()
+    playwright.expect(holdings).to_have_count(0)
+    playwright.expect(dialog.get_by_test_id('stDataFrame')).to_be_visible()
     page.wait_for_function("document.querySelector('[data-testid=stApp]')?.getAttribute('data-test-script-state') === 'notRunning'")
     playwright.expect(page.get_by_test_id('stException')).to_have_count(0)
     # The expanded basket can still animate/scroll after the server becomes idle.
@@ -143,25 +158,119 @@ def test_overnight_economic_view_and_separate_basket(fund_page):
     close.evaluate('el => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))')
     close.click()
     playwright.expect(dialog).to_have_count(0)
-    page.get_by_role('button', name='Data & settings', exact=True).click()
-    page.get_by_text('ETF refresh & snapshots', exact=True).click()
+    page.get_by_role('button', name='ETF sources', exact=True).click()
     playwright.expect(page.get_by_text('Set up a breakdown', exact=True)).to_be_visible()
 
 
-def test_saved_breakdown_accessible_from_settings_without_live_listing(fund_page):
+def test_saved_breakdown_without_live_listing(fund_page):
     page = fund_page
     settle_layout(page)
-    page.get_by_role('button', name='Data & settings', exact=True).click()
-    playwright.expect(page.get_by_text('ETF breakdown: Invented fund', exact=True)).to_have_count(0)
-    page.get_by_text('ETF refresh & snapshots', exact=True).click()
-    # Nested controls move while the outer expander animates and scrolls.
-    settle_layout(page)
-    page.get_by_text('ETF breakdown: Invented fund', exact=True).click()
-    page.get_by_role('combobox', name='Summarize by').wait_for()
+    page.get_by_role('button', name='ETF sources', exact=True).click()
+    dialog = page.get_by_role('dialog')
+    playwright.expect(dialog.get_by_text('ETF breakdown: Invented fund', exact=True)).to_have_count(0)
+    dialog.get_by_role('radio', name='Saved breakdowns', exact=True).click()
+    dialog.get_by_text('ETF breakdown: Invented fund', exact=True).click()
+    dialog.get_by_role('radio', name='Issuer', exact=True).wait_for()
     settle_layout(page)
     page.get_by_role('radio', name='Holdings', exact=True).click()
     playwright.expect(page.get_by_text('Fund composition is available independently of position pricing.')).to_be_visible()
     page.get_by_role('table', name='Invented fund holdings', exact=True).wait_for()
+    playwright.expect(page.get_by_test_id('stException')).to_have_count(0)
+
+
+@pytest.mark.parametrize('fund_page', ['failed'], indirect=True)
+def test_manual_source_drops_issuer_receipt_and_upload_stays_with_fund(fund_page, tmp_path):
+    page = fund_page
+    before = (tmp_path / 'holdings.csv').read_bytes()
+    page.set_viewport_size(dict(width=390, height=844))
+    settle_layout(page)
+    page.get_by_role('button', name='ETF sources', exact=True).press('Enter')
+    dialog = page.get_by_role('dialog')
+    playwright.expect(dialog.get_by_text('Invented outage', exact=False)).to_be_visible()
+    playwright.expect(dialog.get_by_text('Last successful check:', exact=False)).to_be_visible()
+    playwright.expect(dialog.get_by_role('button', name='Refresh ETF holdings now')).to_be_enabled()
+    dialog.get_by_role('radio', name='Set up a breakdown').press('Space')
+    dialog.get_by_role('radio', name='Normalized holdings CSV').press('Space')
+    isin = dialog.get_by_role('textbox', name='Fund ISIN')
+    playwright.expect(isin).to_have_value(FUND)
+    preview = dialog.get_by_role('button', name='Preview breakdown')
+    upload = dialog.locator('input[type="file"]')
+    csv = dict(name='invented.csv', mimeType='text/csv',
+               buffer=b'constituent_id,name,ticker,isin,weight,instrument_type\nA,Invented holding,,,0.6,bond\n')
+    upload.set_input_files(csv)
+    playwright.expect(preview).to_be_enabled()
+    dialog.get_by_role('radio', name='Invented fund', exact=True).press('ArrowRight')
+    playwright.expect(isin).not_to_have_value(FUND)
+    playwright.expect(preview).to_be_disabled()
+    playwright.expect(dialog.get_by_text('invented.csv')).to_have_count(0)
+    dialog.get_by_role('radio', name='Invented fund', exact=True).press('Space')
+    playwright.expect(isin).to_have_value(FUND)
+    dialog.get_by_role('radio', name='Fixed income', exact=True).press('Space')
+    upload.set_input_files(csv)
+    playwright.expect(preview).to_be_enabled()
+    preview.press('Enter')
+    save = dialog.get_by_role('button', name='Save breakdown')
+    playwright.expect(save).to_be_visible()
+    settle_layout(page)
+    assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
+    assert dialog.evaluate('el => el.scrollWidth <= el.clientWidth + 1')
+    save.press('Enter')
+    playwright.expect(save).to_have_count(0)
+    dialog.get_by_role('radio', name='Refresh', exact=True).press('Space')
+    playwright.expect(dialog.get_by_role('button', name='Refresh ETF holdings now')).to_be_visible()
+    playwright.expect(dialog.get_by_text('Invented outage', exact=False)).to_have_count(0)
+    playwright.expect(dialog.get_by_text('Last successful check:', exact=False)).to_have_count(0)
+    playwright.expect(dialog.get_by_text('Last attempt:', exact=False)).to_have_count(0)
+    dialog.get_by_role('button', name='Close ETF sources').press('Space')
+    playwright.expect(dialog).to_have_count(0)
+    playwright.expect(page.get_by_test_id('stException')).to_have_count(0)
+    assert (tmp_path / 'holdings.csv').read_bytes() == before
+    saved = next(f for f in load_funds(tmp_path / 'etfs') if f.isin == FUND)
+    assert saved.provider == 'manual' and saved.asset_class == 'fixed_income'
+    assert saved.constituents.name.tolist() == ['Invented holding']
+
+
+@pytest.mark.parametrize('fund_page', ['failed'], indirect=True)
+def test_retry_and_individual_choice_without_leaving_the_editor(fund_page, tmp_path):
+    page = fund_page
+    page.set_viewport_size(dict(width=390, height=844))
+    settle_layout(page)
+    open_sources = page.get_by_role('button', name='ETF sources', exact=True)
+    open_sources.press('Space')
+    dialog = page.get_by_role('dialog')
+    failure = dialog.get_by_text('Invented outage', exact=False)
+    playwright.expect(failure).to_be_visible()
+    retry = dialog.get_by_role('button', name='Refresh ETF holdings now', exact=True)
+    retry.press('Enter')
+    playwright.expect(retry).to_be_disabled()
+    assert (tmp_path / 'checking').is_file()
+    (tmp_path / 'complete').touch()
+    playwright.expect(retry).to_be_enabled(timeout=15000)
+    playwright.expect(failure).to_have_count(0)
+    playwright.expect(dialog.get_by_text('2026-01-03T14:00:00', exact=False)).to_have_count(0)
+    playwright.expect(dialog.get_by_text('Last successful check:', exact=False).first).to_be_visible()
+    settle_layout(page)
+    for label in ('Refresh', 'Individual ETFs', 'Saved breakdowns', 'Set up a breakdown'):
+        option = dialog.get_by_role('radio', name=label, exact=True)
+        assert option.evaluate('el => el.getBoundingClientRect().right <= innerWidth')
+    dialog.get_by_role('radio', name='Individual ETFs', exact=True).press('Space')
+    world = dialog.get_by_role('switch', name='Invented fund', exact=True)
+    playwright.expect(world).to_be_checked()
+    world.press('Space')
+    playwright.expect(world).not_to_be_checked()
+    settle_layout(page)
+    page.keyboard.press('Escape')
+    playwright.expect(dialog).to_have_count(0)
+    table = page.get_by_role('table', name='Exposure assets', exact=True)
+    playwright.expect(table.get_by_role('button', name='Details for Invented fund', exact=True)).to_be_visible()
+    settle_layout(page)
+    open_sources.press('Enter')
+    playwright.expect(dialog.get_by_text('1 ETF(s) remain whole instruments', exact=False)).to_be_visible()
+    # The first caption precedes the remaining controls and dialog callbacks.
+    playwright.expect(dialog.get_by_role('button', name='Close ETF sources')).to_be_visible()
+    settle_layout(page)
+    dialog.get_by_role('radio', name='Individual ETFs', exact=True).press('Space')
+    playwright.expect(world).not_to_be_checked()
     playwright.expect(page.get_by_test_id('stException')).to_have_count(0)
 
 

@@ -1,12 +1,13 @@
 """Resolve a listed or manually entered option underlying without buying shares."""
 
-from collections import Counter
+from portfolio_app.interface.shared.visible_choices import distinct_labels
+from portfolio_app.market.acquisition import Unavailable
 import re
 
 import streamlit as st
 
 from portfolio_app.interface.shared.instrument_ui import (
-    cached_search, held_listing, listing_details, option_symbol, selected_listing,
+    cached_search, displayed_listings, held_listing, listing_details, option_symbol, selected_listing,
 )
 from portfolio_app.interface.shared.language import tr
 from portfolio_app.interface.shared.search_widget import render_search_box
@@ -51,15 +52,26 @@ def _listed_underlying(eligible, key, directory):
         candidates[symbol] = Instrument(symbol, tr('Look up US contracts'))
         groups.append({'name': candidates[symbol].name, 'listings': [{'ticker': symbol}]})
 
+    displayed = displayed_listings(groups, candidates.values(), search_key)
+
     def choose():
         choice = st.session_state.get(search_key, {}).get('selected') or {}
         # A click from a previous response can arrive with a newer query.
         if current_query() == query == choice.get('query') and choice.get('ticker') in candidates:
-            selected = candidates[choice['ticker']]
+            selected = displayed.get(choice.get('receipt'))
+            if selected is None or selected.ticker != choice['ticker']:
+                st.session_state[search_key + '_conflict'] = True
+                return
             if selected.ticker in quotes:
-                selected = listing_details(selected, directory / '.cache' / 'yahoo')
+                try:
+                    selected = listing_details(selected, directory / '.cache' / 'yahoo', query)
+                except Unavailable:
+                    st.session_state[search_key + '_conflict'] = True
+                    return
             st.session_state[chosen_key] = selected
 
+    if st.session_state.pop(search_key + '_conflict', False):
+        st.warning(tr('The listing changed. Check the current results and choose again.'))
     message = error or (tr('No matching listings.') if not groups else '')
     if not groups and option_symbol(query):
         message = tr('Search by the underlying ticker, then select the expiry and strike.')
@@ -72,7 +84,7 @@ def _listed_underlying(eligible, key, directory):
         on_selected_change=choose,
     )
     if error and st.button(tr('Retry search'), key=search_key + '_retry'):
-        st.session_state['position_edit_search_cache'].pop((query, False), None)
+        st.session_state['position_edit_search_cache'].pop(((directory / '.cache' / 'yahoo').resolve(), False, query), None)
         st.rerun()
     return ''
 
@@ -80,11 +92,7 @@ def _listed_underlying(eligible, key, directory):
 def _pick_holding(rows, key):
     """Select the asset and its listing together, even across draft reruns."""
     labels = {(r.id, r.ticker): f'{r.name} · {r.ticker}' if r.ticker else r.name for r in rows.itertuples()}
-    counts = Counter(labels.values())
-    choices = {
-        pair: label if counts[label] == 1 else f'{label} · {pair[0]}'
-        for pair, label in labels.items()
-    }
+    choices = distinct_labels(labels, show_key=True)
     if len(choices) > 6:
         query = normalized_query(st.text_input(tr('Search'), key=key + '_filter'))
         if query:

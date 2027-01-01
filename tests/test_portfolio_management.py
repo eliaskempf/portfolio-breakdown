@@ -74,6 +74,8 @@ def seed_monitoring_prices(directory):
     # Keep distinct legacy and valuation documents alongside the active cache.
     (directory / 'monitoring-account-prices.json').write_text('{}\n')
     (directory / '.cache' / 'prices.json').write_text('{}')
+    (directory / '.cache' / 'history-market-confirmations.json').write_text(
+        '{"version": 1, "document": "different-revision", "market_confirmations": []}')
 
 
 def test_monitoring_prices_survive_workspace_copy_and_portable_restore(tmp_path):
@@ -210,6 +212,44 @@ def test_duplicate_preserves_journal_and_valuation_history(tmp_path):
         app.manage('delete', 1, key=app.current.active.key, name='Plan')
         assert (launch / 'account-journal.json').is_file()
         assert not (copy / 'account-journal.json').exists()
+
+
+def test_duplicate_and_delete_match_only_owned_market_cache_layouts(tmp_path):
+    from portfolio_app.derivatives.derivative_market import SettlementCache, make_contract
+    from portfolio_app.derivatives.derivative_types import PriceObservation
+    from portfolio_app.taxes.tax_evidence import cache_path
+    from portfolio_app.workspace.storage import revision, save_document
+
+    original = create_demo_data(tmp_path / 'original')
+    root = original / '.cache'
+    contract = make_contract('FMWN', '2026-03-20')
+    day = '2026-01-02'
+    cache = SettlementCache(root / 'derivative-settlements')
+    evidence = cache._path(contract, day)
+    tax = cache_path(original, 2025, 'invented', 'SYNTH')
+    for level in (100, 101):
+        quote = PriceObservation(contract.id, day, level, kind='daily_settlement', source='Synthetic',
+                                 observed_at='2026-01-07T12:00:00+00:00')
+        cache.save(contract, quote, revision(evidence))
+        save_document(tax, '{"year": 2025}', revision(tax))
+    owned = [tax, evidence, *(tax.parent / '.backups').glob('*.json'),
+             *(evidence.parent / '.backups').glob('*.json')]
+    assert len(owned) == 4
+    foreign = [root / 'unrelated' / tax.name, evidence.with_name('2026-02-31.json'),
+               evidence.with_name('index.json'), tax.parent / '.backups' / (tax.stem + '-my-copy.json'),
+               root / 'derivative-settlements' / 'manual' / evidence.name]
+    for path in foreign:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(b'keep')
+    with WorkspaceActivation(original) as app:
+        app.manage('duplicate', 0, key='My portfolio', name='Plan')
+        clone = app.current.directory
+        assert all((clone / p.relative_to(original)).read_bytes() == p.read_bytes() for p in owned)
+        assert not any((clone / p.relative_to(original)).exists() for p in foreign)
+        assert SettlementCache(clone / '.cache' / 'derivative-settlements').load(contract, day).price == 101
+        app.manage('delete', 1, key='My portfolio', name='')
+        assert not any(p.exists() for p in owned)
+        assert all(p.read_bytes() == b'keep' for p in foreign)
 
 
 def test_nested_restore_refused_even_inside_inactive_portfolio(tmp_path):

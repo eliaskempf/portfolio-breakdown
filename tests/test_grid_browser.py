@@ -20,7 +20,7 @@ import pytest
 playwright = pytest.importorskip("playwright.sync_api")
 
 
-@pytest.fixture(scope="module")
+@pytest.fixture
 def grid_url(tmp_path_factory):
     directory = tmp_path_factory.mktemp("synthetic-grid")
     app = directory / "app.py"

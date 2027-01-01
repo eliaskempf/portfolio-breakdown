@@ -1,5 +1,5 @@
 """Compact futures details and an explicit two-leg roll inside the position dialog."""
-from portfolio_app.interface.shared.language import format_message, tr
+from portfolio_app.interface.shared.language import column_labels, format_message, tr
 from portfolio_app.interface.shared.number_format import return_percent
 from dataclasses import replace
 from datetime import date
@@ -13,27 +13,64 @@ from portfolio_app.interface.views.derivatives.accounts_ui import _event, _key, 
 from portfolio_app.interface.shared.command_menu import command_menu
 from portfolio_app.interface.shared.currency_display import reporting_currency
 from portfolio_app.derivatives.futures_investments import investment_positions
-from portfolio_app.derivatives.derivative_market import investment_label
+from portfolio_app.derivatives.derivative_market import investment_label, recorded_product
 from portfolio_app.portfolio.holdings import DataError
 from portfolio_app.derivatives.investment_history import contract_fees, pnl_breakdown, roll_fees, settlement_history
 from portfolio_app.interface.shared.money import format_money
 from portfolio_app.interface.shared.presentation import performance_metric
 
 
+def _terms(contract):
+    if product := recorded_product(contract):
+        return f'Eurex · {product.as_of}'
+    if contract.source == 'Manual specification':
+        return tr('Manual specification')
+    return tr('Other or unknown')
+
+
+def _price_type(context):
+    if context.fallback:
+        return tr('Recorded price')
+    observation = context.observation
+    if observation.kind == 'mark':
+        return tr('Delayed price') if observation.delay_minutes else tr('Mark')
+    return tr({
+        'provisional_settlement': 'Provisional settlement',
+        'indicative': 'Indicative price', 'daily_settlement': 'Daily settlement',
+        'final_settlement': 'Final settlement', 'manual': 'Manual',
+    }.get(observation.kind, 'Unknown'))
+
+
+def _price_details(row, contract, context):
+    if row.get('contract_id') != contract.id:
+        return {}
+    details = {'Valuation price': row.get('mark_price'), 'Price source': row.get('price_source', '')}
+    observation = context.observation if context else None
+    if (observation and observation.contract_id == contract.id
+            and observation.date == row.get('quote_date') and observation.quote_at == row.get('quote_at')
+            and observation.source == details['Price source']
+            and float(observation.price) == details['Valuation price']):
+        details['Price type'] = _price_type(context)
+        details['Price date'] = observation.date
+        details['Quote time'] = observation.quote_at
+        details['Retrieved or entered'] = observation.observed_at
+    return details
+
+
 def _history(journal, state, members, valued):
     fees = contract_fees(journal, state)
     rows = []
     indexed = valued.set_index('position_id') if valued is not None else None
+    contexts = valued.attrs.get('futures_freshness', {}) if valued is not None else {}
     for identity in members:
         balance = state.positions[identity]
         record = {'Contract': balance.contract.product, 'Maturity': balance.contract.expiry,
-            'Contracts': balance.quantity, 'Status': 'Open' if balance.quantity else 'Closed',
+            'Contracts': balance.quantity, 'Status': tr('Open') if balance.quantity else tr('Closed'),
             'Settled trading P&L': str(balance.realized_pnl), 'Fees': str(fees[identity]),
             'Entered taxes': str(balance.taxes), 'Currency': balance.contract.currency}
         if indexed is not None and identity in indexed.index:
-            row = indexed.loc[identity]
-            record['Valuation price'] = row.get('mark_price')
-            record['Price source'] = row.get('price_source', '')
+            record.update(_price_details(indexed.loc[identity], balance.contract, contexts.get(identity)))
+        record['Contract terms'] = _terms(balance.contract)
         rows.append(record)
     return pd.DataFrame(rows)
 
@@ -268,12 +305,14 @@ def render_investment_detail(directory, journal, revision, valued, identity, *, 
         columns = ['Contract', 'Maturity', 'Contracts', 'Status']
         if 'Valuation price' in history:
             columns.append('Valuation price')
-        st.dataframe(history[columns],hide_index=True,width='stretch')
+        st.dataframe(history[columns], hide_index=True, width='stretch', column_config=column_labels(*columns))
         if active:
             from portfolio_app.interface.views.derivatives.margin_ui import contract_estimates
             contract_estimates(active, key+'rates_')
-        with st.expander(tr('Contract accounting and price sources')):
-            st.dataframe(history.drop(columns=['Contracts', 'Status']),hide_index=True,width='stretch')
+        st.caption(tr('Contract accounting and price sources'),
+                   help=tr('The date under Contract terms is the catalogue review date. The maturity and price have their own dates.'))
+        details = history.drop(columns=['Contracts', 'Status'])
+        st.dataframe(details, hide_index=True, width='stretch', column_config=column_labels(*details))
     elif view == 'Details':
         st.caption(format_message('{category} · {currency} settlement',
             category=category, currency=balances[0].contract.currency))

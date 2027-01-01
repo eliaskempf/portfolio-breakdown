@@ -48,7 +48,7 @@ class Provider:
     def chain(self, symbol, expiry):
         self.calls.append((symbol, expiry))
         return SimpleNamespace(
-            underlying={'regularMarketPrice': 430, 'regularMarketTime': NOW.timestamp()},
+            underlying={'regularMarketPrice': 430, 'regularMarketTime': NOW.timestamp(), 'currency': 'USD'},
             calls=pd.DataFrame([quote(c) for c in SERIES]),
             puts=None,
         )
@@ -123,8 +123,9 @@ def test_estimated_greeks_use_dated_inputs_once_per_batch():
         calls.append('dividends')
         return pd.DataFrame({'Dividends': 0.0}, index=pd.bdate_range('2023-01-03', '2025-01-07'))
 
+    from portfolio_app.market.contracts import DailyBars
     inputs = ModelInputs(
-        SimpleNamespace(ticker=lambda s: SimpleNamespace(history=history, history_metadata={'currency': 'USD'})),
+        SimpleNamespace(dividends=lambda s: DailyBars(history(), 'USD')),
         curve,
     )
     for c in SERIES:
@@ -132,7 +133,7 @@ def test_estimated_greeks_use_dated_inputs_once_per_batch():
         result = inputs(c, q)
         assert 0 < result.delta < 1 and '2025-01-06' in result.assumptions
         assert 0.03 < float(result.rate) < 0.04 and result.dividend == 0
-    assert calls.count(2025) == calls.count('dividends') == 1
+    assert calls == [2025, 'dividends']
 
 
 def test_restored_options_keep_reviewed_marks_and_closes(tmp_path):

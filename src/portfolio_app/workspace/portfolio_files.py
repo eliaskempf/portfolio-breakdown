@@ -1,6 +1,7 @@
 """Operations on personal portfolio files under a launcher-owned write barrier."""
 from contextlib import contextmanager, nullcontext
 from dataclasses import dataclass
+from datetime import date
 from pathlib import Path
 import json
 import re
@@ -11,6 +12,7 @@ import yaml
 
 from portfolio_app.portfolio.holdings import DataError
 from portfolio_app.workspace.atomic_file import staged_text
+from portfolio_app.workspace.funding_paths import CSV_REFERENCE, HISTORY_CSV, SETTINGS_FILE, history_reference
 from portfolio_app.workspace.workspace_selection import selection, selection_file
 from portfolio_app.workspace.backup import _copy_file, validate_portable
 from portfolio_app.workspace.workspace import inventory, workspace_files
@@ -28,6 +30,34 @@ futures-return-history.json futures-sandbox.json futures-settlement-history.json
 monitoring-account-prices.json demo_prices.json
 """.split())
 
+_HASH_CACHES = frozenset({
+    'fundamentals', 'futures-risk', 'generalized-study-history', 'history',
+    'monitoring', 'purchase-fx', 'risk-history', 'stock-contribution', 'tax',
+})
+
+
+def _cache_file(path: Path) -> bool:
+    """Match only layouts written by the app, including private save_document copies."""
+    parts = path.parts
+    if len(parts) < 3 or parts[0] != '.cache':
+        return False
+    if len(parts) == 3 and parts[1] in _HASH_CACHES:
+        return bool(re.fullmatch(r'[0-9a-f]{64}\.json', path.name)
+                    or parts[1] == 'tax' and re.fullmatch(r'firds-\d{4}\.json', path.name))
+    if parts[1:-1] == ('tax', '.backups'):
+        return bool(re.fullmatch(r'[0-9a-f]{64}-[0-9a-f]{32}\.json', path.name))
+    if (parts[1] != 'derivative-settlements' or not re.fullmatch(r'[0-9a-f]{64}', parts[2])
+            or parts[3:-1] not in ((), ('.backups',))):
+        return False
+    suffix = r'-[0-9a-f]{32}' if path.parent.name == '.backups' else ''
+    if not re.fullmatch(r'\d{4}-\d{2}-\d{2}' + suffix + r'\.json', path.name):
+        return False
+    try:
+        date.fromisoformat(path.name[:10])
+    except ValueError:
+        return False
+    return True
+
 
 def _portfolio_paths(directory):
     roots = _DOCUMENTS | {'.backups', '.cache', 'etfs'}
@@ -40,9 +70,9 @@ def _portfolio_paths(directory):
             if stem != path.stem and stem + path.suffix in _DOCUMENTS:
                 result.add(name)
         if name in {'.cache/prices.json', '.cache/monitoring-account-prices.json',
+                    '.cache/history-market-confirmations.json',
                     '.cache/history-views/summary.json', '.cache/history-views/chart.json',
-                    '.cache/etf-refresh/status.json', '.cache/etf-refresh/preferences.json'} or re.fullmatch(
-                r'\.cache/(?:tax/firds-\d{4}|[^/]+/[0-9a-f]{64})\.json', name):
+                    '.cache/etf-refresh/status.json', '.cache/etf-refresh/preferences.json'} or _cache_file(path):
             result.add(name)
         if path.parent == Path('etfs') and path.suffix == '.yaml':
             try:
@@ -60,14 +90,51 @@ def _portfolio_paths(directory):
     return result
 
 
+def _duplicate_paths(source):
+    names = _portfolio_paths(source)
+    # A user import is eligible for copying only when selected by the
+    # study or used as its implicit default. Never include it in deletion.
+    reference = ''
+    if SETTINGS_FILE in names:
+        try:
+            settings = json.loads((source / SETTINGS_FILE).read_bytes())
+            reference = history_reference(source, settings['history_path'])
+        except (ValueError, KeyError, TypeError) as exc:
+            raise DataError('Invalid funding-study settings.') from exc
+    csv = source / HISTORY_CSV
+    if reference == CSV_REFERENCE or not reference and 'futures-sandbox.json' in names:
+        if csv.is_symlink():
+            raise DataError('Workspace copies do not follow symbolic links. Use ordinary files.')
+        if csv.is_file():
+            names.add(HISTORY_CSV)
+    return names
+
+
+def _localize_funding(source, destination):
+    """Rebase an old local reference in the verified copy. Keep the original unchanged."""
+    path = destination / SETTINGS_FILE
+    if not path.is_file():
+        return
+    settings = json.loads(path.read_bytes())
+    old = settings['history_path']
+    if (reference := history_reference(source, old)) == old:
+        return
+    settings['history_path'] = reference
+    with staged_text(path, lambda handle: json.dump(settings, handle, indent=2), sync=True) as staged:
+        if json.loads(staged.read_bytes()) != settings:
+            raise DataError('Funding-study copy verification failed.')
+        staged.replace(path)
+
+
 def duplicate(source: Path, destination: Path):
     """The caller reserved a fresh private destination and locked the source."""
-    before = inventory(source, names=_portfolio_paths(source))
+    before = inventory(source, names=_duplicate_paths(source))
     validate_portable(source)
     for name in before:
         _copy_file(source / name, destination / name)
-    if inventory(destination) != before or inventory(source, names=_portfolio_paths(source)) != before:
+    if inventory(destination) != before or inventory(source, names=_duplicate_paths(source)) != before:
         raise DataError('Portfolio changed during duplication. Try again.')
+    _localize_funding(source, destination)
     validate_portable(destination)
 
 

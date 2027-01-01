@@ -125,7 +125,7 @@ def position_metadata(prefix, row, holdings, *, physical, price_source, quantity
             pricing, type_box, exposure_box = st.columns(3)
         # Override prices belong to one quote listing, never to its replacement.
         listing = st.session_state.get(prefix + 'listing')
-        price_key = prefix + listing.ticker + '_' if listing and ticker == listing.ticker else prefix
+        price_key = prefix + st.session_state.get(prefix + 'listing_key', listing.ticker) + '_' if listing and ticker == listing.ticker else prefix
         manual_default = optional_number(row.get('manual_price')) is not None or not ticker
         method = pricing.selectbox(tr('Valuation method'), ['Automatic', 'Manual pricing'],
             index=int(manual_default), format_func=option_labels(), key=price_key + 'pricing',

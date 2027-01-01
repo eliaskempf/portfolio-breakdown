@@ -3,8 +3,10 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import date
 from decimal import Decimal
+from enum import Enum, auto
 from hashlib import sha256
 from types import MappingProxyType
+from typing import NamedTuple
 import json
 
 from portfolio_app.taxes.tax_history import project_holdings, depot_key, TaxHolding
@@ -24,6 +26,7 @@ class Candidate:
     current_price: Decimal | None = None
     quote_date: str = ''
     isin: str = ''
+    account_scope: tuple[str, str] | str = ''
 
     @property
     def key(self):
@@ -84,6 +87,7 @@ def candidates(holdings, journal, as_of, funds=(), valued=None):
         if kind in ('crypto', 'etc', 'physical', 'future'):
             continue
         book = next((owners[p] for p in holding.positions if p in owners), None)
+        scope = (book.account_scope if book else None) or row.get('account', '')
         account = account_names.get(book.account_id, '') if book else ''
         account = account or row.get('account') or 'Unassigned account'
         current = values.get(row.get('position_id'), {})
@@ -98,7 +102,7 @@ def candidates(holdings, journal, as_of, funds=(), valued=None):
                 pass
         result.append(Candidate(instrument, depot, row.get('name') or 'Unlinked investment fund', account,
                                 row.get('ticker', ''), holding, is_fund, current_price,
-                                str(current.get('price_observed_at', ''))[:10], isin))
+                                str(current.get('price_observed_at', ''))[:10], isin, scope))
     return tuple(result)
 
 
@@ -117,6 +121,14 @@ def observation_market(candidate, observations, year, as_of):
     indexed = observations if isinstance(observations, Mapping) else index_observations(observations)
     prices = sorted((o for p in candidate.holding.positions for o in indexed.get(p, ())
                      if f'{year}-01-01' <= o.date <= as_of), key=lambda o: o.date)
+    # A depot can group several positions in one share class. Do not mix
+    # explicit listings. Older observations and manual closes can be untagged.
+    listing = candidate.ticker.upper()
+    if not listing:
+        known = {o.listing.upper() for o in prices if o.listing}
+        if len(known) == 1:
+            listing, = known
+    prices = [o for o in prices if not o.listing or o.listing.upper() == listing]
     if not prices:
         return {}
     def normalized(observation):
@@ -126,9 +138,26 @@ def observation_market(candidate, observations, year, as_of):
                 amount /= ratio
         return str(amount)
     first, last = prices[0], prices[-1]
-    return {'start_price': normalized(first) if first.date <= f'{year}-01-10' else None,
-            'end_price': normalized(last) if (date.fromisoformat(as_of)-date.fromisoformat(last.date)).days <= 10 else None,
+    def endpoint(observation):
+        # Two positions can disagree on a day's close. The order of the
+        # journal must not silently decide which amount is taxable.
+        if any(o.date == observation.date and o.amount != observation.amount for o in prices):
+            return None
+        return normalized(observation)
+    def evidence(observation):
+        from portfolio_app.market.observation_sources import saved_origin
+        # Two positions can agree on the amount but have different sources.
+        # Do not let their ordering determine the publisher named in exports.
+        day = [row for row in prices if row.date == observation.date]
+        listings = {row.listing for row in day}
+        labels = {row.source for row in day}
+        return {'listing': observation.listing if len(listings) == 1 else '',
+                'origin': saved_origin('price', observation.source) if len(labels) == 1 else '',
+                'manual': all(s == 'manual' or s.startswith('manual: ') for s in labels)}
+    return {'start_price': endpoint(first) if first.date <= f'{year}-01-10' else None,
+            'end_price': endpoint(last) if (date.fromisoformat(as_of)-date.fromisoformat(last.date)).days <= 10 else None,
             'start_date': first.date, 'end_date': last.date,
+            'recorded_sources': {'start_price': evidence(first), 'end_price': evidence(last)},
             'source': 'Recorded EUR price observations', 'splits': [(d, str(r)) for d, r in candidate.holding.splits]}
 
 
@@ -180,13 +209,28 @@ def issuer_profiles(funds):
     return profiles
 
 
+class PolicyOrigin(Enum):
+    """Transient evidence type. A source URL alone cannot establish provenance."""
+    PROFILE = auto()
+    FEE_OVERRIDE = auto()
+    FIRDS = auto()
+
+
+class PolicyEntry(NamedTuple):
+    policy: str
+    day: str
+    source: str
+    origin: PolicyOrigin = PolicyOrigin.PROFILE
+
+
 def distribution_evidence(candidate, market, overrides=None, *, year=None, reference=None, profile=None):
     """Resolve policy and tax class independently. Manual tax modes win in prepare_inputs."""
     from portfolio_app.analytics.fundamentals import PUBLIC_FEES
     from portfolio_app.taxes.firds import archive_url
     overrides = overrides or {}
     isin = candidate.isin or candidate.instrument
-    fee = overrides.get('isin:'+isin) or overrides.get('ticker:'+candidate.ticker) or PUBLIC_FEES.get(isin)
+    override = overrides.get('isin:'+isin) or overrides.get('ticker:'+candidate.ticker)
+    fee = override or PUBLIC_FEES.get(isin)
     profile = profile or {}
     category = profile.get('german_tax_category')
     if isinstance(category, str) and category in _TAX_RATES:
@@ -194,23 +238,26 @@ def distribution_evidence(candidate, market, overrides=None, *, year=None, refer
                       exemption_checked=profile['as_of'])
     sources = []
     if fee and fee.accumulating:
-        sources.append(('Accumulating', fee.verified_on, fee.source))
+        origin = PolicyOrigin.FEE_OVERRIDE if override else PolicyOrigin.PROFILE
+        sources.append(PolicyEntry('Accumulating', fee.verified_on, fee.source, origin))
     if profile.get('policy') in ('Accumulating', 'Distributing'):
-        sources.append((profile['policy'], profile['as_of'], profile['source']))
+        sources.append(PolicyEntry(profile['policy'], profile['as_of'], profile['source']))
     if reference and reference.as_of:
         policy = reference.policies.get(isin)
         if policy and policy != 'Unknown':
-            sources.append((policy, reference.as_of.isoformat(), archive_url(reference.as_of)))
+            sources.append(PolicyEntry(policy, reference.as_of.isoformat(), archive_url(reference.as_of),
+                                       PolicyOrigin.FIRDS))
     if not sources:
         return market
     # Same-year observations take precedence over a later or older profile.
     # A mixed class can pay out. Only an unambiguous accumulating class gives zero.
-    applicable = [s for s in sources if s[1][:4] == str(year)] or sources
-    policy, checked, source = applicable[0]
-    if policy == 'Conflict' or any(s[0] != policy for s in applicable):
+    applicable = [s for s in sources if s.day[:4] == str(year)] or sources
+    choice = applicable[0]
+    if choice.policy == 'Conflict' or any(s.policy != choice.policy for s in applicable):
         return dict(market, distribution_policy='Conflict', conflicting_sources=applicable)
-    return dict(market, distribution_policy=policy, distribution_source=source,
-                distribution_verified_on=checked, policy_assumed=bool(year and checked[:4] != str(year)))
+    return dict(market, distribution_policy=choice.policy, distribution_source=choice.source,
+                distribution_verified_on=choice.day, distribution_origin=choice.origin,
+                policy_assumed=bool(year and choice.day[:4] != str(year)))
 
 
 def combined(results, allowance=ZERO, church_rate=ZERO):

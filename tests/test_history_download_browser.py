@@ -52,7 +52,9 @@ if {mode!r} == 'position':
         renders.write('x')
     overlap_next_refresh(root, lambda: (root/'history-observations.json').exists())
     st.button('Open position', on_click=request_position, args=('position-0',))
-    render_position_dialog(root/'holdings.csv', read_snapshot(root/'holdings.csv'), {{ }}, demo=False)
+    from portfolio_app.market.prices import PriceService, UnavailableProvider
+    render_position_dialog(root/'holdings.csv', read_snapshot(root/'holdings.csv'), {{ }}, demo=False,
+                           prices=PriceService(UnavailableProvider()))
 else:
     def toggle(): st.session_state.percent = not st.session_state.get('percent', False)
     render_history_results(root, load_journal(root)[0], HistoryScope(('position-0',)), key='test_',

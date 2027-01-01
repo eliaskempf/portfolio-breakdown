@@ -11,7 +11,7 @@ from portfolio_app.ledger.futures_strategy import FundingChange
 from portfolio_app.ledger.options import execution_cash
 from portfolio_app.performance.history_irr import solve_xirr
 from portfolio_app.performance.history_twr import daily_time_weighted
-from portfolio_app.performance.history_valuation import price_at, valuation_fx_quotes
+from portfolio_app.performance.history_valuation import option_price_at, valuation_fx_quotes
 from portfolio_app.performance.personal_performance import AmountResult, ExternalFlow, HistoryCalculation, convert
 from portfolio_app.portfolio.holdings import DataError
 
@@ -181,7 +181,7 @@ class OptionHistory:
                     or (self.contract_id and key != self.contract_id)
                 ):
                     continue
-                q = price_at(self.observations, (key,), stamp) if stamp <= balance.contract.expiry else None
+                q = option_price_at(self.observations, balance.contract, stamp, self.calculation.option_listings)
                 if not q and stamp == end == date.today().isoformat():
                     from portfolio_app.derivatives.option_valuation import value_leg
 

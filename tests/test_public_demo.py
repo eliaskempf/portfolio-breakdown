@@ -1,6 +1,6 @@
 """The user-facing portfolio is reconciled and all seed evidence is invented."""
 from dataclasses import replace
-from datetime import date
+from datetime import UTC, date, datetime
 from decimal import Decimal
 
 import pytest
@@ -20,6 +20,32 @@ from portfolio_app.workspace.display_preferences import load_preferences, save_o
 
 
 END = date(2025, 11, 26)
+
+
+@pytest.mark.parametrize('history', [False, True])
+@pytest.mark.parametrize('hour', [23, 8, 15])
+def test_synthetic_quotes_are_available_before_utc_noon(tmp_path, monkeypatch, history, hour):
+    from portfolio_app.demo_data import demo
+    from portfolio_app.demo_data.demo_history import create_history_demo
+
+    # Just after midnight in Berlin the UTC date is still the previous day.
+    clock = datetime(2026, 12, 30 if hour == 23 else 31, hour, 10, tzinfo=UTC)
+
+    class FixedClock(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return clock.astimezone(tz)
+
+    monkeypatch.setattr(demo, 'datetime', FixedClock)
+    create = create_history_demo if history else create_public_demo
+    root = create(tmp_path / 'fixture', end=date(2026, 12, 31))
+    provider = StaticProvider(root / 'demo_prices.json')
+    service = PriceService(provider, now=lambda: clock)
+    expected = min(datetime(2026, 12, 31, 12, tzinfo=UTC), clock)
+    results = [service.price(symbol) for symbol in provider.data['prices']]
+    results.extend(service.fx(code) for code in provider.data['fx'])
+    assert results and (history or provider.data['fx'])
+    assert all(result.quote and result.quote.observed_at == expected for result in results)
 
 
 def test_offline_demo_reconciles_security_and_savings_history(tmp_path):

@@ -20,6 +20,12 @@ workspace. After you track it, Browse opens a fresh preview.
 pause/resume and deletion. **Track** in position details starts a fresh preview for
 that asset. Account and collateral views offer **Create account alert**.
 
+New rules and automatic backing-asset checks use the eligible services for
+the selected listing. An older rule keeps its saved provider when you edit
+it. A change of provider cannot change the selected ETF or price basis.
+The first observation from another provider must be newer. Earlier gaps
+stay open when the source changes.
+
 For an offline introduction, choose **App menu → Take the tour** and use the chapter
 shortcuts to reach Monitoring. Its trend, saved rule, triggered alert and
 acknowledgment use a fresh temporary synthetic workspace. Your existing rules
@@ -78,8 +84,12 @@ retrospective alerts across a change of source.
 | [ACWI](https://www.ishares.com/uk/individual/en/products/251850/ishares-msci-acwi-ucits-etf) | IUSQ.DE | ISAC.L | SSAC.L |
 
 If a provider omits the latest close, earlier history remains visible while
-alerts wait for a complete observation. Monitoring rules are independent of
-the futures chart and the portfolio risk benchmark.
+alerts wait for a complete observation. When the exchange and time zone identify
+a supported calendar, this check also catches an entirely absent session
+15 minutes after its scheduled close. A newer intraday quote cannot fill that
+gap. Monthly rules keep the last completed month's decision and use the latest
+completed daily input to check freshness, even for averages measured in sessions.
+Monitoring rules are independent of the futures chart and the portfolio risk benchmark.
 
 For intraday monitoring choose **Provider ticker** directly. Regular-session
 provider quotes may be delayed. Freshness limits are editable: defaults are 30 minutes for intraday
@@ -164,6 +174,8 @@ recorded observations show what monitoring actually evaluated. Provider revision
 can change a historical chart without rewriting the observation log.
 
 Editing or pausing/resuming creates a new rule revision and evaluation baseline.
+If you save a rule during a check, the app checks the latest saved rules
+again when that pass finishes. It discards results for an older revision.
 Deleting a rule preserves its recorded history. Data lives in private
 `monitoring.json` and is included in workspace backups. Rule edits retain document
 backups; frequent observation writes use atomic replacement without making a full

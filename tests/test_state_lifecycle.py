@@ -145,6 +145,15 @@ def test_import_review_remount_restores_current_values_once(monkeypatch):
     assert not review.intersection(saved)
 
 
+def test_etf_editor_is_transient_but_fund_selection_survives_tour():
+    selection = {'etf_excluded_sample': ['ZZ1000000000']}
+    saved = dict(selection, etf_setup_open_editor=False, etf_setup_close_editor=False,
+                 etf_setup_open='example', etf_setup_task='Individual ETFs', etf_setup_csv_sample=b'example')
+    assert capture_tour(saved) == selection
+    transition(saved, 'tour')
+    assert saved == {}
+
+
 def test_workspace_clears_owned_drafts_results_and_keeps_scoped_preferences():
     saved = state()
     transition(saved, 'workspace')

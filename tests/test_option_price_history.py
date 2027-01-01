@@ -89,3 +89,24 @@ def test_pre_entry_credit_uses_original_multipliers_and_no_unnecessary_fx():
     legs = ((LEGS[0][0], -2), (replace(LEGS[1][0], multiplier=10), 1))
     result, _ = before_entry(Source(), legs, "USD", "All", "2024-01-01", "2025-01-08")
     assert result.prices == (-6850, -6090)
+
+
+def test_pre_entry_fx_preserves_credit_and_zero_but_rejects_bad_rates():
+    from portfolio_app.derivatives.option_price_history import before_entry
+
+    class Source:
+        def snapshot(self, symbol, period):
+            return snapshots[symbol], False
+
+    dates = ('2025-01-03', '2025-01-07', '2025-01-08', '2025-01-09', '2025-01-10')
+    snapshots = {
+        'SYNLOW': HistoryResult(dates, (35., 15., 30., 30., 30.), 'USD', 'fresh'),
+        'SYNHIGH': HistoryResult(dates, (15.,) * 5, 'USD', 'fresh'),
+        'USDEUR=X': HistoryResult(dates, (.9, .8, -1., 0., .9), 'EUR', 'fresh'),
+        'GBPEUR=X': HistoryResult(dates, (1.2, 1.2, 1.2, 1.2, float('inf')), 'EUR', 'fresh'),
+    }
+    legs = tuple((c, -quantity) for c, quantity in LEGS)
+    result, pending = before_entry(Source(), legs, 'GBP', '1Y', '2024-01-01', '2025-01-11')
+    assert not pending and result.dates == dates[:2]
+    assert result.prices == pytest.approx((-3000., 0.))
+    assert result.currency == 'GBP' and 'omitted' in result.note

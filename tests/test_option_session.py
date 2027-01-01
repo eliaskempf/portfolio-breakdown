@@ -41,7 +41,10 @@ def test_pre_entry_marks_require_the_last_listed_session(observed, entered, toda
 
 class Quotes(YahooOptions):
     def __init__(self):
-        super().__init__()
+        from portfolio_app.market.service import Market
+        from portfolio_app.market.yahoo import YahooAdapter
+
+        super().__init__(Market(adapters={'yahoo': YahooAdapter(self.ticker)}))
         self.calls = []
         self.history_metadata = dict(currency='USD', symbol='SYN', dataGranularity='1m')
         self.close_time = FRIDAY + timedelta(hours=4)
@@ -56,6 +59,10 @@ class Quotes(YahooOptions):
     def ticker(self, symbol):
         assert symbol == 'SYN'
         return self
+
+    def dividends(self, ticker):
+        from portfolio_app.market.contracts import DailyBars
+        return DailyBars(self.history(period='2y', auto_adjust=False), 'USD')
 
     def history(self, **kwargs):
         self.calls.append(kwargs['period'])
@@ -120,3 +127,40 @@ def test_matching_excludes_unfinished_stale_and_future_data(tmp_path):
     _, marks = weekend_quotes(tmp_path, provider)
     assert all(mark.spot is None and mark.delta is None for mark in marks.values())
     assert provider.calls == ['5d']
+
+
+def test_intraday_snapshot_refresh_does_not_change_quote_or_daily_cache():
+    from portfolio_app.market.acquisition import Capability, fresh_request, Unavailable
+
+    provider = Quotes()
+    first = provider.market.minute_closes('SYN', 'USD')
+    assert first.source.provider == 'yahoo'
+    first.prices.iloc[0] = 999
+    assert provider.spot_before(LOW, FRIDAY + timedelta(minutes=1))[0] == 420
+    assert provider.calls == ['5d']
+    with fresh_request():
+        provider.market.minute_closes('SYN', 'USD')
+        provider.market.minute_closes('SYN', 'USD')
+    assert provider.calls == ['5d', '5d']
+    with pytest.raises(Unavailable):
+        provider.market.minute_closes('SYN', 'GBP')
+    assert provider.calls == ['5d'] * 3
+    assert set(key[0] for key in provider.market.gateway.counts()) == {Capability.MINUTE}
+
+
+@pytest.mark.parametrize('bad', ['naive', 'duplicate', 'future', 'nonpositive', 'fractional', 'wrong zone'])
+def test_unusable_intraday_data_is_rejected(monkeypatch, bad):
+    provider = Quotes()
+    start = FRIDAY
+    if bad == 'naive':
+        start = start.replace(tzinfo=None)
+    if bad == 'future':
+        start = datetime.now(timezone.utc) + timedelta(days=1)
+    if bad == 'fractional':
+        start += timedelta(seconds=1)
+    if bad == 'wrong zone':
+        provider.history_metadata['exchangeTimezoneName'] = 'Europe/Berlin'
+    index = [start, start if bad == 'duplicate' else start + timedelta(minutes=1)]
+    bars = pd.DataFrame({'Close': [0 if bad == 'nonpositive' else 410, 405]}, index=index)
+    monkeypatch.setattr(provider, 'history', lambda **kwargs: bars)
+    assert provider.spot_before(LOW, FRIDAY + timedelta(minutes=4)) is None

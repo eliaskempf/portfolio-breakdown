@@ -50,10 +50,10 @@ def _proxy_label(ticker):
     return format_message('ETF proxy · {ticker}', ticker=ticker)
 
 
-def _series_description(rule, ticker):
-    if ticker:
-        return _proxy_label(ticker) + ' · Yahoo Finance · ' + rule.series.currency
-    return f'{rule.series.source} · {rule.series.currency} · {rule.series.convention}'
+def _series_description(rule, ticker, *, origin='', provider='', currency=''):
+    fields = (_proxy_label(ticker) if ticker else rule.series.convention,
+              currency or rule.series.currency, origin or provider)
+    return ' · '.join(field for field in fields if field)
 
 
 def _proxy(evaluation):
@@ -87,8 +87,10 @@ def _plot(rule, series, *, key='monitoring_chart_', show_condition=True, tracked
         st.info(tr('No completed observations available.'))
         return
     symbol = series.proxy_ticker or rule.series.symbol
+    description = _series_description(rule, series.proxy_ticker, currency=series.currency,
+                                      origin=series.source.origin if series.source else '')
     if series.proxy_ticker:
-        st.caption(_proxy_label(series.proxy_ticker) + ' · ' + series.currency + ' · Yahoo Finance',
+        st.caption(description,
                    help=tr('ETF closing prices can differ from the index. The displayed averages use ETF history only.'))
     chart_key = key+sha256((symbol+rule.series.basis).encode()).hexdigest()[:10]+'_'
     toolbar, details = st.columns([4, 1], vertical_alignment='bottom')
@@ -110,10 +112,11 @@ def _plot(rule, series, *, key='monitoring_chart_', show_condition=True, tracked
         start = a.date_input(tr('Start date'), value=start, min_value=date(1900,1,1), max_value=date.today(), key=chart_key+'start')
         end = b.date_input(tr('End date'), value=end, min_value=date(1900,1,1), max_value=date.today(), key=chart_key+'end')
     with details.popover(tr('Data details'), width='stretch'):
-        st.write(_series_description(rule, series.proxy_ticker))
+        st.write(description)
         st.write(format_message('Available history: {dates} to {series_dates}',
             dates=series.dates[0], series_dates=series.dates[-1]))
-        st.write('Retrieved '+observation_time(series.fetched_at))
+        stamp = series.source.retrieved if series.source else series.fetched_at
+        st.write(tr('Retrieved')+' '+observation_time(stamp))
         st.write(series.note)
     if start > end:
         st.warning(tr('Start date must be on or before end date.'))
@@ -308,9 +311,11 @@ def _browse(directory, holdings, *, demo=False, existing=None):
     else:
         basis = basis_column.selectbox(tr('Price basis'), basis_options, index=basis_options.index(existing.series.basis) if existing else 0,
                              format_func=lambda x: 'Published index levels' if reference else 'Closing prices (split adjusted)' if x == 'close' else 'Dividend-adjusted history', key=key+'basis_'+('index' if reference else 'market'), help=tr('Indices use their published return convention. Closing prices include provider split adjustments; dividend-adjusted history is a separate choice.'))
+    # A user-selected instrument or ETF does not pin the data delivery.
+    provider = existing.series.source if existing else ''
     spec = SeriesSpec(symbol, reference.name if reference else name,
         reference.currency if reference else existing.series.currency if existing else '', basis,
-        reference.source if reference else 'Yahoo Finance', reference.convention if reference else 'Dividend adjusted' if basis == 'adjusted' else 'Closing price')
+        provider, reference.convention if reference else 'Dividend adjusted' if basis == 'adjusted' else 'Closing price')
     comparison_window = None
     if pair:
         comparison_window = preset_column.number_input(tr('Comparison SMA (sessions)'), 2, 1000,
@@ -375,7 +380,7 @@ def _browse(directory, holdings, *, demo=False, existing=None):
                 _clear_browse_draft()
             st.session_state.pop('monitoring_editing', None)
             open_rule(saved.id)
-            service.schedule(refresh=True)
+            service.schedule(rules_changed=True)
             st.rerun()
         if existing:
             _cancel_rule_edit(actions)
@@ -460,7 +465,7 @@ def _account_editor(directory, holdings, journal, *, demo=False, existing=None):
         save_rule(directory, rule, expected_rule_revision=existing.revision if existing else None)
         st.session_state.pop('monitoring_editing', None)
         open_rule(rule.id)
-        monitoring_for(directory, demo=demo).schedule(refresh=True)
+        monitoring_for(directory, demo=demo).schedule(rules_changed=True)
         st.rerun()
 
 
@@ -542,7 +547,7 @@ def _tracked(directory, holdings, journal, doc, *, demo=False):
     if a.button(tr('Resume rule') if not rule.enabled else tr('Pause rule'), key='monitoring_pause', disabled=rule.retired_index):
         st.session_state.pop('monitoring_delete_requested', None)
         save_rule(directory, replace(rule, revision=rule.revision+1, enabled=not rule.enabled, created_at=utc_now().isoformat()), expected_rule_revision=rule.revision)
-        monitoring_for(directory,demo=demo).schedule(refresh=True)
+        monitoring_for(directory, demo=demo).schedule(rules_changed=True)
         st.rerun()
     def edit_rule():
         st.session_state.pop('monitoring_delete_requested', None)
@@ -761,7 +766,9 @@ def render_alert_event(directory, rule, event, *, review=None):
     with st.expander(tr('Observation details')):
         evaluation = event['evaluation']
         if rule.kind == 'sma':
-            st.write(_series_description(rule, _proxy(evaluation)))
+            inputs = evaluation.get('inputs', {})
+            st.write(_series_description(rule, _proxy(evaluation), origin=inputs.get('origin'),
+                                         provider=inputs.get('provider'), currency=inputs.get('currency')))
             a,b = st.columns(2)
             if rule.comparison_window is None:
                 a.metric(tr('Observed price'), _value(evaluation.get('price'), ' '+rule.series.currency))

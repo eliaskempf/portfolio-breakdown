@@ -2,22 +2,42 @@
 from datetime import datetime
 from functools import partial
 from io import BytesIO
-import json
 import re
 from urllib.parse import urljoin, urlparse
+from zipfile import BadZipFile, ZipFile
 
 import pandas as pd
 
 from portfolio_app.portfolio.holdings import DataError
-from portfolio_app.funds.providers.provider_data import ProductHTML, published_frame, security_id, weight
+from portfolio_app.funds.issuer_data import Holdings, documents_for
+from portfolio_app.market.provider_json import decode_json
+from portfolio_app.funds.providers.provider_data import ConflictingField, ProductHTML, published_frame, security_id, weight
 
 CATALOG = 'https://www.ssga.com/bin/v1/ssmp/fund/fundfinder?country=de&language=en_gb&role=intermediary&product=&ui=fund-finder'
 
 
 def catalog(fetch):
-    rows = json.loads(fetch(CATALOG))['data']['funds']['etfs']['datas']
+    rows = decode_json(fetch(CATALOG))['data']['funds']['etfs']['datas']
     return [(set(re.findall(r'\b[A-Z]{2}[A-Z0-9]{9}\d\b', row['keywords'])),
              urljoin('https://www.ssga.com', row['fundUri'])) for row in rows]
+
+
+_MAX_WORKBOOK = 64 * 1024**2
+
+
+def _workbook(content):
+    """Bound the declared size before handing an issuer archive to Calamine."""
+    data = BytesIO(content)
+    try:
+        with ZipFile(data) as archive:
+            files = archive.infolist()
+            if (len(files) > 512 or len({item.filename for item in files}) != len(files)
+                    or sum(item.file_size for item in files) > _MAX_WORKBOOK):
+                raise DataError('Duplicate files or oversized State Street holdings workbook.')
+    except BadZipFile:
+        raise DataError('Invalid State Street holdings workbook.') from None
+    data.seek(0)
+    return data
 
 
 def source(url, fetch, *, expected_isin=''):
@@ -25,13 +45,15 @@ def source(url, fetch, *, expected_isin=''):
     parsed = urlparse(url)
     if parsed.hostname != 'www.ssga.com' or not re.fullmatch(r'/[a-z]{2}/[a-z_]+/(?:intermediary|individual|institutional)/etfs/[a-z0-9-]+', parsed.path):
         raise DataError('Use an official State Street/SPDR ETF product page')
-    page = ProductHTML(fetch(url))
+    page = ProductHTML(fetch(url), unique_meta={'ISIN', 'assetClass'})
     isin = page.meta.get('ISIN', '')
     security_id('spdr', isin, '')
     if expected_isin and isin != expected_isin:
         raise DataError('State Street identity does not match the requested ISIN')
-    method = next((row[-1] for row in page.rows if row[0] == 'Replication Method'), '')
-    if method not in {'Replicated', 'Stratified Sampling', 'Optimised'}:
+    methods = {row[-1] for row in page.rows if row[0] == 'Replication Method'}
+    if len(methods) > 1:
+        raise ConflictingField('Conflicting State Street replication methods.')
+    if not methods or not methods <= {'Replicated', 'Stratified Sampling', 'Optimised'}:
         raise DataError('Only verified physical State Street/SPDR ETFs are supported')
     asset = {'Equity': 'equity', 'Fixed Income': 'fixed_income'}.get(page.meta.get('assetClass'))
     if not asset:
@@ -45,8 +67,10 @@ def source(url, fetch, *, expected_isin=''):
     name = page.meta.get('fundName') or page.meta.get('title') or ''
     # The workbook also confirms the identity and provides the exact share-class name.
     if not name:
-        raw = pd.read_excel(BytesIO(fetch(holdings)), engine='calamine', header=None, nrows=2).fillna('')
-        if raw.iloc[0, 0] != 'Fund Name:' or raw.iloc[1, 1] != isin:
+        document = documents_for(fetch).candidate(Holdings(isin, 'State Street/SPDR', holdings))
+        raw = pd.read_excel(_workbook(document), engine='calamine', header=None, nrows=2, keep_default_na=False)
+        if (min(raw.shape) < 2 or raw.iloc[0, 0] != 'Fund Name:' or not str(raw.iloc[0, 1]).strip()
+                or raw.iloc[1, 0] != 'ISIN:' or raw.iloc[1, 1] != isin):
             raise DataError('State Street workbook identity mismatch')
         name = str(raw.iloc[0, 1])
     return isin, Source('isin_' + isin.lower(), name, (), 'State Street/SPDR', holdings,
@@ -55,7 +79,7 @@ def source(url, fetch, *, expected_isin=''):
 
 def parse_holdings(content, *, expected_isin, asset_class):
     try:
-        raw = pd.read_excel(BytesIO(content), engine='calamine', header=None).fillna('')
+        raw = pd.read_excel(_workbook(content), engine='calamine', header=None).fillna('')
         if raw.iloc[0, 0] != 'Fund Name:' or raw.iloc[1, 0] != 'ISIN:' or raw.iloc[1, 1] != expected_isin:
             raise ValueError('Workbook identity does not match the requested ISIN')
         if raw.iloc[3, 0] != 'Holdings As Of:':

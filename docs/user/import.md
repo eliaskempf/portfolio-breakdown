@@ -53,7 +53,10 @@ Accepted fields are saved locally with revision checking and private backups.
 Open **Positions → More actions → Connect live prices**, select the imported instrument, search
 for a listing, and review the proposed price source. The picker can preselect a
 matching ISIN or ticker. You can choose a different listing before confirming.
-Existing ISINs must match.
+The list shows identifiers alongside repeated names. When there is more
+than one saved instrument, choose one before searching. Existing ISINs
+and known instrument types must match in every account. If necessary,
+correct the classification in **Edit position** before connecting the listing.
 Missing results do not invalidate the saved position. WKN-only or ISIN-only
 holdings can remain unpriced until a suitable listing is available.
 
@@ -76,6 +79,9 @@ for holdings snapshots. Upload the transaction CSV, map its
 assets to existing holdings or new positions, then review the transactions and
 forward-reconstructed balances. New positions are created only when you apply.
 An optional price listing connects normal current and historical market data.
+If new details conflict with an import suggestion, choose a verified
+listing again or leave the price source empty for a new holding. Missing
+search results alone do not remove a previous selection.
 Existing holdings are matched by identifier, name, ISIN or ticker; crypto symbols
 also match ticker pairs such as `BTC-EUR`. Ambiguous matches require a choice.
 New assets receive exact listing suggestions, preferring the reporting currency.
@@ -88,12 +94,16 @@ Choosing a result updates the field and closes the popup. Escape or clicking
 outside keeps the previous selection. Suggestions, names and types
 remain editable; listing changes are saved together with applied transactions.
 The listing label identifies the quote pair; its quote currency is not added to
-the holding name. The **Holding** dropdown contains existing holdings and **New
-position**. Selecting **New position** splits that cell into the dropdown and an
-editable holding name beside it. The holding dropdown selects the destination;
-the price-listing popup selects the market-data source.
-Edited names survive listing changes and navigation. Automatically suggested types
-can be reviewed under **Asset types & categories**. Each new holding has a separate
+the holding name. **Holding** selects the destination. If names match, check
+the account and ticker. Short lists show the choices together. Search longer
+lists in the row. Select **New position** to enter a name beside the choice.
+If a chosen holding disappears during review, choose the destination again.
+
+The price-listing popup selects the market-data source. Edited names survive
+listing changes and navigation. A listing choice stays with its instrument
+details for this destination in this import. If the details are lost, choose
+the listing again or explicitly select **No price listing** when available.
+Review suggested types under **Asset types & categories**. Each new holding has a separate
 **Category** choice, initially **Unassigned**, using the portfolio's leaf categories.
 This also assigns fully sold holdings and their retained history. Type and price
 listing never choose a category automatically. Existing holdings keep their

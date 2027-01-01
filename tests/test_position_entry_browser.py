@@ -1,9 +1,85 @@
 """Real-browser position entry using only synthetic workspaces and offline search."""
+import os
 import re
 import pytest
 
+from browser_runtime import browser_session
+from portfolio_app.localization import catalog
+from synthetic_view import synthetic_view
 from test_ux_browser import playwright, ux_page  # noqa: F401
 from browser_support import check_menu_hover, open_app, open_app_menu, select_tab, settle, settle_layout
+
+
+def _saved_picker():
+    from pathlib import Path
+    from unittest.mock import patch
+    import streamlit as st
+    from portfolio_app.interface.shared import instrument_ui
+    from portfolio_app.interface.shared.presentation import apply_style
+    from portfolio_app.interface.views.positions.position_ui import render_position_form
+    from portfolio_app.localization import PresentationPreferences
+    from portfolio_app.market.instruments import Instrument
+    from portfolio_app.portfolio.positions import read_snapshot
+
+    root = Path(__file__).parent
+    path = root / 'holdings.csv'
+    st.set_page_config(layout='wide')
+    st.session_state.app_presentation = PresentationPreferences(language=(root / 'language').read_text())
+    st.session_state.setdefault('position_edit_fields_without_history', True)
+    apply_style()
+    with patch.object(instrument_ui, 'InstrumentSearch') as provider:
+        provider.return_value.last_error = ''
+        provider.return_value.search.side_effect = lambda q: [Instrument('DUPE', 'Shared', kind='ETF')] if q == 'dupe' else []
+        provider.return_value.details.side_effect = lambda selected: selected
+        render_position_form(path, read_snapshot(path), [])
+
+
+@pytest.mark.parametrize('language,width', [('en', 1366), ('de', 390)])
+def test_ambiguous_search_needs_deliberate_saved_choice(tmp_path, language, width):
+    tr = catalog(language).gettext
+    (tmp_path / 'language').write_text(language)
+    path = tmp_path / 'holdings.csv'
+    path.write_text('id,name,ticker,isin,shares\n'
+                    'one,Shared,DUPE,US0378331005,1\n'
+                    'two,Shared,DUPE,DE0005933931,1\n'
+                    + ''.join(f'item{i},Other {i},FAKE{i},,1\n' for i in range(6)))
+    before = path.read_bytes()
+    with synthetic_view(tmp_path, _saved_picker) as url, browser_session() as runner:
+        browser = runner.chromium.launch(executable_path=os.environ.get('PORTFOLIO_TEST_CHROMIUM'),
+            args=['--no-sandbox', '--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1'])
+        page = browser.new_page(viewport={'width': width, 'height': 950})
+        page.route('**/*', lambda route: route.continue_() if route.request.url.startswith(url + '/') else route.abort())
+        open_app(page, url)
+        amount = page.get_by_role('textbox', name=tr('Quantity held (total)'), exact=True)
+        amount.fill('3')
+        amount.press('Enter')
+        settle(page)
+        search = page.get_by_role('searchbox', name=tr('Find an investment'), exact=True)
+        search.fill('DUPE')
+        choice = page.locator('.results article > button').last
+        playwright.expect(choice).to_contain_text('DUPE')
+        search.press('ArrowDown')
+        for _ in range(2):
+            page.keyboard.press('ArrowDown')
+        playwright.expect(choice).to_be_focused()
+        choice.press('Enter')
+        playwright.expect(page.get_by_role('alert')).to_contain_text(
+            tr('Check the saved instrument for this ticker. Search by its saved name or ISIN.'))
+        search.fill('NO MATCH')
+        playwright.expect(page.locator('.results article')).to_have_count(0)
+        playwright.expect(amount).to_have_value('3')
+        search.fill('DE0005933931')
+        saved = page.locator('.results article > button').first
+        playwright.expect(saved).to_contain_text('DE0005933931')
+        search.press('ArrowDown')
+        playwright.expect(saved).to_be_focused()
+        saved.press('Enter')
+        playwright.expect(page.locator('.listing-summary')).to_contain_text('DE0005933931')
+        playwright.expect(amount).to_have_value('3')
+        playwright.expect(page.get_by_test_id('stException')).to_have_count(0)
+        assert page.evaluate('document.documentElement.scrollWidth <= window.innerWidth')
+        browser.close()
+    assert before == path.read_bytes()
 
 
 def add_manually(page, *, purchase=False):
@@ -363,6 +439,59 @@ def test_search_selection_and_settings_help(ux_page):
     playwright.expect(dialog.locator('[data-testid=stExpander]')).to_have_count(0)
     playwright.expect(summary).to_contain_text('IE00BMC38736')
     settle(page)
+
+
+def test_replacement_does_not_transfer_a_manual_unit_price(ux_page):
+    page, directory = ux_page
+    before = (directory / 'holdings.csv').read_bytes()
+    select_tab(page, 'Positions')
+    runs = page.streamlit_reruns
+    runs.click(page, page.get_by_role('button', name='Add position', exact=True))
+    dialog = page.get_by_role('dialog')
+    search = dialog.get_by_role('searchbox', name='Find an investment')
+    search.fill('IE00BMC38736')
+    dialog.locator('.results article > button').first.click()
+    ticker = dialog.locator('.listing-summary strong')
+    playwright.expect(ticker).to_have_text('VVSM.DE')
+
+    def manual():
+        dialog.get_by_role('combobox', name='Valuation method').click()
+        page.get_by_role('option', name='Manual pricing', exact=True).click()
+        settle(page)
+
+    manual()
+    settle(page)
+    quantity = dialog.get_by_role('textbox', name='Quantity bought')
+    price = dialog.get_by_role('spinbutton', name='Manual unit price (optional)')
+    unit = dialog.get_by_role('textbox', name='Quantity unit')
+    stamp = dialog.get_by_role('textbox', name='Manual price date')
+    for field, value in [(quantity, '3'), (unit, 'units'), (stamp, '2026-01-02')]:
+        runs.commit_text(page, field, value)
+    price.fill('42')
+    price.press('Enter')
+    settle(page)
+    playwright.expect(price).to_have_value(re.compile(r'^42([.,]0+)?$'))
+    change = dialog.get_by_role('button', name='Change investment', exact=True)
+    save = dialog.get_by_role('button', name='Save purchase', exact=True)
+    runs.click(page, change)
+    playwright.expect(save).to_be_disabled()
+    runs.click(page, dialog.get_by_role('button', name='Keep VVSM.DE', exact=True))
+    playwright.expect(save).to_be_enabled()
+    playwright.expect(stamp).to_have_value('2026-01-02')
+    playwright.expect(price).to_have_value(re.compile(r'^42([.,]0+)?$'))
+    runs.click(page, change)
+    search.fill('IE00BMC38736')
+    dialog.locator('summary').filter(has_text='Other price sources').click()
+    dialog.get_by_role('button', name='Select SMH.L on London · USD', exact=True).click()
+    playwright.expect(ticker).to_have_text('SMH.L')
+    playwright.expect(price).to_have_count(0)
+    manual()
+    playwright.expect(quantity).to_have_value('3')
+    for field in (price, unit, stamp):
+        playwright.expect(field).to_have_value('')
+    playwright.expect(save).to_be_enabled()
+    playwright.expect(page.get_by_test_id('stException')).to_have_count(0)
+    assert before == (directory / 'holdings.csv').read_bytes()
 
 
 def test_more_actions_omits_bulk_purchases_and_transaction_csv_is_available(ux_page):

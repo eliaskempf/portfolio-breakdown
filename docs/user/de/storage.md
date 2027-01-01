@@ -16,12 +16,18 @@ Wählen Sie unter **Portfolios verwalten** neben einem Portfolio **Aktionen** au
 - **Umbenennen** ändert nur den angezeigten Namen.
 - **Duplizieren** erstellt eine unabhängige Kopie mit den gespeicherten
   Beständen, Buchungen, Kategorien, Zielen, Fondsdaten und Einstellungen.
+  Eine Finanzierungsstudie mit der lokalen Datei `futures-return-history.json`
+  oder `funding-history.csv` liest die jeweilige Kopie. Ein selbst gewählter
+  externer Pfad verweist weiterhin auf dieselbe Datei. Speichern Sie vor
+  dem Verschieben eines älteren Portfolios die Studieneinstellungen erneut,
+  damit die beiden lokalen Standardpfade mit dem Portfolio umziehen.
 - **Archivieren** blendet das Portfolio aus und erhält alle Daten. Unter
   **Archivierte Portfolios** können Sie es mit **Aus Archiv holen** wieder einblenden.
 - **Löschen** zeigt vor der Bestätigung den Namen und den Ordner an.
   **Stattdessen archivieren** erhält die Daten. **Endgültig löschen** entfernt
   die erkannten Portfoliodateien samt lokalen Dateisicherungen. Exportierte
-  Sicherungen und andere Dateien bleiben erhalten. Der Ordner kann bestehen
+  Sicherungen, importierte CSV-Dateien wie `funding-history.csv` und andere
+  Dateien bleiben erhalten. Der Ordner kann bestehen
   bleiben. Starten Sie die App nach einer Unterbrechung neu, um den Vorgang
   abzuschließen. Bei fehlendem Ordner entfernt **Aus Liste entfernen** nur
   den Eintrag, ohne Dateien zu löschen.
@@ -45,6 +51,13 @@ Unter **App-Menü → Einstellungen** sehen Sie den aktiven Portfolio-Ordner. Di
 
 ## Datenschutz {#privacy}
 
+Sicherungen können ein jährliches Verzeichnis der Ertragsverwendung
+enthalten, das die App aus ETF-Klassifizierungscodes von
+[ESMA FIRDS](https://registers.esma.europa.eu/publication/legalNoticePage)
+ableitet. Es kann auch Instrumente außerhalb des Portfolios umfassen.
+Bewahren Sie das Verzeichnis mit den privaten Sicherungsdateien auf und
+prüfen Sie vor der Weitergabe abgeleiteter Daten die Registerbedingungen.
+
 Behandeln Sie Portfolio-Ordner, Exporte und Sicherungen als vertraulich. Für Kursabfragen oder Fondsaktualisierungen kann die App die konfigurierte Datenquelle kontaktieren. Die Sprachauswahl und Zahlenformate liegen bei den lokalen Anwendungseinstellungen. Eine Sprachumschaltung braucht keine Übermittlung von Portfoliodaten.
 
 ## Lokale Dateien und ältere Arbeitsbereiche {#migration}
@@ -56,6 +69,17 @@ Für einen Umzug beenden Sie die laufende App und sichern den gesamten bisherige
 ### Verlauf, Futures und Konten {#futures-and-account-records-development}
 
 Die Datei `holdings.csv` enthält Stammdaten und ursprüngliche Bestandsangaben. Bei aktivem Verlauf liefert das Journal Stückzahl und Kosten. Je nach genutzter Funktion gehören weitere Dateien zum selben Arbeitsbereich. Das Kontojournal enthält unter anderem Kontrakte, Buchungen, Korrekturen und die Zuordnung von Guthaben. Historische Marktbeobachtungen und die gesondert archivierten Abrechnungskurse gehören ebenfalls zur Sicherung. Ein gerollter oder geschlossener Kontrakt kann weiterhin für die vergangene Wertentwicklung erforderlich sein.
+
+Bestätigt ein Abruf unveränderte Kurse oder Wechselkurse, speichert die App
+den Zeitpunkt der Anfrage in `.cache/history-market-confirmations.json`.
+Diese Datei gilt nur für den passenden Stand von `history-observations.json`.
+So überschreibt eine verspätete Antwort keinen inzwischen bestätigten Kurs.
+Die nächste Bearbeitung übernimmt die Zeitpunkte in den Verlauf. Beim Löschen
+des Caches gehen Bestätigungen seit der letzten Bearbeitung verloren.
+Ältere Versionen können die Kursdaten lesen, beim Speichern aber die
+zusätzlichen Zeitangaben verwerfen. Bewahren Sie den Arbeitsbereich zusammen auf.
+
+Die Positionsübersicht in `holdings.csv` enthält den aktuellen Bestand. Je nach genutzter Funktion gehören weitere Dateien zum selben Arbeitsbereich. Das Kontojournal enthält unter anderem Kontrakte, Buchungen, Korrekturen und die Zuordnung von Guthaben. Historische Marktbeobachtungen und die gesondert archivierten Abrechnungskurse gehören ebenfalls zur Sicherung. Ein gerollter oder geschlossener Kontrakt kann weiterhin für die vergangene Wertentwicklung erforderlich sein.
 
 ### Kompatibilität historischer Buchungen {#transaction-history-compatibility}
 

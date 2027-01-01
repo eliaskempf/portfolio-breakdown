@@ -1,11 +1,19 @@
 """On-demand listing evidence for Exposure, isolated from account valuations."""
+from dataclasses import asdict
 from bisect import bisect_right
 from datetime import date, datetime, timedelta, timezone
 from math import isfinite
 
+from portfolio_app.market.acquisition import read_source
+from portfolio_app.market.contracts import Basis, DailyRequest, FXPair
+from portfolio_app.market.conversion import check_history_unit
+from portfolio_app.market.history import check_history_replacement
+from portfolio_app.market.listing_quality import quote_issue
+from portfolio_app.market.service import market_for, using_market
+from portfolio_app.market.sessions import first_open_day, fx_closed_day, trading_days
 from portfolio_app.analytics.analytics_cache import AnalyticsCache, utc_now
 from portfolio_app.market.currencies import quote_unit
-from portfolio_app.performance.history_valuation import closed_interval, fx_closed_day, listing_calendar
+from portfolio_app.performance.history_valuation import closed_interval, listing_calendar
 from portfolio_app.performance.personal_market import as_traded_prices
 
 
@@ -20,7 +28,9 @@ def _equity_calendar(metadata):
         ('TAI', 'Asia/Taipei'): 'XTAI', ('KSC', 'Asia/Seoul'): 'XKRX',
         ('SHH', 'Asia/Shanghai'): 'XSHG',
     }
-    return venues.get((metadata.get('exchangeName'), metadata.get('exchangeTimezoneName')), '')
+    if isinstance(metadata, dict):
+        return venues.get((metadata.get('exchangeName'), metadata.get('exchangeTimezoneName')), '')
+    return venues.get((metadata.venue, metadata.zone), '')
 
 
 def _completed_day(zone, calendar, now, *, fx):
@@ -47,9 +57,9 @@ def _completed_day(zone, calendar, now, *, fx):
 
 def _could_trade(ticker, calendar, after, end):
     """Whether a not-yet-admitted date could introduce a new bar."""
-    if ticker.endswith('=X'):
+    if pair := FXPair.from_key(ticker):
         day = end
-        while day > after and fx_closed_day(day, ticker[:3], ticker[3:6]):
+        while day > after and fx_closed_day(day, pair.base, pair.target):
             day -= timedelta(days=1)
         return day > after
     if calendar:
@@ -85,9 +95,9 @@ def _demo_series(ticker, start, end):
     from portfolio_app.performance.history_valuation import exchange_calendar
 
     prices = {}
-    if ticker.endswith('=X'):
+    if pair := FXPair.from_key(ticker):
         rates = {'EUR': 1., 'USD': .9, 'GBP': 1.2, 'CHF': 1.05}
-        source, target = ticker[:3], ticker[3:6]
+        source, target = pair.base, pair.target
         rate = rates[source] / rates[target]
         day = start
         while day <= end:
@@ -110,10 +120,53 @@ def _demo_series(ticker, start, end):
     return dict(currency='EUR', calendar='XNYS', prices=prices, splits={})
 
 
+def _series_source(symbol, data):
+    source = read_source(data.get('source'))
+    check_history_unit(symbol, data['currency'], source, listing_basis=Basis.ACTIONS, normalized=True)
+    return source
+
+
+def _usable_series(symbol, data):
+    if data is not None:
+        try:
+            _series_source(symbol, data)
+        except (ValueError, KeyError, TypeError, AttributeError):
+            return None
+    return data
+
+
+def _check_replacement(previous, incoming, since, symbol):
+    """Keep the converted close, total-return close and share units together."""
+    saved = previous.data
+    try:
+        before = _series_source(symbol, saved)
+    except (ValueError, KeyError, TypeError, AttributeError):
+        return  # Unrelated evidence cannot veto a repair.
+    after = read_source(incoming.get('source'))
+    if (any(saved.get(key) and saved[key] != incoming.get(key) for key in ('currency', 'zone', 'calendar'))
+            or saved.get('through', '') > incoming.get('through', '')
+            or before and (not after or before.basis != after.basis)):
+        raise ValueError('Historical quote identity or coverage changed.')
+    check_history_replacement(saved['prices'].items(), incoming['prices'].items(),
+                              since=since, old_source=before, new_source=after)
+    if 'splits' in saved:
+        # A completed split affects every preceding as-traded price. A
+        # different delivery cannot introduce one inside the old window.
+        original = {day: ratio for day, ratio in saved['splits'].items() if day >= str(since)}
+        current = incoming['splits']
+        if not current.keys() >= original.keys():
+            raise ValueError('Missing prior stock split.')
+        if before and (before.provider, before.origin) != (after.provider, after.origin):
+            last = saved.get('through') or max(saved['prices'])
+            if {k: v for k, v in current.items() if str(since) <= k <= last} != original:
+                raise ValueError('Conflicting split histories.')
+
+
 class ContributionMarket:
     def __init__(self, directory, target, *, demo=False, start=None, observations=None):
         from portfolio_app.performance.history_observations import index_observations
         self.target, self.demo = target, demo
+        self.market = None if demo else market_for(directory)
         self.observations = index_observations(observations) if observations is not None else None
         recent = date.today() - timedelta(days=380)
         self.start = recent if start is None or start >= recent + timedelta(days=10) else date(start.year - 1, 12, 1)
@@ -129,13 +182,14 @@ class ContributionMarket:
         start = start or self.start
         if self.demo:
             return _demo_series(ticker, start, date.today() - timedelta(days=1))
-        import yfinance as yf
         # A request started during trading can return its intraday bar after the bell.
         now = utc_now()
-        instrument = yf.Ticker(ticker)
-        if ticker.endswith('=X'):
-            frame = instrument.history(start=str(start), auto_adjust=False, actions=False,
-                                       repair=False, timeout=10, raise_errors=True)
+        market = self.market
+        if pair := FXPair.from_key(ticker):
+            bars = market.daily(DailyRequest(pair, Basis.FX, str(start)))
+            frame = bars.frame
+            if bars.source:
+                now = bars.source.as_of(now)
             # FX has no equity bell. Wait for the labelled daily bar to finish in
             # both UTC and the timezone supplied with the provider's daily index.
             fx_zone = frame.index.tz or timezone.utc
@@ -143,22 +197,26 @@ class ContributionMarket:
             if not zone:
                 offset = fx_zone.utcoffset(None)
                 zone = str(timezone(offset)) if offset is not None else str(fx_zone)
-            through = _completed_day(zone, '', now, fx=True)
+            zone = bars.zone or zone
+            through = min(_completed_day(zone, '', now, fx=True), first_open_day(bars, now) - timedelta(days=1))
             rows = {str(d.date()): [float(v), float(v)] for d, v in frame['Close'].items()
                     if isfinite(v) and v > 0 and d.date() <= through}
             if not rows:
                 raise ValueError('Missing historical exchange rates.')
-            return dict(currency=ticker[3:6], calendar='', zone=zone, through=str(through), prices=rows)
-        frame = instrument.history(start=str(start), auto_adjust=False, back_adjust=False, actions=True,
-                                   repair=False, timeout=10, raise_errors=True)
-        meta = instrument.history_metadata
-        unit, factor = quote_unit(meta.get('currency', ''))
+            return dict(currency=pair.target, calendar='', zone=zone, through=str(through), prices=rows,
+                        source=asdict(bars.source) if bars.source else None)
+        bars = market.daily(DailyRequest(ticker, Basis.ACTIONS, str(start), required=('Adj Close', 'Stock Splits')))
+        if bars.source:
+            now = bars.source.as_of(now)
+        frame = bars.frame
+        unit, factor = quote_unit(bars.currency)
         if len(unit) != 3 or 'Adj Close' not in frame:
             raise ValueError('Missing quote currency or adjusted prices.')
-        calendar = _equity_calendar(meta)
-        zone = meta.get('exchangeTimezoneName') or ''
+        calendar = _equity_calendar(bars)
+        zone = bars.zone
         through = str(_completed_day(zone, calendar, now, fx=False))
-        adjusted = {str(d.date()): value for d, value in frame['Adj Close'].items()}
+        sessions = frame.loc[trading_days(frame.index, calendar)]
+        adjusted = {str(d.date()): value for d, value in sessions['Adj Close'].items()}
         rows = {day: [float(price) * factor, adjusted[day] * factor] for day, price in as_traded_prices(frame)
                 if isfinite(adjusted.get(day, float('nan'))) and adjusted[day] > 0 and day <= through}
         if not rows:
@@ -166,29 +224,30 @@ class ContributionMarket:
         # yfinance Stock Splits is the new/old share ratio on the local ex-date.
         splits = {str(d.date()): float(ratio) for d, ratio in frame['Stock Splits'].items()
                   if ratio and ratio != 1 and str(d.date()) <= through}
-        return dict(currency=unit, calendar=calendar, zone=zone, through=through, prices=rows, splits=splits)
+        return dict(currency=unit, calendar=calendar, zone=zone, through=through, prices=rows, splits=splits,
+                    source=asdict(bars.source) if bars.source else None)
 
     def _listing(self, isin):
-        import yfinance as yf
-        from portfolio_app.market.instruments import lookup_isin_candidates, normalize_results, valid_isin
+        from portfolio_app.market.instruments import lookup_isin_candidates, valid_isin
         if not valid_isin(isin):
             raise ValueError('Invalid security identifier.')
-        matches = normalize_results(yf.Search(isin, max_results=3, news_count=0, lists_count=0, timeout=10).quotes)
-        equities = [item for item in matches if item.kind == 'EQUITY']
+        matches = self.market.search(isin, 3)
+        equities = [item for item in matches if item.kind == 'EQUITY' and not quote_issue(item.ticker)]
         for listing in equities:
             if listing.isin == isin:
-                return {'ticker': listing.ticker}
+                return {'ticker': listing.ticker, 'isin': isin, 'verification': 'listing metadata'}
         for listing in equities:
             if listing.isin:
                 continue
             # The yfinance .isin property permits loose name matches. Require
             # one independent, exact-symbol directory row for this equity.
             try:
-                candidates = lookup_isin_candidates(listing.ticker, exact_stock_symbol=listing.ticker)
+                with using_market(self.market):
+                    candidates = lookup_isin_candidates(listing.ticker, exact_stock_symbol=listing.ticker)
             except (OSError, ValueError):
                 continue
             if candidates == [isin]:
-                return {'ticker': listing.ticker}
+                return {'ticker': listing.ticker, 'isin': isin, 'verification': 'exact equity symbol and ISIN'}
         raise ValueError('No verified equity listing.')
 
     def _series(self, ticker, *, start=None):
@@ -205,26 +264,45 @@ class ContributionMarket:
                 if self.demo:
                     symbol = isin
                 else:
-                    result = self.cache.get('verified-listing:' + isin, lambda: self._listing(isin))
-                    symbol = (result.data or {}).get('ticker', '')
-            if start == self.start:
-                range_key = self.range_key
-                fetch = lambda: self._fetch(symbol)
-            else:
-                range_key = str(start) + ':'
-                fetch = lambda: self._fetch(symbol, start=start)
+                    result = self.cache.get('verified-listing:' + isin, lambda: self._listing(isin),
+                                            preserve_updates=True)
+                    # Preserve the last confirmed mapping on disk during an
+                    # outage, but never silently re-certify a stale identity.
+                    evidence = result.data or {}
+                    symbol = evidence.get('ticker', '') if (
+                        result.status in {'fresh', 'cached'} and evidence.get('isin', isin) == isin) else ''
+                    if not isinstance(symbol, str) or not symbol.strip():
+                        symbol = ''
+                        self.notes.add('A security listing could not be verified. Its contribution is unavailable.')
+            # A saved ISIN mapping can predate an exclusion. Never revive
+            # an excluded listing from its warm prices or split records.
+            if symbol and (issue := quote_issue(symbol)):
+                self.notes.add(issue)
+                symbol = ''
+
+            def fetch():
+                data = self._fetch(symbol) if start == self.start else self._fetch(symbol, start=start)
+                _series_source(symbol, data)
+                return data
+
             data = None
             if symbol:
+                range_key = self.range_key if start == self.start else str(start) + ':'
                 key = 'prices-units-v5:' + range_key + symbol
-                previous, due = self.cache.cached(key)
-                data = previous.data
+                result, due = self.cache.cached(key)
+                data = _usable_series(symbol, result.data)
+                repair = data is None and result.data is not None and result.status == 'cached'
                 now = utc_now()
                 cutoff = self._cutoff(data, ticker, now)
-                newly_completed = (cutoff is not None and previous.status == 'cached' and data['through'] < str(cutoff)
+                newly_completed = (cutoff is not None and result.status == 'cached' and data['through'] < str(cutoff)
                                    and _could_trade(ticker, data['calendar'], date.fromisoformat(data['through']), cutoff))
-                if due or newly_completed:
-                    data = self.cache.get(key, fetch, refresh=newly_completed).data
+                if due or newly_completed or repair:
+                    result = self.cache.get(key, fetch, refresh=newly_completed or repair, preserve_updates=True,
+                                            validate_update=lambda old, new: _check_replacement(old, new, start, symbol))
+                    data = _usable_series(symbol, result.data)
                     cutoff = self._cutoff(data, ticker, utc_now())
+                if result.status == 'stale' and data:
+                    self.notes.add('The refresh failed. Contribution estimates use saved market observations.')
                 self.cutoffs[ticker] = cutoff
             self.download_starts[ticker] = start
             self.series[ticker] = (data, sorted(data['prices'])) if data else (None, [])
@@ -233,7 +311,7 @@ class ContributionMarket:
     @staticmethod
     def _cutoff(data, ticker, now):
         if data and 'through' in data:
-            return _completed_day(data['zone'], data['calendar'], now, fx=ticker.endswith('=X'))
+            return _completed_day(data['zone'], data['calendar'], now, fx=FXPair.from_key(ticker) is not None)
         return None
 
     def completed_through(self, ticker, day):
@@ -300,7 +378,10 @@ class ContributionMarket:
         observed = stamps[previous]
         if observed != stamp:
             if fx:
-                while fx_closed_day(day, ticker[:3], ticker[3:6]):
+                pair = FXPair.from_key(ticker)
+                if pair is None:
+                    return None
+                while fx_closed_day(day, pair.base, pair.target):
                     day -= timedelta(days=1)
                 if str(day) != observed:
                     return None
@@ -330,14 +411,14 @@ class ContributionMarket:
             saved, _ = valuation_fx_quotes(self.observations, unit, self.target, str(day))
             if saved is not None:
                 return float(saved)
-        quote = self._quote(unit + self.target + '=X', day, fx=True)
+        quote = self._quote(FXPair(unit, self.target).key, day, fx=True)
         if quote and quote[1] == self.target:
             return quote[0][0]
-        inverse = self._quote(self.target + unit + '=X', day, fx=True)
+        inverse = self._quote(FXPair(self.target, unit).key, day, fx=True)
         if inverse and inverse[1] == unit and inverse[0][0] > 0:
             return 1. / inverse[0][0]
-        self._missing_close(unit + self.target + '=X', day)
-        self._missing_close(self.target + unit + '=X', day)
+        self._missing_close(FXPair(unit, self.target).key, day)
+        self._missing_close(FXPair(self.target, unit).key, day)
         return None
 
     def price(self, ticker, day):

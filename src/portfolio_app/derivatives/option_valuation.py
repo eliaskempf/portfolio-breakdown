@@ -20,6 +20,10 @@ class OptionMark:
     spot: Decimal | None = None
     delta: Decimal | None = None
     source: str = 'Manual'
+    retrieved: str = ''
+    refresh_failed: bool = False
+    inputs_incomplete: bool = False
+    price_inputs: str = ''
 
     def __post_init__(self):
         iso_date(self.date)

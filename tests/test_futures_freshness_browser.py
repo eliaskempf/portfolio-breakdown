@@ -40,7 +40,7 @@ def preview_workspace(root):
     return journal,contract
 
 
-def preview_script(root):
+def preview_script(root, before_render=''):
     return f'''
 from pathlib import Path
 from types import SimpleNamespace
@@ -73,6 +73,7 @@ with write_lock(root/'.app-renders.lock'):
     next_count = str(int(count.read_text())+1 if count.exists() else 1)
     with staged_text(count, lambda handle: handle.write(next_count)) as staged:
         staged.replace(count)
+{before_render}
 render_app(root, demo=False, ignore_selection=True, price_service=PriceService(StaticProvider(root/'demo_prices.json')))
 '''
 
@@ -118,11 +119,11 @@ def chart_finish_delivery(request, monkeypatch):
 
 
 @pytest.fixture
-def futures_page(tmp_path):
+def futures_page(tmp_path, request):
     root = tmp_path/'synthetic'
     journal,contract = preview_workspace(root)
     script = tmp_path/'preview.py'
-    script.write_text(preview_script(root))
+    script.write_text(preview_script(root, getattr(request, 'param', '')))
     (root/'clock.txt').write_text(NOW.isoformat())
     with socket.socket() as sock:
         sock.bind(('127.0.0.1',0)); port=sock.getsockname()[1]
@@ -296,3 +297,100 @@ def test_provisional_mark_disclosed_until_official_settlement_arrives(futures_pa
     playwright.expect(value.get_by_test_id('stMetricValue')).to_have_text(before)
     assert ledger.load_journal(root)[0] == journal
     playwright.expect(page.get_by_test_id('stException')).to_have_count(0)
+
+def test_exposure_keyboard_shows_account_fx_and_unchanged_dates_on_narrow_screen(futures_page):
+    """Check the rendered source table, including the values sent to the canvas."""
+    import pyarrow as pa
+    from streamlit.proto.ForwardMsg_pb2 import ForwardMsg
+    from portfolio_app.ledger.account_observations import save_observations
+    from browser_support import select_tab
+
+    page, root, journal, _ = futures_page
+    journal = ledger.append_events(journal, (
+        ledger.Event('dollars', '2026-01-03', 'cash_open', account_id='a', currency='USD', amount=30),))
+    ledger.save_journal(root, journal, ledger.load_journal(root)[1])
+    save_observations(root, {}, {('EUR','USD'): dict(source_currency='EUR', target_currency='USD',
+        rate='1.25', date='2026-01-03', source='Synthetic private note')}, None)
+    select_tab(page, 'Exposure')
+    sources = page.get_by_role('checkbox', name='Source positions & price details', exact=True)
+    sources.focus()
+    page.keyboard.press('Space')
+    details = page.get_by_role('checkbox', name='Show price details', exact=True)
+    playwright.expect(details).to_be_attached()
+    settle(page)
+    page.set_viewport_size(dict(width=390, height=820))
+    tables = []
+
+    def table_received(payload):
+        if isinstance(payload, bytes):
+            data = ForwardMsg.FromString(payload).delta.new_element.dataframe.arrow_data.data
+            if data:
+                rows = pa.ipc.open_stream(data).read_all()
+                if 'Exchange rate source' in rows.column_names:
+                    tables.append(rows.to_pandas())
+
+    page.reruns.socket.on('framereceived', table_received)
+    details.focus()
+    page.keyboard.press('Space')
+    playwright.expect(details).to_be_checked()
+    settle(page)
+    page.reruns.wait()
+    assert not page.locator('[data-testid="stException"]').count()
+    assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
+    assert tables
+    delivered = tables[-1]
+    cash = delivered.loc[delivered.quote_currency.eq('USD')].iloc[0]
+    assert cash.fx_status == 'manual' and cash.fx_to_reporting == .8
+    assert cash['Exchange rate source'] == 'Manually set · EUR/USD 2026-01-03'
+    assert 'Synthetic private note' not in delivered.to_csv()
+    assert '2026-01-03' == cash.fx_observed_at
+    assert 'Invented delayed quote' in delivered['Price source'].values
+
+
+@pytest.mark.parametrize('language,width', [('en', 1320), ('de', 390)])
+@pytest.mark.parametrize('with_mark', [True, False])
+def test_contract_history_separates_terms_and_price_in_the_native_export(request, language, width, with_mark):
+    import csv
+    from browser_support import select_tab
+    from portfolio_app.localization import catalog, save_choice
+
+    save_choice('language', language)
+    tr = catalog(language).gettext
+    page, root, journal, contract = request.getfixturevalue('futures_page')
+    if not with_mark:
+        (root / 'futures-quotes.json').rename(root / 'saved-synthetic-quotes.json')
+        page.reruns.click_full_rerun(page, page.get_by_role('button', name=tr('Refresh prices')))
+    page.set_viewport_size(dict(width=width, height=920))
+    page.evaluate('delete window.showSaveFilePicker')
+    select_tab(page, tr('Positions'))
+    row = page.locator('tr[data-position-id="investment:synthetic"]')
+    row.locator('td').first.click()
+    settle(page)
+    dialog = page.get_by_role('dialog')
+    view = dialog.get_by_role('radio', name=tr('Contract history'), exact=True)
+    view.focus()
+    page.keyboard.press('Space')
+    settle(page)
+    heading = dialog.get_by_text(tr('Contract accounting and price sources'), exact=True)
+    playwright.expect(heading).to_be_visible()
+    playwright.expect(dialog.get_by_test_id('stExpander')).to_have_count(0)
+    playwright.expect(dialog.get_by_test_id('stException')).to_have_count(0)
+    assert page.evaluate('document.documentElement.scrollWidth <= window.innerWidth')
+    grid = dialog.get_by_test_id('stDataFrame').last
+    grid.scroll_into_view_if_needed()
+    download = grid.get_by_role('button', name=tr('Download as CSV'), exact=True)
+    download.focus()
+    with page.expect_download() as downloading:
+        page.keyboard.press('Enter')
+    with downloading.value.path().open(encoding='utf-8-sig') as file:
+        record, = csv.DictReader(file)
+    assert f'Eurex · {contract.as_of}' in record.values()
+    assert contract.expiry in record.values()
+    if with_mark:
+        assert 'Invented delayed quote' in record.values() and tr('Delayed price') in record.values()
+        assert (NOW - timedelta(days=2)).isoformat() in record.values()
+        assert NOW.isoformat() in record.values()
+    else:
+        assert tr('Recorded price') in record.values()
+        assert 'Invented delayed quote' not in record.values() and NOW.isoformat() not in record.values()
+    assert ledger.load_journal(root)[0] == journal

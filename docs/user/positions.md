@@ -154,7 +154,12 @@ search are read-only. The provider may omit the ISIN without affecting prices.
 Saved holdings use **Connect live prices** to review listing changes.
 Select an existing instrument when recording it in another account so its
 identity is reused.
-Names alone do not identify the same security.
+When several saved investments share a ticker, automatic matching requires
+a unique matching ISIN and a compatible instrument type across accounts.
+If a result changes during selection, check the exchange, identifier and
+quote currency again. Choose a replacement or keep the current ticker
+before saving. A change to a saved instrument’s listing applies to all
+accounts that hold it.
 
 Select a row for details; use its pencil to edit. A rename applies to all account
 rows for that instrument. Quantities can be fractional and nonnegative. Keep

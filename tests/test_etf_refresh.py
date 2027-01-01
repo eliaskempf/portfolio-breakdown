@@ -30,6 +30,33 @@ def join(service, path):
     assert not service.running(path)
 
 
+@pytest.mark.parametrize('status', ['refreshing', 'discovering'])
+def test_interrupted_attempt_uses_failure_retry_window(refresh_workspace, status):
+    from portfolio_app.funds.etf_refresh import write_json, ADAPTER_REVISION
+
+    path, holdings, funds = refresh_workspace
+    if status == 'discovering':
+        funds = []
+        holdings = pd.DataFrame([dict(isin='ZZ2222222222', shares=1, instrument_type='etf')])
+    start = datetime(2026, 1, 10, tzinfo=timezone.utc)
+    record = dict(status=status, attempted_at=start.isoformat(), adapter_revision=ADAPTER_REVISION)
+    write_json(path / '.cache/etf-refresh/status.json', {holdings['isin'][0]: record})
+    calls = []
+
+    def observe(item):
+        calls.append(item)
+        raise ValueError('Invented provider outage')
+
+    now = [start + timedelta(minutes=4, seconds=59)]
+    service = RefreshCoordinator(now=lambda: now[0], discover=observe, refresh=observe)
+    assert not service.schedule(path, holdings, funds)
+    now[0] += timedelta(seconds=1)
+    assert service.schedule(path, holdings, funds)
+    join(service, path)
+    assert len(calls) == 1
+    assert not service.schedule(path, holdings, funds)
+
+
 def test_refresh_is_nonblocking_single_writer_and_persists_throttle(refresh_workspace):
     path, holdings, funds = refresh_workspace
     started, release = Event(), Event()
@@ -227,3 +254,126 @@ def test_unowned_index_proxy_can_be_discovered_and_refreshed(refresh_workspace):
     join(service, path)
     assert calls == [funds[0].isin, {'isin': 'DE0002635307'}]
     assert not service.schedule(path, holdings, funds, force=True)
+
+def test_only_the_checked_publication_receives_a_success_or_failure(refresh_workspace):
+    from portfolio_app.funds.etf_refresh import current_record
+    from portfolio_app.interface.views.funds.etf_refresh_ui import refresh_notices
+    path, holdings, funds = refresh_workspace
+    fund, = funds
+    now = datetime(2026, 1, 10, tzinfo=timezone.utc)
+    records = path / '.cache/etf-refresh/status.json'
+    attempts = []
+
+    def refresh(value):
+        if attempts:
+            raise ValueError('Invented issuer unavailable')
+        attempts.append(value.isin)
+        return value
+
+    service = RefreshCoordinator(refresh=refresh, now=lambda: now)
+    assert service.schedule(path, holdings, funds)
+    join(service, path)
+    success = read_json(records)[fund.isin]
+    assert current_record(fund, success).get('checked_at') == now.isoformat()
+    assert service.schedule(path, holdings, funds, force=True)
+    join(service, path)
+    failed = read_json(records)[fund.isin]
+    assert current_record(fund, failed)['checked_at'] == now.isoformat()
+    assert not due(fund, failed, now)
+    assert any('failed' in line for line in refresh_notices(path, funds)[0])
+    for replacement in [
+        replace(fund, provider='manual'),
+        replace(fund, provider='Another issuer', product_url='https://example.invalid/another'),
+        replace(fund, source='Different approved source'),
+        replace(fund, manifest_revision='replacement'),
+        replace(fund, holdings_revision='replacement'),
+        replace(fund, basket_revision='replacement'),
+        replace(fund, retrieved_at=now.isoformat()),
+        replace(fund, as_of=fund.as_of + timedelta(days=1)),
+    ]:
+        assert not current_record(replacement, success)
+        assert not current_record(replacement, failed)
+        assert not any('failed' in line for line in refresh_notices(path, [replacement])[0])
+        if replacement.provider != 'manual':
+            assert due(replacement, failed, now)
+    # A legacy attempt is still throttled. Its delivery cannot be inferred.
+    legacy = dict(failed)
+    del legacy['snapshot']
+    assert not current_record(fund, legacy) and not due(fund, legacy, now)
+
+
+def test_discovery_errors_follow_the_original_identifier_and_clear_after_setup(refresh_workspace):
+    from portfolio_app.funds.etf_refresh import write_json
+    from portfolio_app.interface.views.funds.etf_refresh_ui import refresh_notices
+    path, _, funds = refresh_workspace
+    manual = replace(funds[0], provider='manual', wkn='ABCDEF')
+    status = path / '.cache/etf-refresh/status.json'
+    keys = [manual.isin, 'wkn:ABCDEF', 'ticker:SYNTH-FUND', 'ticker:UNKNOWN']
+    write_json(status, {key: {'status': 'unavailable', 'error': 'Missing'} for key in keys})
+    prior = status.read_bytes()
+
+    def unresolved(active):
+        return {key for kind, key, error in refresh_notices(path, active)[1] if kind == 'unavailable'}
+
+    assert unresolved([]) == set(keys)
+    assert unresolved([manual]) == {'ticker:UNKNOWN'}
+    ambiguous = replace(manual, isin='ZZ0000000000', wkn='')
+    assert unresolved([manual, ambiguous]) == {'ticker:UNKNOWN', 'ticker:SYNTH-FUND'}
+    assert status.read_bytes() == prior
+
+
+def test_a_failed_check_of_a_different_source_never_inherits_a_success(refresh_workspace):
+    from portfolio_app.funds.etf_refresh import current_record
+    path, holdings, funds = refresh_workspace
+    now = datetime(2026, 1, 10, tzinfo=timezone.utc)
+    service = RefreshCoordinator(refresh=lambda f: f, now=lambda: now)
+    assert service.schedule(path, holdings, funds)
+    join(service, path)
+    manifest = funds[0].manifest_path
+    raw = yaml.safe_load(manifest.read_bytes())
+    raw['source'] = 'Changed issuer source'
+    manifest.write_text(yaml.safe_dump(raw))
+    replacement = load_funds(path / 'etfs')
+
+    def unavailable(fund):
+        raise ValueError('Invented parser failure')
+
+    service = RefreshCoordinator(refresh=unavailable, now=lambda: now)
+    assert service.schedule(path, holdings, replacement)
+    join(service, path)
+    failed = read_json(path / '.cache/etf-refresh/status.json')[funds[0].isin]
+    assert failed['status'] == 'failed' and 'checked_at' not in failed
+    assert current_record(replacement[0], failed) == failed
+    assert not current_record(funds[0], failed)
+
+def test_only_active_fund_or_index_proxy_discovery_gaps_reach_notifications(refresh_workspace):
+    from portfolio_app.funds.etf_refresh import write_json
+    from portfolio_app.interface.views.funds.etf_refresh_ui import refresh_notices
+    path, _, funds = refresh_workspace
+    keys = ['ticker:PRIOR', 'ticker:ACTIVE', 'ticker:REMOVED', 'ticker:OPTION', 'UNLISTED', 'PROXY']
+    write_json(path / '.cache/etf-refresh/status.json',
+               {k: {'status': 'unavailable', 'error': 'Missing'} for k in keys})
+    positions = pd.DataFrame([
+        dict(ticker='PRIOR', isin=funds[0].isin, shares=1, instrument_type='etf'),
+        dict(ticker='ACTIVE', shares=1, instrument_type='etf'),
+        dict(ticker='REMOVED', shares=0, instrument_type='etf'),
+        dict(ticker='OPTION', shares=1, instrument_type='option'),
+        dict(isin='UNLISTED', shares=1, instrument_type='liability'),
+        dict(index_proxy_isin='PROXY', shares=1, instrument_type='future'),
+    ])
+    _, issues = refresh_notices(path, funds, holdings=positions.fillna(''))
+    assert {key for kind, key, *_ in issues if kind == 'unavailable'} == {'ticker:ACTIVE', 'PROXY'}
+
+@pytest.mark.parametrize('bad', [None, [], False, {'status': []}])
+def test_one_unreadable_status_does_not_disable_a_held_fund(refresh_workspace, bad):
+    from portfolio_app.funds.etf_refresh import write_json
+    from portfolio_app.interface.views.funds.etf_refresh_ui import refresh_revision
+    path, holdings, funds = refresh_workspace
+    key = funds[0].isin
+    file = path / '.cache/etf-refresh/status.json'
+    write_json(file, {key: bad})
+    assert not refresh_revision(path).failures
+    service = RefreshCoordinator(refresh=lambda f: f, now=lambda: datetime(2026, 1, 10, tzinfo=timezone.utc))
+    assert service.schedule(path, holdings, funds)
+    join(service, path)
+    assert read_json(file)[key]['status'] == 'checked'

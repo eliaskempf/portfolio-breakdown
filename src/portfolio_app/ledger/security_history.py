@@ -279,6 +279,15 @@ class SecurityBook:
         selected = set(self.active_ids)
         return any(e.id in selected and e.kind != 'void' for e in self.records)
 
+    @property
+    def account_scope(self) -> tuple[str, str] | None:
+        """Filter by custody when recorded, even if several depots share cash."""
+        if self.custody_id:
+            return ('custody', self.custody_id)
+        if self.account_id:
+            return ('account', self.account_id)
+        return None
+
 
 
 def book_from_dict(raw):

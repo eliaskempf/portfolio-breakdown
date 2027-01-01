@@ -78,7 +78,15 @@ appears there for a managed product and controls planning quantities, margin
 and fees. For products in a shared strategy, edit funding on the strategy
 itself. **Trade** contains **Record transaction** and **Roll contracts**.
 **Back to position** returns to the selected view.
-Closed expiries remain in contract history. The holdings list keeps
+Closed expiries remain in **Contract history**. The **Contract accounting
+and price sources** table includes **Contract terms** in its CSV.
+The Eurex date indicates when the catalogue entry was checked. The
+app checks the saved source, date and contract terms before showing it.
+Manual and unverified specifications stay separate. **Price date** is the
+business date of the selected price. **Quote time** and **Retrieved or entered**
+can differ. A blank time means that the app lacks that evidence.
+
+The holdings list keeps
 its capital-value columns; futures exposure is available in the popup and the
 Overview **Market exposure** view. Switching between market exposure and capital
 allocation changes the chart and category summary; the positions list always
@@ -702,7 +710,7 @@ For a simulated path, historical replay or comparison of funding policies, choos
 **Advanced studies**. This opens directly if there is no open investment.
 Select **Try example** for an editable synthetic comparison. Choose **Run study**
 to compare no transfers with a delayed bank top-up on the same simulated paths.
-Change **Bank reserve** or expand **Funding policies** to try another trigger,
+Change **Bank reserve** or edit **Funding policies** to try another trigger,
 target or delay. Resetting the example restores the invented inputs.
 
 For your own scenario, select a strategy or investment and check **Study position**.
@@ -736,7 +744,7 @@ cash at an opening, maintenance or roll check, converted at that observation's F
 The largest unfunded transfer is separate under **Policy components**.
 Ending wealth includes bank cash, broker cash, transfers in transit and dedicated
 noncash collateral. Switch policies under **Sample path** to inspect the same
-first path and open **Path accounting details** for the individual checks.
+first path. **Path accounting details** lists the individual checks below the chart.
 
 Choose **Study mode**, then **Run study**. The mode determines
 which dates, assumptions and historical inputs are shown. Monte Carlo studies
@@ -746,12 +754,13 @@ rolls. **Historical proxy reconstruction** and **Funding policy cohorts** share
 identified proxy levels and dated FX. Cohort window, spacing and the optional
 volatility filter appear in **Funding policy cohorts**.
 
-Switching modes retains your drafts. **Save study settings** keeps those inputs
-for your next session. If an older scenario contains historical prices saved
+Switching modes retains your drafts. To keep an alternative separate, choose
+**New scenario** and enter a unique name. **Save study settings** keeps those
+inputs for your next session. If an older scenario contains historical prices saved
 while in a Monte Carlo mode, check their source before choosing **Use previously
 saved observations** in the intended historical mode. Changing assumptions used
-by a result requires another run. Expand the result to inspect policy components
-or path accounting. In the legacy sandbox, reserve and candidate controls sit
+by a result requires another run. Policy components and path accounting appear
+below the comparison. In the legacy sandbox, reserve and candidate controls sit
 beside funding study results. A retained result is marked stale when its inputs change.
 
 Historical modes require dated observations and identified sources. Free proxy
@@ -760,6 +769,15 @@ that it matches a contract's underlying index, currency or price/net/gross-retur
 convention. An incompatible proxy cannot silently substitute for the index.
 Effective carry is an explicit reconstruction assumption, not a second cash
 financing charge applied to observed futures prices.
+
+The proxy loader requests rates for the contract and listing currencies and
+any currencies used by cash, collateral or payments. It leaves unused FX
+columns blank. If you activate another currency, load the history again or
+enter its rate for every price date. Missing rates are never carried forward.
+The **Price and FX inputs** note and the exported tables identify the imported
+sources used for that run. Refreshing the draft leaves an existing comparison
+attached to its original sources. Editing a rate removes its imported credit.
+Changing prices or dates requires a new price source and another identity check.
 
 Funding policies use finite reserves, ordered source currencies, target amounts
 or maintenance buffers, optional notional scaling, resets, transfer delays and

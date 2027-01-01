@@ -53,7 +53,9 @@ detail.history_for=lambda _:InventedHistory()
 refresher.request=lambda *a,**k:RefreshStatus()
 apply_style()
 st.button('Open position',on_click=request_position,args=('position-0',))
-render_position_dialog(root/'holdings.csv',read_snapshot(root/'holdings.csv'),{},demo=False)
+from portfolio_app.market.prices import PriceService, UnavailableProvider
+render_position_dialog(root/'holdings.csv',read_snapshot(root/'holdings.csv'),{},demo=False,
+                       prices=PriceService(UnavailableProvider()))
 ''')
     script.write_text(script.read_text().replace('refresher.request=lambda *a,**k:RefreshStatus()',
         f'refresher.request=lambda *a,**k:RefreshStatus(pending={pending_refresh})\nrefresher.pending=lambda _: {pending_refresh}'))

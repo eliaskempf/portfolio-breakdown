@@ -131,6 +131,13 @@ h3 {font-size:1rem!important;font-weight:600!important;}
 .st-key-exposure_theme_results {container-type:inline-size;}
 .st-key-exposure_toolbar [data-testid="stColumn"] {min-width:0;}
 .st-key-tax_toolbar [data-testid="stColumn"] {min-width:0;}
+/* A fund may be held in several accounts. Keep the distinguishing suffix visible. */
+:is([class*="st-key-tax_funds_"],[class*="st-key-tax_accounts_"]) button[data-variant="pills"] {
+  height:auto;
+}
+:is([class*="st-key-tax_funds_"],[class*="st-key-tax_accounts_"]) button[data-variant="pills"] p {
+  white-space:normal;overflow-wrap:anywhere;line-height:1.35;
+}
 @media(max-width:700px) {
   /* Native help is portaled outside its field or dialog. Bound its text to the viewport. */
   [data-testid="stTooltipContent"] {max-inline-size:calc(100vw - 1rem);}
@@ -157,7 +164,7 @@ h3 {font-size:1rem!important;font-weight:600!important;}
 [data-testid="stDataFrameResizable"] {border-radius:5px;overflow:hidden;}
 [data-testid="stDataFrame"] [data-testid="stElementToolbar"]:focus-within {opacity:1;}
 /* Let the investment picker share the row with the intrinsic-width type buttons. */
-.st-key-position_identity_chooser .st-key-position_edit_instrument {
+.st-key-position_identity_chooser .st-key-position_existing_choices {
   flex:1 1 12rem;min-width:0;max-width:min(100%,26rem);
 }
 [data-testid="stPlotlyChart"] {border-radius:6px;}

@@ -161,6 +161,7 @@ def test_assets_first_filters_breakdown_and_source_dialog(exposure_page):
     page, directory = exposure_page
     results = page.locator('.st-key-exposure_results')
     playwright.expect(results.locator('.js-plotly-plot')).to_have_count(0)
+    playwright.expect(page.get_by_role('button', name='ETF sources', exact=True)).to_be_visible()
     playwright.expect(page.get_by_text('ETF refresh & snapshots', exact=True)).not_to_be_visible()
     table = results.get_by_role('table', name='Exposure assets', exact=True)
     # The capital/market selector adds controls above this view. Check that the

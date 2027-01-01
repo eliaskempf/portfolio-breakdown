@@ -7,6 +7,38 @@ import time
 from threading import Lock
 
 
+def _isolated_inputs(record):
+    """No personal-history provider or non-loopback sockets in synthetic trials."""
+    from ipaddress import ip_address
+    import socket
+    import sys
+    from portfolio_app.performance.personal_history_refresh import refresher
+
+    # Opening an ordinary position dialog may request its personal-history
+    # inputs before the user switches to Price. Tests of that worker replace
+    # this default with their own controlled publication below.
+    refresher.download = lambda directory, journal, scope, store, start, end, target: (store, ())
+
+    def guard(event, args):
+        if event == 'socket.connect' and args[0].family in (socket.AF_INET, socket.AF_INET6):
+            host = args[1][0]
+        elif event in {'socket.getaddrinfo', 'socket.gethostbyname'}:
+            host = args[0]
+        else:
+            return
+        if host in (None, '', 'localhost', 'localhost.localdomain'):
+            return
+        try:
+            if ip_address(host).is_loopback:
+                return
+        except ValueError:
+            pass
+        record('unexpected_market_network')
+        raise OSError('Synthetic benchmark requires a loopback address.')
+
+    sys.addaudithook(guard)
+
+
 def observe_server(trial):
     from portfolio_app import application
 
@@ -23,14 +55,13 @@ def observe_server(trial):
             return function(*args, **kwargs)
         return call
 
+    _isolated_inputs(record)
     application.prepare_application = counted(application.prepare_application, 'portfolio_valued')
     scenario = os.environ['PORTFOLIO_BENCHMARK_REFRESH']
     if scenario == 'correction':
         import streamlit as st
         from portfolio_app.interface.views.history import history_data_ui
-        from portfolio_app.performance.personal_history_refresh import refresher
 
-        refresher.download = lambda directory, journal, scope, store, start, end, target: (store, ())
         render = history_data_ui._save_form
         def render_form(*args, **kwargs):
             # The measured interaction starts at Save. Set up the same editable
@@ -50,9 +81,7 @@ def observe_server(trial):
     if scenario in {'cash-history', 'long-history'}:
         from threading import local
         from portfolio_app.performance import history_view as views, personal_performance as performance
-        from portfolio_app.performance.personal_history_refresh import refresher
 
-        refresher.download = lambda directory, journal, scope, store, start, end, target: (store, ())
         work = local()
         original_capital = performance._period_capital
         def measured_capital(calculation, scope, *args):
@@ -117,7 +146,6 @@ def observe_server(trial):
         import pandas as pd
         import yfinance
         from portfolio_app.market.fx import YahooFXHistory
-        from portfolio_app.performance.personal_history_refresh import refresher
         from perf_benchmark.renderer import wait
 
         def fetch(self, currency, start, end):
@@ -145,13 +173,10 @@ def observe_server(trial):
 
         YahooFXHistory.fetch = fetch
         yfinance.Ticker = unexpected
-        refresher.download = lambda directory, journal, scope, store, start, end, target: (store, ())
         application.prepare_application = observe_costs
         return
     if scenario == 'market-chart':
-        from ipaddress import ip_address
         from pathlib import Path
-        import socket
         import sys
         from portfolio_app.market import history
         directory = (trial.parent / 'synthetic' / '.cache' / 'history').resolve()
@@ -161,17 +186,6 @@ def observe_server(trial):
                 path = Path(args[0])
                 if path.name in names and path.parent.resolve() == directory:
                     record('history_file_opened')
-            if event == 'socket.connect' and args[0].family in (socket.AF_INET, socket.AF_INET6):
-                host = args[1][0]
-                if host == 'localhost':
-                    return
-                try:
-                    local = ip_address(host).is_loopback
-                except ValueError:
-                    local = False
-                if not local:
-                    record('unexpected_market_network')
-                    raise OSError('Offline market chart benchmark')
         sys.addaudithook(observe)
         def unexpected_fetch(self, ticker, period):
             record('unexpected_market_fetch')
@@ -215,12 +229,10 @@ def observe_server(trial):
         return
     if scenario == 'collection':
         import yfinance
-        from portfolio_app.performance.personal_history_refresh import refresher
         def unexpected_listing(ticker, *args, **kwargs):
             record('unexpected_listing', ticker=ticker)
             raise AssertionError(f'Collection benchmark requested a live listing: {ticker}')
         yfinance.Ticker = unexpected_listing
-        refresher.download = lambda directory, journal, scope, store, start, end, target: (store, ())
         observe_collections(trial, record)
         return
     if scenario.startswith('risk'):

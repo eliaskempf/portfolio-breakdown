@@ -1,11 +1,33 @@
-"""Stage one text file beside its destination; callers own publication policy."""
+"""Read and stage individual files. Callers own publication policy."""
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
+import errno
 import os
 from pathlib import Path
+import sys
 from tempfile import NamedTemporaryFile
 from time import sleep
 from typing import TextIO
+
+_SHARING_DELAYS = (0.01, 0.02, 0.04, 0.08, 0.16)
+
+
+def read_optional_bytes(path: Path) -> bytes | None:
+    """Read one snapshot, allowing a Windows writer to finish replacing the file."""
+    delays = iter(_SHARING_DELAYS)
+    while True:
+        try:
+            return path.read_bytes()
+        except FileNotFoundError:
+            return None
+        except PermissionError as exc:
+            # Windows open() can report only CRT EACCES, without a Win32 code.
+            code = getattr(exc, 'winerror', None)
+            bare_denial = sys.platform == 'win32' and code is None and exc.errno == errno.EACCES
+            delay = next(delays, None)
+            if delay is None or (code not in (5, 32) and not bare_denial):
+                raise
+            sleep(delay)
 
 
 @contextmanager
@@ -33,7 +55,7 @@ flushes file content before yielding; it does not fsync the containing directory
 
 def replace_when_readers_close(temporary: Path, path: Path, *, validate: Callable[[], None] | None = None) -> None:
     """Publish a staged file despite a short-lived Windows sharing violation."""
-    delays = iter((0.01, 0.02, 0.04, 0.08, 0.16))
+    delays = iter(_SHARING_DELAYS)
     while True:
         if validate is not None:
             validate()

@@ -21,7 +21,12 @@ from renderer import measure_view, wait
 
 
 def benchmark(executable, workspace, trial, variant, surface, scenario, *, themes=False, company_accounts=False):
+    from portfolio_app.runtime.updates import UpdateStore
+
     trial.mkdir()
+    # Frozen builds can check for releases even with the synthetic workspace.
+    # Exclude that unrelated traffic before measuring and retain the network guard.
+    UpdateStore(workspace.parent / 'state').enable(False)
     if scenario == 'correction':
         from portfolio_app.performance.history_observations import load_observations
         original, revision = load_observations(workspace)
@@ -39,7 +44,9 @@ def benchmark(executable, workspace, trial, variant, surface, scenario, *, theme
         prepare_fundamental_check(workspace, expired=False)
     if scenario.startswith('risk'):
         risk_listings = prepare_risk_check(workspace, scenario=scenario)
-    env = dict(os.environ, PORTFOLIO_STATE_DIR=str(workspace.parent / 'state'),
+    # Native curl can bypass Python socket auditing. The benchmark includes
+    # no live traffic. Pin the SDK to its auditable Python HTTP backend.
+    env = dict(os.environ, YF_DISABLE_CURL_CFFI='1', PORTFOLIO_STATE_DIR=str(workspace.parent / 'state'),
         PORTFOLIO_BENCHMARK_TRIAL=str(trial), PORTFOLIO_BENCHMARK_VARIANT=variant,
         PORTFOLIO_BENCHMARK_REFRESH=scenario, PORTFOLIO_BENCHMARK_THEMES=str(int(themes)),
         PORTFOLIO_BENCHMARK_COMPANY_ACCOUNTS=str(int(company_accounts)))
@@ -48,7 +55,7 @@ def benchmark(executable, workspace, trial, variant, surface, scenario, *, theme
             env['STREAMLIT_RUNNER_POST_SCRIPT_GC'] = 'true'
         else:
             env.pop('STREAMLIT_RUNNER_POST_SCRIPT_GC', None)  # Exercise the shipped default.
-    args = [str(executable), '--data-dir', str(workspace), '--offline-demo', '--ignore-workspace-selection']
+    args = [str(executable), '--data-dir', str(workspace), '--ignore-workspace-selection']
     if surface == 'browser':
         with socket.socket() as reserve:
             reserve.bind(('127.0.0.1', 0))
@@ -89,6 +96,8 @@ def benchmark(executable, workspace, trial, variant, surface, scenario, *, theme
                 proc.wait(timeout=20)
     report['launch_ms'] = (report.pop('ready_at') - started) * 1000
     events = [json.loads(line) for line in (trial / 'server.jsonl').read_text().splitlines()]
+    if any(e['event'] in {'unexpected_market_fetch', 'unexpected_market_network'} for e in events):
+        raise AssertionError('Synthetic data triggered a provider or network request')
     def interval(measurement):
         start, end = measurement.pop('event_range')
         return events[start:end]
@@ -212,8 +221,6 @@ def benchmark(executable, workspace, trial, variant, surface, scenario, *, theme
             raise AssertionError(f'Incomplete or incorrect historical chart: {report}')
         return report
     if scenario == 'market-chart':
-        if any(e['event'] in {'unexpected_market_fetch', 'unexpected_market_network'} for e in events):
-            raise AssertionError('Fresh saved market data triggered a provider or network request')
         seen = set()
         for action in report['actions']:
             during = interval(action)

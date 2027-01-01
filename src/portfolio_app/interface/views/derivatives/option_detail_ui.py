@@ -34,7 +34,7 @@ def strategy_greeks(result, quotes):
         return
     rows, totals = position_greeks(legs, quotes)
     contracts = [leg.balance.contract for leg in legs]
-    currency = result.currency
+    currency = contracts[0].currency
     same_underlying = len({c.underlying_id for c in contracts}) == 1
     same_expiry = len({c.expiry for c in contracts}) == 1
     st.markdown("**" + tr("Greeks") + "**", help=tr(
@@ -82,6 +82,9 @@ def strategy_greeks(result, quotes):
 
 
 def _contract_metrics(leg, quote):
+    from portfolio_app.interface.shared.source_text import literal_label
+    from portfolio_app.interface.views.derivatives.option_analysis_ui import _input_help, _summary
+
     c = leg.balance.contract
     spot = quote.spot if quote else None
     intrinsic_value = intrinsic(c, float(spot)) if spot else None
@@ -122,9 +125,9 @@ def _contract_metrics(leg, quote):
             (tr("Implied volatility"), pct(quote.iv if quote else None)),
             (tr("Rate"), pct(quote.rate if quote else None)),
             (tr("Dividend yield"), pct(quote.dividend if quote else None)),
-        ], help=(quote.assumptions or None) if quote else None)
+        ])
         if quote:
-            st.caption(quote.source)
+            st.caption(literal_label(_summary(quote) or quote.source), help=_input_help([(c, quote)]))
 
 
 def execution_rows(events, contracts, currency):

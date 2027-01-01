@@ -37,6 +37,16 @@ Optional sind `fee`, `fee_currency`, `fee_asset`, `received_asset`, `received_qu
 
 Ohne die Spalte `fee` setzt der Import keine zusätzlichen Gebühren an. Ist die Spalte vorhanden, bedeutet ein leeres Feld „unbekannt“. Tragen Sie für eine bekannte Gebühr von null ausdrücklich `0` ein. Mit `estimated=yes` kennzeichnen Sie geschätzte Beträge. Für Transaktionen am selben Tag gilt zunächst die Reihenfolge der Zeilen. Mit `order` können Sie die tatsächliche Ausführungsreihenfolge angeben.
 
+Wählen Sie unter **Position** das Ziel für jede Anlage. Prüfen Sie bei
+gleichen Namen das Konto und das Börsenkürzel. Kurze Listen zeigen alle
+Möglichkeiten direkt, längere Listen lassen sich in der Zeile durchsuchen.
+Bei **Neue Position** tragen Sie den Namen daneben ein. Entfällt eine
+ausgewählte Position während der Prüfung, wählen Sie das Ziel erneut.
+
+Die gewählte Börsennotierung und ihre Wertpapierdaten bleiben der jeweiligen
+Position im Import zugeordnet. Fehlen die Daten, wählen Sie die Notierung erneut aus
+oder wählen Sie **Keine Börsennotierung**, sofern verfügbar.
+
 ### Doppelte Zeilen und Korrekturen
 
 Identische Zeilen mit derselben Referenz erscheinen in der Prüfung als Wiederholungen und werden nur einmal übernommen. Vergeben Sie für getrennte Ausführungen jeweils eigene Referenzen, auch bei gleichem Datum, Kurs und gleicher Stückzahl. Enthält eine Datei für dieselbe Referenz unterschiedliche Angaben oder sowohl Zeilen mit als auch ohne Ausführungsreihenfolge, müssen Sie die angezeigten Zeilen vor dem Import korrigieren.
@@ -50,5 +60,15 @@ Weicht die Zahl der gekauften Einheiten vom Gesamtbestand ab, zeigt **Nur gekauf
 Nach dem Hochladen wählen Sie die einzelnen Buchungen aus. Zusammengehörige CSV-Zeilen haben ein gemeinsames Kontrollkästchen. Mit **Nach Position auswählen** ändern Sie dieselbe Auswahl für eine ganze Position. Die Prüfung öffnet sich in einem Dialog und zeigt die Bestände vor und nach dem Import. Mit **Auswahl bearbeiten**, mit der Escape-Taste oder durch Schließen des Dialogs kehren Sie zu Ihren markierten Buchungen zurück. Die Auswahl für eine ganze Position überspringt gemerkte Duplikate. Wenn Sie die Duplikatentscheidung aufheben, können Sie diese Buchungen wieder auswählen. Abgewählte Buchungen können Sie beim nächsten Hochladen übernehmen. Bei einer abgewählten Buchung mit Duplikatverdacht können Sie mit **Als Duplikat merken** die Entscheidung auch für spätere Importe speichern. Schätzungen stehen direkt am Betrag. **CSV-Zeile** zeigt die genauen Quelldaten.
 
 ## Kursquelle verknüpfen {#live-listings}
+
+Bei mehreren gespeicherten Instrumenten wählen Sie vor der Suche eines
+aus. Vergleichen Sie bei gleichen Namen die Kennungen. ISIN und vorhandene
+Instrumentenarten müssen für alle Konten übereinstimmen. Korrigieren Sie
+die Instrumentenart bei Bedarf unter **Position bearbeiten**.
+
+Widersprechen aktuelle Angaben einem Kursvorschlag im Transaktionsimport,
+wählen Sie die passende Notierung erneut aus. Bei einer neuen Position
+können Sie die Kursquelle auch leer lassen. Ein vorübergehender Ausfall
+der Suche löscht Ihre Auswahl nicht.
 
 Öffnen Sie unter **Positionen → Weitere Aktionen** die Verknüpfung mit einer Kursquelle. Vergleichen Sie ISIN, Börsenplatz und Kurswährung. Ein vorhandener manueller Kurs kann erhalten bleiben. Der Wechsel zur laufenden Kursversorgung muss ausdrücklich ausgewählt werden.

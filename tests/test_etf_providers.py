@@ -301,7 +301,7 @@ def test_amundi_generic_discovery_and_refresh(tmp_path):
             assert json_body['productIds'] == [FUND]
             return encoded(doc)
         if 'getProductPageUrl' in url:
-            return AM_URL.removeprefix('https://').encode()
+            return (AM_URL.removeprefix('https://') + '?campaign=synthetic#details').encode()
         raise OSError('Invented provider unavailable')
     isin, source = Discovery(fetch).resolve({'isin': FUND})
     assert source.product_url == AM_URL
@@ -352,3 +352,10 @@ def test_spdr_rejects_synthetic_and_foreign_download_host():
     fetch.link = 'https://example.com/holdings-daily-emea-en-invented.xlsx'
     with pytest.raises(DataError, match='Untrusted'):
         spdr.source(SS_URL, fetch)
+
+
+def test_state_street_workbook_size_checked_before_loading_any_sheet(monkeypatch):
+    monkeypatch.setattr(spdr, '_MAX_WORKBOOK', 64)
+    monkeypatch.setattr(spdr.pd, 'read_excel', lambda *a, **k: pytest.fail('Oversized workbook parsed'))
+    with pytest.raises(DataError, match='oversized'):
+        spdr.parse_holdings(xlsx(ss_rows(False)), expected_isin=FUND, asset_class='equity')

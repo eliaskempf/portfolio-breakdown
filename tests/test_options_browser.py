@@ -16,7 +16,46 @@ from test_option_entry_ui import listed_chain
 from portfolio_app.ledger.account_journal import load_journal, replay
 
 playwright = pytest.importorskip('playwright.sync_api')
-from browser_support import settle
+from browser_support import open_app, settle
+from synthetic_view import synthetic_view
+
+
+def _named_brokers():
+    from datetime import date
+    import streamlit as st
+    from portfolio_app.interface.views.derivatives.option_entry_ui import _cash_account
+    from portfolio_app.ledger.account_journal import Account, Event, Journal
+
+    labels = {'a': 'Desk', 'b': 'Desk', 'c': 'Desk · a', 'd': 'Desk · a · 1',
+              'e': 'New broker account', 'f': 'Separate'}
+    journal = Journal(accounts=tuple(Account(k, v) for k, v in labels.items()), events=tuple(
+        Event('fund-' + k, '2025-01-02', 'cash_open', account_id=k, currency='USD', amount=100)
+        for k in labels))
+    result, new = _cash_account(st, journal.accounts)
+    if result and result != new and st.button('Check broker'):
+        st.caption('Selected ' + result)
+
+
+def test_searchable_broker_labels_resolve_to_the_selected_strategy_account(tmp_path):
+    with synthetic_view(tmp_path, _named_brokers) as url, browser_session() as runner:
+        browser = runner.chromium.launch(executable_path=os.environ.get('PORTFOLIO_TEST_CHROMIUM'), args=['--no-sandbox'])
+        page = browser.new_page(viewport={'width': 390, 'height': 850})
+        open_app(page, url)
+        box = page.get_by_role('combobox', name='Cash account')
+        for label, identity in [('Desk · a', 'c'), ('Desk · a · 2', 'a'), ('New broker account', 'e')]:
+            box.click()
+            option = page.get_by_role('option', name=label, exact=True)
+            playwright.expect(option).to_have_count(1)
+            option.click()
+            settle(page)
+            page.get_by_role('button', name='Check broker').press('Enter')
+            playwright.expect(page.get_by_text('Selected ' + identity, exact=True)).to_be_visible()
+        box.click()
+        box.fill('No such account')
+        playwright.expect(page.get_by_role('option', name='Desk · a', exact=True)).to_have_count(0)
+        box.press('Escape')
+        assert not page.get_by_test_id('stException').count()
+        browser.close()
 
 
 def exercise_options(page, root):
@@ -244,9 +283,23 @@ def exercise_options(page, root):
     choose('Prices & Greeks')
     for i, (price, delta) in enumerate([(55, 0.8), (23, 0.45)]):
         if i:
-            page.get_by_role('combobox').nth(1).click()
-            page.get_by_role('option').nth(1).click()
+            page.set_viewport_size({'width': 390, 'height': 844})
+            contracts = page.locator('.st-key-mark_contract').get_by_role('radio')
+            playwright.expect(contracts.first).to_be_checked()
+            contracts.first.press('ArrowRight')
             settle(page)
+            playwright.expect(contracts.nth(1)).to_be_checked()
+            playwright.expect(page.get_by_label('Long unit delta', exact=True)).to_have_value('')
+            playwright.expect(page.get_by_label('Premium', exact=True)).to_have_value('')
+            playwright.expect(page.get_by_label('Gamma', exact=True)).to_have_count(0)
+            playwright.expect(page.get_by_label('Annual rate (%)', exact=True)).to_have_count(0)
+            for label in ('Estimate Greeks', 'Broker Greeks per long unit'):
+                page.get_by_role('checkbox', name=label, exact=True).press('Space')
+                settle(page)
+            playwright.expect(page.get_by_label('Gamma', exact=True)).to_be_visible()
+            playwright.expect(page.get_by_label('Annual rate (%)', exact=True)).to_be_visible()
+            assert page.evaluate('document.documentElement.scrollWidth <= window.innerWidth')
+            page.set_viewport_size({'width': 1360, 'height': 1000})
         fill('Premium', price)
         fill('Spot', 420)
         fill('Long unit delta', delta)

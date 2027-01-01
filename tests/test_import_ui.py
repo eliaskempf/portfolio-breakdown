@@ -70,7 +70,7 @@ def test_import_snapshots_then_allocation_and_live_linking(tmp_path, monkeypatch
     assert not app.exception
     by_label(app.text_input, 'Search by ISIN, WKN, ticker or name').set_value('NVDA').run()
     by_label(app.button, 'Search listings').click().run()
-    assert by_label(app.selectbox, 'Price listing').value == 0
+    assert by_label(app.radio, 'Price listing').value == 0
     assert by_label(app.button, 'Save listing').disabled
     by_label(app.checkbox, 'Switch to live prices and clear dated manual prices for this instrument').check()
     by_label(app.checkbox, 'I confirm this is the same instrument/share class and intended exchange listing').check().run()
@@ -95,20 +95,20 @@ def test_connect_prices_suggests_only_matching_identity_and_resets_consent(tmp_p
         'render_listing_link(path, read_snapshot(path), [], demo=True)\n'
     ).run()
     by_label(app.button, 'Search listings').click().run()
-    choices = by_label(app.selectbox, 'Price listing')
+    choices = by_label(app.radio, 'Price listing')
     assert choices.format_func(choices.value).split(' · ')[1] == 'VVSM.DE'
     confirmation = 'I confirm this is the same instrument/share class and intended exchange listing'
     by_label(app.checkbox, confirmation).check().run()
     assert not by_label(app.button, 'Save listing').disabled
-    choices = by_label(app.selectbox, 'Price listing')
+    choices = by_label(app.radio, 'Price listing')
     alternative = next(i for i, label in enumerate(choices.options) if 'SMH.L' in label)
     choices.set_value(alternative).run()
     assert not by_label(app.checkbox, confirmation).value
     query = 'Search by ISIN, WKN, ticker or name'
     by_label(app.text_input, query).set_value('NVDA').run()
-    assert not any(box.label == 'Price listing' for box in app.selectbox)
+    assert not any(box.label == 'Price listing' for box in app.radio)
     by_label(app.button, 'Search listings').click().run()
-    assert by_label(app.selectbox, 'Price listing').value is None
+    assert by_label(app.radio, 'Price listing').value is None
     assert not app.exception and path.read_bytes() == before
 
 
@@ -233,3 +233,86 @@ def test_import_completion_overrides_stale_workflow_on_remount(tmp_path, monkeyp
     assert not any('empty portfolio' in item.value for item in app.info)
     assert read_snapshot(path).holdings.shares.tolist() == [2.5]
     assert path.read_bytes() == saved
+
+def _link_editor(path):
+    return AppTest.from_string(
+        'from pathlib import Path\n'
+        'import streamlit as st\n'
+        'from portfolio_app.portfolio.positions import read_snapshot\n'
+        'from portfolio_app.interface.views.ingestion.import_ui import render_listing_link\n'
+        f'path = Path({str(path)!r})\n'
+        'render_listing_link(path, read_snapshot(path), [], demo=st.session_state.get("local", False))\n'
+    )
+
+
+def test_review_does_not_cross_duplicate_labels_or_local_search_scope(tmp_path):
+    path = tmp_path / 'holdings.csv'
+    path.write_text('id,name,isin,shares,instrument_type\n'
+                    'sample,Duplicate,IE00BMC38736,2,etf\n'
+                    'other,Duplicate,DE0005933931,2,etf\n')
+    app = _link_editor(path)
+    app.session_state['local'] = True
+    app.run()
+    assert not app.exception
+    control = by_label(app.radio, 'Instrument to link')
+    assert len(set(control.options)) == 2
+    assert 'IE00BMC38736' in control.options[0]
+    control.set_value('sample').run()
+    by_label(app.button, 'Search listings').click().run()
+    confirm = 'I confirm this is the same instrument/share class and intended exchange listing'
+    by_label(app.checkbox, confirm).check().run()
+    assert not by_label(app.button, 'Save listing').disabled
+    app.session_state['local'] = False
+    app.run()
+    assert not app.exception
+    assert not any(b.label == 'Save listing' for b in app.button)
+    app.session_state['local'] = True
+    app.run()
+    assert not any(b.label == 'Save listing' for b in app.button)
+
+
+def test_conflicting_listing_detail_does_not_clear_manual_prices_or_leave_consent(tmp_path, monkeypatch):
+    from portfolio_app.market.acquisition import Failure, Unavailable
+    from portfolio_app.market.instruments import Instrument, InstrumentSearch
+
+    path = tmp_path / 'holdings.csv'
+    path.write_text('id,name,isin,shares,instrument_type,manual_price,manual_price_currency,manual_price_date,quantity_unit\n'
+                    'sample,Invented,IE00BMC38736,2,etf,12,EUR,2026-01-02,shares\n')
+    before = path.read_bytes()
+    listings = [Instrument('SYN', 'Synthetic', 'Synthetic venue', 'ETF', 'IE00BMC38736')]
+    monkeypatch.setattr(InstrumentSearch, 'search', lambda *_: listings)
+    def conflict(*_):
+        raise Unavailable(Failure.CONFLICT)
+    monkeypatch.setattr(InstrumentSearch, 'details', conflict)
+    app = _link_editor(path).run()
+    assert not app.exception
+    by_label(app.button, 'Search listings').click().run()
+    assert not app.exception
+    by_label(app.checkbox, 'Switch to live prices and clear dated manual prices for this instrument').check()
+    by_label(app.checkbox, 'I confirm this is the same instrument/share class and intended exchange listing').check().run()
+    by_label(app.button, 'Save listing').click().run()
+    assert path.read_bytes() == before and not app.exception
+    assert any('conflict' in w.value.lower() for w in app.warning)
+    assert not any(b.label == 'Save listing' for b in app.button)
+    by_label(app.button, 'Search listings').click().run()
+    assert by_label(app.button, 'Save listing').disabled
+    assert all(not box.value for box in app.checkbox)
+
+
+def test_known_product_type_conflict_cannot_be_suggested_or_relinked(tmp_path, monkeypatch):
+    from portfolio_app.market.instruments import Instrument, InstrumentSearch
+
+    path = tmp_path / 'holdings.csv'
+    path.write_text('id,name,isin,shares,instrument_type\n'
+                    'sample,Invented,IE00BMC38736,2,etf\n')
+    before = path.read_bytes()
+    listings = [Instrument('SYN', 'Synthetic', 'Venue', 'EQUITY', 'IE00BMC38736', 'EUR')]
+    monkeypatch.setattr(InstrumentSearch, 'search', lambda *_: listings)
+    app = _link_editor(path).run()
+    by_label(app.button, 'Search listings').click().run()
+    choices = by_label(app.radio, 'Price listing')
+    assert choices.value is None
+    choices.set_value(0).run()
+    assert not app.exception and any('instrument type' in w.value for w in app.warning)
+    assert not any(b.label == 'Save listing' for b in app.button)
+    assert path.read_bytes() == before

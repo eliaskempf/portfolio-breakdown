@@ -645,10 +645,13 @@ def test_undated_holding_requires_explicit_opening_for_new_purchase(transaction_
     runs.click(page, confirm)
     playwright.expect(dialog.get_by_text('1,500 → 1,600', exact=False)).to_be_visible()
     playwright.expect(save).to_be_enabled()
-    assert not load_journal(root)[0].securities
+    book, = load_journal(root)[0].securities
+    confirmed, = book.records
+    assert confirmed.kind == 'opening' and confirmed.quantity == Decimal('1500')
+    assert confirmed.id in book.active_ids
     runs.click(page, save)
     opening, purchase = load_journal(root)[0].securities[0].records
-    assert opening.kind == 'opening' and opening.date < purchase.date
+    assert opening == confirmed and opening.date < purchase.date
     assert purchase.kind == 'buy' and purchase.quantity == 100
     assert not page.get_by_test_id('stException').count()
 

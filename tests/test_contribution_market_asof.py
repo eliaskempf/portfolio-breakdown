@@ -24,6 +24,11 @@ def venue(monkeypatch, tmp_path):
     # Monday morning in New York, already Tuesday in Tokyo.
     clock = [datetime(2024, 7, 15, 15, 30, tzinfo=timezone.utc)]
     monkeypatch.setattr(contribution_market, 'utc_now', lambda: clock[0])
+    # Advance both the feature and the shared provider cache with this market.
+    from portfolio_app.market.service import market_for
+    gateway = market_for(tmp_path).gateway
+    gateway.clock = lambda: clock[0].timestamp()
+    gateway.now = lambda: clock[0]
     state = SimpleNamespace(calls=[], failed=False, missing=set(), unit='EUR')
     days = pd.to_datetime([THURSDAY, FRIDAY, MONDAY]).tz_localize('America/New_York')
 
@@ -35,7 +40,8 @@ def venue(monkeypatch, tmp_path):
             values = [1., 1., 1.] if ticker.endswith('=X') else [100., 110., 130.]
             frame = pd.DataFrame({'Close': values, 'Adj Close': values, 'Stock Splits': 0.}, index=days)
             return frame[[d.date() not in state.missing for d in days]]
-        metadata = {'exchangeName': 'NYQ', 'exchangeTimezoneName': 'America/New_York', 'currency': state.unit}
+        unit = ticker[3:6] if ticker.endswith('=X') else state.unit
+        metadata = {'exchangeName': 'NYQ', 'exchangeTimezoneName': 'America/New_York', 'currency': unit}
         return SimpleNamespace(history=history, history_metadata=metadata)
 
     monkeypatch.setattr(yf, 'Ticker', instrument)
@@ -163,10 +169,11 @@ from portfolio_app.interface.views.exposure.stock_contribution_ui import _render
 start, end = date(2024, 7, 11), date(2024, 7, 14)
 _render_lifetime({'s': Lifetime(Estimate(10., start, end), 100.)}, [Source('s', 'STOCK')],
                  pd.DataFrame({'position_id': ['s'], 'name': ['Invented stock']}), end,
-                 requested=date(2024, 7, 15))
+                 requested=date(2024, 7, 15), market_notes={'Saved contribution fixture'})
 """).run()
     assert not app.exception
     assert any('As of 14 Jul 2024' in caption.value for caption in app.caption)
+    assert any('Saved contribution fixture' in caption.value for caption in app.caption)
 
 
 def test_lifetime_fx_can_finish_after_equity_but_missing_sessions_do_not_move_cutoff(venue):
@@ -181,3 +188,75 @@ def test_lifetime_fx_can_finish_after_equity_but_missing_sessions_do_not_move_cu
     state.missing = {FRIDAY}
     estimates, end = _completed_lifetime(sources, books, MONDAY, market())
     assert end == MONDAY and estimates['s'].gain is None
+
+
+@pytest.mark.parametrize('bad', [
+    'short', 'calendar', 'zone', 'currency', 'venue', 'lost-source', 'basis', 'through', 'split-missing',
+    'split-changed', 'split-extra', 'close', 'adjusted', 'fx', 'unavailable',
+])
+def test_restart_rejects_weaker_or_contradictory_evidence_without_losing_closes(venue, bad):
+    from copy import deepcopy
+    from datetime import timedelta
+
+    _, clock, market = venue
+    symbol = 'USDEUR=X' if bad == 'fx' else 'STOCK'
+    first = market()
+    old = first._fetch(symbol)
+    if bad.startswith('split-') and bad != 'split-extra':
+        old['splits'] = {str(FRIDAY): 2.}
+    first._fetch = lambda _: old
+    saved = first._series(symbol)[0]
+    clock[0] += timedelta(days=2)
+    incoming = deepcopy(saved)
+    incoming['source'].update(provider='another', origin='Other', started=clock[0].isoformat(),
+                              retrieved=clock[0].isoformat())
+    if bad == 'short':
+        del incoming['prices'][str(THURSDAY)]
+    elif bad in {'calendar', 'zone', 'currency'}:
+        incoming[bad] = {'calendar': 'XETR', 'zone': 'Europe/Berlin', 'currency': 'USD'}[bad]
+    elif bad == 'venue':
+        incoming['source']['coverage']['venue'] = 'OTHER'
+    elif bad == 'through':
+        incoming['through'] = str(THURSDAY)
+    elif bad == 'lost-source':
+        incoming.pop('source')
+    elif bad == 'basis':
+        incoming['source']['basis'] = 'some other price'
+    elif bad == 'split-missing':
+        incoming['splits'] = {}
+    elif bad in ('split-changed', 'split-extra'):
+        incoming['splits'] = {str(FRIDAY): 3.}
+    elif bad in ('close', 'adjusted', 'fx'):
+        incoming['prices'][str(FRIDAY)][int(bad == 'adjusted')] = 65.
+    calls = []
+    def fetch(ticker):
+        calls.append(ticker)
+        if bad == 'unavailable':
+            raise ValueError('Invented provider outage')
+        return incoming
+
+    for _ in range(2):
+        restarted = market()
+        restarted._fetch = fetch
+        assert restarted._series(symbol)[0] == saved
+        assert any('saved market' in note for note in restarted.notes)
+    assert calls == [symbol]
+
+
+@pytest.mark.parametrize('same_provider', [True, False])
+def test_checked_history_can_advance_and_the_publisher_can_correct_adjustments(venue, same_provider):
+    from datetime import timedelta
+
+    _, clock, market = venue
+    assert market().price('STOCK', FRIDAY) == 110.
+    clock[0] += timedelta(days=2)
+    restarted = market()
+    incoming = restarted._fetch('STOCK')
+    if same_provider:
+        incoming['prices'][str(FRIDAY)][1] = 90.
+    else:
+        incoming['source'].update(provider='another', origin='Other')
+    restarted._fetch = lambda _: incoming
+    assert restarted._series('STOCK')[0] == incoming
+    assert restarted.price('STOCK', MONDAY) == 130.
+    assert not restarted.notes

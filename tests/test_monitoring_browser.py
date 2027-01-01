@@ -128,6 +128,10 @@ def test_trigger_dialog_acknowledgment_and_account_rule_navigation(monitoring_pa
     trigger.fill('0')
     trigger.press('Enter')
     playwright.expect(page.get_by_text('Required to save: warning percentage.',exact=True)).to_be_visible()
+    # The validation message arrives before Streamlit retires the previous
+    # form. Keep the final focus change and click on the same form instance.
+    settle_layout(page)
+    playwright.expect(page.get_by_role('button',name='Save account rule',exact=True)).to_have_count(1)
     warning = page.get_by_role('textbox',name='Warn at headroom (%)',exact=True)
     warning.fill('10')
     # Submit the last value by clicking Save directly, including its focus change.
@@ -152,7 +156,8 @@ def test_indicator_browse_save_and_notification_destination(monitoring_page):
     page.get_by_role('dialog',name='Monitoring alert').get_by_role('button',name='View rule',exact=True).click()
     playwright.expect(page.get_by_role('dialog',name='Monitoring alert')).to_have_count(0)
     page.get_by_role('radio',name='Browse',exact=True).click()
-    playwright.expect(page.get_by_text('ETF proxy · EUNL.DE · EUR · Yahoo Finance', exact=True)).to_be_visible(timeout=20000)
+    playwright.expect(page.get_by_text('ETF proxy · EUNL.DE · EUR · Synthetic', exact=True)).to_be_visible(timeout=20000)
+    playwright.expect(page.get_by_text('ETF proxy · EUNL.DE · EUR · Yahoo Finance', exact=True)).to_have_count(0)
     chart = page.locator('.st-key-tour_monitoring_chart .js-plotly-plot')
     playwright.expect(chart).to_be_visible(timeout=20000)
     assert chart.evaluate('plot => plot.layout.meta.symbol') == 'EUNL.DE'

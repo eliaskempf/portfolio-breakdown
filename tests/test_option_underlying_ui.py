@@ -119,3 +119,34 @@ def test_listed_strike_cannot_retain_another_holdings_identity(monkeypatch):
     by_label(app.selectbox, 'Strike 1').select_index(0).run()
     assert app.session_state.contracts == [('two', 'SYN')]
     assert requests == [('SYN', expiry)]
+
+
+def test_generated_label_cannot_shadow_literal_holding():
+    app = _editor(('one', 'Name', ''), ('two', 'Name', ''), ('manual', 'Name · one', ''))
+    by_label(app.radio, 'Underlying').set_value('held').run()
+    selection = by_label(app.radio, 'Select the exact holding.')
+    assert len(set(selection.options)) == 3
+    selection.set_value(('one', '')).run()
+    by_label(app.text_input, 'Listing ticker').set_value('NEW').run()
+    assert app.session_state.contracts == [('one', 'NEW')]
+
+
+def test_two_verified_symbols_at_same_strike_remain_selectable(monkeypatch):
+    from portfolio_app.market.instruments import Instrument
+    from portfolio_app.market.option_market import OptionReader
+    from test_option_entry_ui import listed_chain
+
+    expiry = '2033-12-16'
+    chain = listed_chain('SYN', expiry)
+    chain.calls = pd.concat([chain.calls, chain.calls.assign(contractSymbol='Other-series')], ignore_index=True)
+    monkeypatch.setattr(OptionReader, 'expiries', lambda *_: [expiry])
+    monkeypatch.setattr(OptionReader, 'chain', lambda *_: chain)
+    app = _editor(('one', 'Name', 'SYN'))
+    app.session_state.draft_chosen = Instrument('SYN', 'Name')
+    by_label(app.get('button_group'), 'Contract entry').set_value('listed').run()
+    by_label(app.get('button_group'), 'Expiry').set_value(expiry).run()
+    for i, symbol in enumerate(chain.calls.contractSymbol):
+        strike = by_label(app.selectbox, 'Strike 1')
+        assert len(set(strike.options)) == 2 and symbol in strike.options[i]
+        strike.select_index(i).run()
+        assert by_label(app.selectbox, 'Strike 1').value.provider_symbol == symbol

@@ -1,13 +1,18 @@
 """Listing fundamentals with explicit units and exact-share-class fund fees."""
 from dataclasses import asdict, dataclass, field, replace
-from datetime import date
+from datetime import date, datetime
 import json
 import math
 from pathlib import Path
 import re
 from typing import Protocol
 
-from portfolio_app.analytics.analytics_cache import AnalyticsCache, atomic_json, utc_now
+from portfolio_app.market.acquisition import Provenance, preserves_order, read_source
+from portfolio_app.market.contracts import ListingDetails, verify_listing
+from portfolio_app.market.service import current_market
+from portfolio_app.market.yahoo import normalize_info as normalize_info
+from portfolio_app.analytics.analytics_cache import AnalyticsCache, atomic_json, source_retrieval, utc_now
+from portfolio_app.market.conversion import timestamp
 from portfolio_app.portfolio.holdings import DataError
 from portfolio_app.workspace.locking import write_lock as _write_lock
 from portfolio_app.workspace.workspace_lock import document_write
@@ -16,27 +21,26 @@ from portfolio_app.workspace.workspace_lock import document_write
 @dataclass(frozen=True)
 class MetricDefinition:
     label: str
-    field: str
     unit: str
     description: str
 
 
 DEFINITIONS = {
-    'trailing_pe': MetricDefinition('P/E (trailing)', 'trailingPE', 'ratio', 'Price divided by trailing 12-month earnings; nonpositive ratios are not meaningful.'),
-    'forward_pe': MetricDefinition('P/E (forward)', 'forwardPE', 'ratio', 'Price divided by provider-estimated forward earnings.'),
-    'price_book': MetricDefinition('Price / book', 'priceToBook', 'ratio', 'Price divided by book value per share.'),
-    'price_sales': MetricDefinition('Price / sales', 'priceToSalesTrailing12Months', 'ratio', 'Market capitalization divided by trailing revenue.'),
-    'market_cap': MetricDefinition('Market capitalization', 'marketCap', 'currency', 'Provider market value of the company, in quote currency.'),
-    'distribution_yield': MetricDefinition('Trailing cash yield', 'trailingAnnualDividendYield', 'fraction', 'Trailing cash dividends or distributions divided by price; not a forecast.'),
-    'payout_ratio': MetricDefinition('Payout ratio', 'payoutRatio', 'fraction', 'Provider-reported dividends relative to earnings.'),
-    'revenue_growth': MetricDefinition('Revenue growth', 'revenueGrowth', 'fraction', 'Provider-reported year-over-year quarterly revenue growth.'),
-    'earnings_growth': MetricDefinition('Earnings growth', 'earningsGrowth', 'fraction', 'Provider-reported year-over-year quarterly earnings growth.'),
-    'profit_margin': MetricDefinition('Profit margin', 'profitMargins', 'fraction', 'Provider-reported net income relative to revenue.'),
-    'return_equity': MetricDefinition('Return on equity', 'returnOnEquity', 'fraction', 'Provider-reported trailing net income relative to shareholder equity.'),
-    'fee': MetricDefinition('TER / annual fund fee', '', 'fraction', 'Annual recurring fund cost, already reflected in the fund price. Fee definitions vary by source. For charges paid on a trade, open the holding and choose Transactions.'),
-    'fund_assets': MetricDefinition('Fund assets', 'totalAssets', 'currency', 'Provider-reported assets in fund reporting currency; unavailable when that currency is unspecified.'),
-    'fund_pe': MetricDefinition('Fund-reported P/E', '', 'ratio', 'Provider aggregate valuation of fund holdings; methodology may differ from direct equities.'),
-    'fund_pb': MetricDefinition('Fund-reported price / book', '', 'ratio', 'Provider aggregate book-value multiple of fund holdings.'),
+    'trailing_pe': MetricDefinition('P/E (trailing)', 'ratio', 'Price divided by trailing 12-month earnings; nonpositive ratios are not meaningful.'),
+    'forward_pe': MetricDefinition('P/E (forward)', 'ratio', 'Price divided by provider-estimated forward earnings.'),
+    'price_book': MetricDefinition('Price / book', 'ratio', 'Price divided by book value per share.'),
+    'price_sales': MetricDefinition('Price / sales', 'ratio', 'Market capitalization divided by trailing revenue.'),
+    'market_cap': MetricDefinition('Market capitalization', 'currency', 'Provider market value of the company, in quote currency.'),
+    'distribution_yield': MetricDefinition('Trailing cash yield', 'fraction', 'Trailing cash dividends or distributions divided by price; not a forecast.'),
+    'payout_ratio': MetricDefinition('Payout ratio', 'fraction', 'Provider-reported dividends relative to earnings.'),
+    'revenue_growth': MetricDefinition('Revenue growth', 'fraction', 'Provider-reported year-over-year quarterly revenue growth.'),
+    'earnings_growth': MetricDefinition('Earnings growth', 'fraction', 'Provider-reported year-over-year quarterly earnings growth.'),
+    'profit_margin': MetricDefinition('Profit margin', 'fraction', 'Provider-reported net income relative to revenue.'),
+    'return_equity': MetricDefinition('Return on equity', 'fraction', 'Provider-reported trailing net income relative to shareholder equity.'),
+    'fee': MetricDefinition('TER / annual fund fee', 'fraction', 'Annual recurring fund cost, already reflected in the fund price. Fee definitions vary by source. For charges paid on a trade, open the holding and choose Transactions.'),
+    'fund_assets': MetricDefinition('Fund assets', 'currency', 'Provider-reported assets in fund reporting currency; unavailable when that currency is unspecified.'),
+    'fund_pe': MetricDefinition('Fund-reported P/E', 'ratio', 'Provider aggregate valuation of fund holdings; methodology may differ from direct equities.'),
+    'fund_pb': MetricDefinition('Fund-reported price / book', 'ratio', 'Provider aggregate book-value multiple of fund holdings.'),
 }
 
 
@@ -47,6 +51,9 @@ class Metric:
     source: str = ''
     as_of: str = ''
     note: str = ''
+    # A saved override or dated issuer fact has its own evidence. It does
+    # not inherit the delivery, status or age of adjacent market statistics.
+    delivery: str = 'provider'
 
 
 @dataclass(frozen=True)
@@ -57,6 +64,8 @@ class Fundamentals:
     status: str = 'unavailable'
     fetched_at: str = ''
     note: str = ''
+    listing: ListingDetails | None = None
+    source: Provenance | None = None
 
 
 @dataclass(frozen=True)
@@ -88,61 +97,20 @@ def finite(value):
         return None
 
 
-def normalize_info(ticker: str, info: dict, fund_data=None, *, source: str | None = None) -> Fundamentals:
-    kind = {'EQUITY': 'equity', 'ETF': 'etf', 'CRYPTOCURRENCY': 'crypto'}.get(info.get('quoteType'), 'unknown')
-    allowed = (set(DEFINITIONS) - {'fee', 'fund_assets', 'fund_pe', 'fund_pb'}) if kind == 'equity' else (
-        {'distribution_yield', 'fund_assets'} if kind == 'etf' else set())
-    metrics = {}
-    currency = str(info.get('currency') or '')
-    if source is None:
-        source = f'https://finance.yahoo.com/quote/{ticker}/'
-    for name in allowed:
-        definition = DEFINITIONS[name]
-        value = finite(info.get(definition.field))
-        # Fund assets can be reported in a different currency from the listing.
-        units = str(info.get('fundCurrency') or info.get('financialCurrency') or '') if name == 'fund_assets' else currency
-        unit = units if definition.unit == 'currency' else definition.unit
-        if definition.unit == 'currency' and (len(units) != 3 or not units.isalpha() or not units.isupper()):
-            value = None
-        if name in {'distribution_yield', 'market_cap', 'fund_assets'} and value is not None and value < 0:
-            value = None
-        metrics[name] = Metric(value, unit, source)
-    if kind == 'etf':
-        fund_data = fund_data or {}
-        fee = finite(fund_data.get('fee', info.get('annualReportExpenseRatio')))
-        metrics['fee'] = Metric(fee if fee is not None and 0 <= fee <= 1 else None, 'fraction', source,
-                                note='Provider annual report expense ratio')
-        for name in ('fund_pe', 'fund_pb'):
-            metrics[name] = Metric(finite(fund_data.get(name)), 'ratio', source)
-    return Fundamentals(ticker, kind, metrics)
-
-
 class FundamentalsProvider(Protocol):
     def fetch(self, ticker: str) -> Fundamentals: ...
 
 
-class YahooFundamentalsProvider:
+class MetricsReader:
+    def __init__(self, market=None):
+        self.market = market or current_market()
+
     def fetch(self, ticker):
-        import yfinance as yf
-        instrument = yf.Ticker(ticker)
-        info = instrument.get_info()
-        if not info or not info.get('quoteType'):
-            raise ValueError('No fundamentals returned')
-        if str(info.get('symbol', ticker)).upper() != ticker.upper():
-            raise ValueError('Provider returned a different listing')
-        extra = {}
-        note = ''
-        if info.get('quoteType') == 'ETF':
-            try:
-                data = instrument.get_funds_data()
-                operations, equity = data.fund_operations, data.equity_holdings
-                for frame, row, key in ((operations, 'Annual Report Expense Ratio', 'fee'),
-                                        (equity, 'Price/Earnings', 'fund_pe'), (equity, 'Price/Book', 'fund_pb')):
-                    if ticker in frame and row in frame.index:
-                        extra[key] = frame.at[row, ticker]
-            except Exception:
-                note = 'Some fund statistics are unavailable.'
-        return replace(normalize_info(ticker, info, extra), note=note)
+        return self.market.fundamentals(ticker)
+
+
+# Compatibility for existing provider injection and instrumentation.
+YahooFundamentalsProvider = MetricsReader
 
 
 class DemoFundamentalsProvider:
@@ -219,17 +187,24 @@ def apply_fund_metadata(snapshot, row, overrides, *, today=None):
         age = (today - date.fromisoformat(fee.verified_on)).days
         metrics['fee'] = Metric(fee.rate, 'fraction', fee.source, fee.verified_on,
             fee.label + (' · private override' if fee_key(row) in overrides else ' · dated issuer metadata')
-            + (' · verification older than 90 days' if age > 90 else ''))
+            + (' · verification older than 90 days' if age > 90 else ''), delivery='verified')
         income_source = fee if fee.accumulating else public if public and public.accumulating else None
         if income_source:
             metrics['distribution_yield'] = Metric(0., 'fraction', income_source.source, income_source.verified_on,
-                                                   'Accumulating share class: no cash distributions')
+                                                   'Accumulating share class: no cash distributions', delivery='verified')
     return replace(snapshot, kind='etf', metrics=metrics)
+
+
+def _retrieval(data):
+    profile = (data.get('listing') or {}).get('profile_retrieved', '')
+    if profile and any(m.get('delivery') == 'profile' for m in data.get('metrics', {}).values()):
+        return timestamp((profile, source_retrieval(data)))
+    return source_retrieval(data)
 
 
 class FundamentalsService:
     def __init__(self, provider: FundamentalsProvider, directory: Path | None = None, *, now=utc_now):
-        self.provider, self.cache = provider, AnalyticsCache(directory, now=now)
+        self.provider, self.cache = provider, AnalyticsCache(directory, now=now, retrieval=_retrieval)
 
     def cached(self, ticker: str):
         ticker = ticker.strip().upper()
@@ -242,17 +217,56 @@ class FundamentalsService:
         if not ticker:
             return Fundamentals('', note='No listing ticker')
         ticker = ticker.strip().upper()
-        result = self.cache.get('fundamentals-v1:' + ticker, lambda: asdict(self.provider.fetch(ticker)), refresh=refresh)
+
+        def fetch():
+            value = self.provider.fetch(ticker)
+            if value.ticker.upper() != ticker:
+                raise ValueError('Different fundamentals listing.')
+            return asdict(value)
+
+        def check(saved, incoming):
+            previous = self._decode(ticker, saved)
+            if previous.status == 'unavailable':
+                return
+            if previous.kind != 'unknown' and previous.kind != incoming['kind']:
+                raise ValueError('Different security type.')
+            if not preserves_order(previous.source, read_source(incoming.get('source'))):
+                raise ValueError('Company statistics predate the saved observation.')
+            listing = incoming.get('listing')
+            current = ListingDetails(**listing) if listing else None
+            verify_listing(previous.listing, current)
+            # A fresh fund supplement can share an earlier company profile.
+            if (previous.listing and previous.listing.profile_retrieved
+                    and any(metric.delivery == 'profile' for metric in previous.metrics.values())
+                    and any(metric.get('delivery') == 'profile' for metric in incoming['metrics'].values())
+                    and (not current or not current.profile_retrieved
+                         or datetime.fromisoformat(current.profile_retrieved)
+                         < datetime.fromisoformat(previous.listing.profile_retrieved))):
+                raise ValueError('Company profile predates the saved observation.')
+
+        result = self.cache.get('fundamentals-v1:' + ticker, fetch, refresh=refresh,
+                                preserve_updates=True, validate_update=check)
         return self._decode(ticker, result)
 
     @staticmethod
     def _decode(ticker, result):
         try:
             raw = result.data or {}
+            if raw.get('ticker', ticker).upper() != ticker:
+                raise ValueError('Different cached listing.')
+            listing = ListingDetails(**raw['listing']) if raw.get('listing') else None
+            source = read_source(raw.get('source'))
+            if listing:
+                if (not all(isinstance(s, str) for s in (listing.currency, listing.isin, listing.kind, listing.profile_retrieved))
+                        or listing.kind and listing.kind != raw.get('kind')
+                        or listing.profile_retrieved and datetime.fromisoformat(listing.profile_retrieved).tzinfo is None
+                        or source and source.coverage.currency != listing.currency):
+                    raise ValueError('Invalid listing metadata')
             metrics = {key: Metric(**value) for key, value in raw.get('metrics', {}).items() if key in DEFINITIONS}
-            if any(value.value is not None and finite(value.value) is None for value in metrics.values()):
+            if any(value.delivery not in {'profile', 'provider', 'verified'}
+                   or value.value is not None and finite(value.value) is None for value in metrics.values()):
                 raise ValueError('Invalid cached metric')
-            return Fundamentals(ticker, raw.get('kind', 'unknown'), metrics, result.status, result.fetched_at,
-                                result.note or raw.get('note', ''))
+            return Fundamentals(ticker, raw.get('kind', 'unknown'), metrics, result.status, _retrieval(raw) or result.fetched_at,
+                                result.note or raw.get('note', ''), listing, source)
         except (ValueError, TypeError, AttributeError):
             return Fundamentals(ticker, note='Invalid cached fundamentals; refresh to retry.')

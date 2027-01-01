@@ -9,10 +9,18 @@ from portfolio_app.interface.views.funds.etf_refresh_ui import REFRESH_PROGRESS,
 from portfolio_app.funds.etf_refresh import coordinator
 
 
+def _manual_prices(valued):
+    """Only dated position prices can be maintained using the pricing workflow."""
+    manual = valued.price_status.eq('manual')
+    if 'journal_managed' in valued:
+        manual &= ~valued.journal_managed.eq(True)
+    return manual
+
+
 def notification_fingerprints(valued, status, *, refresh_issues=(), cache_warning='', exposure_issues=()):
     """Identify actual notices, excluding routine refresh progress and prices."""
     details = list(refresh_issues)
-    manual = valued.loc[valued.price_status.eq('manual')]
+    manual = valued.loc[_manual_prices(valued)]
     for row in manual.to_dict('records'):
         details.append(('manual', row.get('position_id'), str(row.get('quote_date', ''))))
     if cache_warning:
@@ -69,7 +77,8 @@ def notification_bell(slot, directory, funds, valued, status, *, etf_revision=No
             panel = st.popover(tr('Notifications'), icon=':material/notifications:',
                 help=tr('Notifications'), key='workspace_notifications', on_change='rerun',
                 width='stretch', disabled=disabled)
-            refresh_messages, refresh_issues = refresh_notices(directory, funds, demo=demo, revision=revision)
+            refresh_messages, refresh_issues = refresh_notices(directory, funds, demo=demo, revision=revision,
+                                                               holdings=valued)
             from portfolio_app.interface.views.derivatives.settlement_archive_ui import settlement_notices
             settlement_messages, settlement_issues = settlement_notices(directory, journal, open_contracts=open_contracts)
             current = notification_fingerprints(valued, status,
@@ -187,7 +196,7 @@ def render_notifications(directory, valued, status, doc, refresh_messages, settl
                     Destination('settlements'), 'Review settlement history'), on_navigate)
     if prices_pending:
         st.caption(tr('Updating market prices…'))
-    manual = int(valued.price_status.eq('manual').sum())
+    manual = int(_manual_prices(valued).sum())
     if manual:
         _card(Notice('manual', 'Manually maintained prices', f'{manual} dated manual/snapshot prices · Update these manually or connect live prices.',
                     'information', Destination('pricing'), 'Connect live prices'), on_navigate)
@@ -200,6 +209,10 @@ def render_notifications(directory, valued, status, doc, refresh_messages, settl
         _card(Notice('exposure_'+str(i), 'Exposure data needs attention', issue, 'warning', Destination('exposure'), 'Review exposure sources'), on_navigate)
     if status.missing_costs or status.missing_prices or status.stale_quotes:
         st.markdown(tr('**Prices & performance**'))
-        st.dataframe(status.problems, hide_index=True, width='stretch')
+        problems = status.problems
+        if status.stale_quotes and 'valuation_note' in problems:
+            from portfolio_app.interface.shared.quote_sources import display_valuation_note
+            problems = problems.assign(valuation_note=problems.valuation_note.map(display_valuation_note))
+        st.dataframe(problems, hide_index=True, width='stretch')
         st.button(tr('Complete buy-ins') if status.missing_costs else tr('Review pricing'),
             on_click=on_navigate, args=(Destination('costs' if status.missing_costs else 'pricing'),))

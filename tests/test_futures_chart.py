@@ -23,15 +23,19 @@ def test_catalog_references_match_contract_currency(product):
     assert reference_for(replace(contract, currency='USD' if contract.currency != 'USD' else 'GBP')) is None
 
 
-def start_chart(tmp_path, monkeypatch, *, product='FMWN', currency='EUR', status='fresh', supplied_currency=None):
+def start_chart(tmp_path, monkeypatch, *, product='FMWN', currency='EUR', status='fresh', supplied_currency=None,
+                source=None):
     calls=[]
     def get(ticker, period, **kwargs):
         calls.append((ticker, period, kwargs))
         denomination = ('EUR' if ticker.endswith('EUR=X') else
                         supplied_currency or {'^FTSE':'GBP', 'IWDA.L':'USD', 'SWDA.L':'GBP'}.get(ticker,'EUR'))
         values = (.9, .91) if ticker == 'USDEUR=X' else (1.2, 1.21) if ticker == 'GBPEUR=X' else (100., 110.)
+        if status == 'pending':
+            return HistoryResult(source=source, fetched_at='2026-01-04')
         return HistoryResult(('2026-01-02','2026-01-03'), values, denomination, status,
-                             '2026-01-04', 'Synthetic saved history' if status=='stale' else '')
+                             '2026-01-04', 'Synthetic saved history' if status=='stale' else '',
+                             source=source(ticker) if callable(source) else source)
     monkeypatch.setattr('portfolio_app.interface.views.history.market_history_ui.history_for',
                         lambda _: SimpleNamespace(get=get, pending=lambda *args: False))
     app=AppTest.from_string(f'''
@@ -76,6 +80,49 @@ def test_wrong_source_currency_is_not_silently_relabelled(tmp_path, monkeypatch)
     assert any('unexpected currency' in item.value for item in app.warning)
 
 
+@pytest.mark.parametrize('product', ['FMWN', 'FDAX'])
+@pytest.mark.parametrize('status', ['pending', 'wrong', 'stale', 'legacy'])
+def test_reference_labels_use_only_displayed_evidence(tmp_path, monkeypatch, product, status):
+    from portfolio_app.market.acquisition import Provenance
+    from portfolio_app.market.contracts import Basis
+
+    source = Provenance('alternate', 'Independent feed', Basis.CLOSE, '2026-01-03T18:00:00+00:00')
+    app, _ = start_chart(tmp_path, monkeypatch, product=product,
+                         supplied_currency='USD' if status == 'wrong' else 'EUR',
+                         source=None if status == 'legacy' else source,
+                         status='stale' if status == 'legacy' else status)
+    help_text = ' '.join(item.proto.help for item in app.caption)
+    assert 'Yahoo' not in help_text
+    assert ('Independent feed' in help_text) == (status == 'stale')
+    assert (source.retrieved in help_text) == (status == 'stale')
+    if status in {'pending', 'wrong'}:
+        assert not app.get('plotly_chart')
+        assert not app.selectbox
+        assert '2026-01-04' not in help_text
+        assert all('USD' not in item.value for item in app.caption)
+    elif product == 'FDAX':
+        warning = ' '.join(item.value for item in app.warning)
+        assert ('Independent feed' in warning) == (status == 'stale')
+        assert 'index through' in warning and 'Yahoo' not in warning
+
+
+def test_etf_conversion_details_list_both_sources_and_their_own_dates(tmp_path, monkeypatch):
+    from portfolio_app.market.acquisition import Provenance
+    from portfolio_app.market.contracts import Basis
+
+    def evidence(symbol):
+        if symbol == 'USDEUR=X':
+            return Provenance('rate', 'FX feed', Basis.FX, '2026-01-03T22:00:00+00:00')
+        return Provenance('proxy', 'Proxy feed', Basis.CLOSE, '2026-01-03T18:00:00+00:00')
+
+    app, _ = start_chart(tmp_path, monkeypatch, product='FMWO', source=evidence)
+    help_text = ' '.join(item.proto.help for item in app.caption)
+    for symbol in ('USDEUR=X', 'IWDA.L'):
+        assert evidence(symbol).origin in help_text
+        assert evidence(symbol).retrieved in help_text
+    assert 'USD/EUR' in help_text
+
+
 def test_unknown_contract_requires_explicit_reference_and_preserves_journal(tmp_path, monkeypatch):
     from portfolio_app.ledger.account_journal import load_journal
     from test_investment_dialog import start
@@ -86,14 +133,19 @@ def test_unknown_contract_requires_explicit_reference_and_preserves_journal(tmp_
         pending=lambda *args:False))
     app,journal=start(tmp_path)
     assert not calls
-    assert by_label(app.selectbox,'Chart reference').value is None
-    by_label(app.selectbox,'Chart reference').set_value('EUNL.DE').run()
+    assert by_label(app.radio,'Chart reference').value == ''
+    by_label(app.text_input, 'Search · Chart reference').set_value('EUNL').run()
+    assert by_label(app.radio, 'Chart reference').value is None and not calls
+    by_label(app.radio,'Chart reference').set_value('EUNL.DE').run()
     assert calls==['EUNL.DE']
     assert len(app.get('plotly_chart')) >= 1
     assert any('Unverified comparison' in caption.value for caption in app.caption)
     by_label(app.get('button_group'),'Futures position view').set_value('Settlements').run()
     by_label(app.get('button_group'),'Futures position view').set_value('Chart').run()
-    assert by_label(app.selectbox,'Chart reference').value=='EUNL.DE'
+    assert by_label(app.radio,'Chart reference').value=='EUNL.DE'
+    by_label(app.text_input, 'Search · Chart reference').set_value('').run()
+    by_label(app.radio, 'Chart reference').set_value('').run()
+    assert not app.get('plotly_chart')
     assert load_journal(tmp_path)[0]==journal
     assert not app.exception
 
@@ -108,7 +160,7 @@ from portfolio_app.interface.views.derivatives.futures_chart_ui import render_fu
 render_futures_chart(Path({str(tmp_path)!r}), [make_contract(code,'2027-03-19') for code in ['FDAX','FTUK']], key='mixed_')
 ''').run()
     assert not app.exception
-    assert len(by_label(app.selectbox,'Contract market').options)==2
+    assert len(by_label(app.radio,'Contract market').options)==2
     assert not app.get('plotly_chart')
     assert any('unavailable' in item.value for item in app.warning)
     assert by_label(app.button,'Retry history')

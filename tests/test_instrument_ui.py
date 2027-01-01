@@ -22,6 +22,11 @@ def launch_editor(path, action='Add position', *, manual=False):
     return app
 
 
+def listed_id(app):
+    key = 'position_edit_fields_listed_id'
+    return app.session_state[key] if key in app.session_state else ''
+
+
 def selection(app):
     summary, = [item.proto.body for item in app.get('html') if 'class="listing-summary"' in item.proto.body]
     assert not any(w.label in ('Ticker', 'Ticker (optional)', 'ISIN (optional)') for w in app.text_input)
@@ -450,3 +455,356 @@ def test_pasted_option_code_explains_where_to_find_contracts(monkeypatch, tmp_pa
     search(app, 'SYN331216C00100000')
     assert any('choose Option' in w.value for w in app.caption)
     assert not any(w.label.startswith('Select SYN') for w in app.button)
+
+
+@pytest.mark.parametrize('saved, supplied, kind, query', [
+    ('one,Shared,SYNTH,DE0005933931,etf,1', 'US0378331005', 'ETF', 'SYNTH'),
+    ('one,Shared,SYNTH,US0378331005,equity,1', 'US0378331005', 'ETF', 'SYNTH'),
+    ('one,Shared,SYNTH,US0378331005,etf,1', '', 'ETF', 'DE0005933931'),
+    ('one,Shared,SYNTH,US0378331005,etf,1', '', 'ETF', 'SYNTH'),
+    ('one,Shared,SYNTH,INVALID,etf,1', 'US0378331005', 'ETF', 'SYNTH'),
+    ('one,Shared,SYNTH,,etf,1\ntwo,Shared,SYNTH,,etf,2', '', 'ETF', 'SYNTH'),
+    ('one,Shared,SYNTH,,etf,1\ntwo,Shared,SYNTH,,equity,2', 'US0378331005', 'ETF', 'SYNTH'),
+    ('one,Shared,SYNTH,,etf,1\none,Shared,SYNTH,,equity,2', 'US0378331005', 'ETF', 'SYNTH'),
+    ('one,Shared,SYNTH,US0378331005,etf,1\ntwo,Shared,SYNTH,US0378331005,etf,2',
+     'US0378331005', 'ETF', 'SYNTH'),
+])
+def test_search_does_not_guess_a_saved_instrument(monkeypatch, tmp_path, saved, supplied, kind, query):
+    provider = stub_search(monkeypatch)
+    candidate = Instrument('SYNTH', 'Synthetic fund', 'Synthetic venue', kind, supplied, 'USD')
+    monkeypatch.setattr(provider, 'search', lambda self, query: [candidate])
+    path = tmp_path / 'holdings.csv'
+    path.write_text('id,name,ticker,isin,instrument_type,shares\n' + saved + '\n')
+    original = path.read_bytes()
+    app = launch_editor(path)
+    by_label(app.text_input, 'Quantity held (total)').set_value('3').run()
+    search(app, query)
+    [b for b in app.button if b.label == 'Select SYNTH'][-1].click().run()
+    assert not app.exception
+    assert any('saved instrument' in w.value for w in app.warning)
+    assert listed_id(app) == ''
+    assert 'position_edit_search_applied' not in app.session_state
+    assert by_label(app.text_input, 'Quantity held (total)').value == '3'
+    assert path.read_bytes() == original
+
+
+def test_search_reuses_only_the_exact_saved_identifier_across_accounts(monkeypatch, tmp_path):
+    provider = stub_search(monkeypatch)
+    candidate = Instrument('SYNTH', 'Synthetic fund', 'Synthetic venue', 'ETF', 'US0378331005', 'GBp')
+    monkeypatch.setattr(provider, 'search', lambda self, query: [candidate])
+    path = tmp_path / 'holdings.csv'
+    path.write_text('id,name,ticker,isin,instrument_type,shares,account,acquisition_currency\n'
+                    'other,Shared,SYNTH,DE0005933931,etf,1,A,GBP\n'
+                    'correct,Shared,synth,US0378331005,etf,1,B,EUR\n'
+                    'correct,Shared,synth,US0378331005,etf,1,C,USD\n'
+                    'unidentified,Shared,SYNTH,,etf,1,D,GBP\n')
+    original = path.read_bytes()
+    app = launch_editor(path)
+    by_label(app.text_input, 'Quantity held (total)').set_value('2.5').run()
+    search(app, 'SYNTH')
+    [b for b in app.button if b.label == 'Select SYNTH'][-1].click().run()
+    assert not app.exception
+    assert listed_id(app) == 'correct'
+    assert 'US0378331005' in selection(app)
+    assert by_label(app.text_input, 'Quantity held (total)').value == '2.5'
+    assert path.read_bytes() == original
+
+
+def test_position_search_expires_failures_earlier_and_bounds_success(monkeypatch, tmp_path):
+    provider = stub_search(monkeypatch)
+    now = [1000.]
+    monkeypatch.setattr('portfolio_app.interface.shared.instrument_ui.monotonic', lambda: now[0])
+    app = launch_editor(tmp_path / 'holdings.csv')
+    search(app, 'nvidia')
+    search(app, 'offline')
+    now[0] += 14.9
+    app.run()
+    assert provider.calls == ['nvidia', 'offline']
+    now[0] = 1015
+    app.run()
+    assert provider.calls[-2:] == ['offline', 'offline']
+    by_label(app.button, 'Retry search').click().run()
+    assert provider.calls == ['nvidia', 'offline', 'offline', 'offline']
+    now[0] = 1119
+    search(app, 'nvidia')
+    assert provider.calls.count('nvidia') == 1
+    now[0] = 1120
+    app.run()
+    assert provider.calls.count('nvidia') == 2
+
+
+def test_search_scope_change_drops_query_before_lookup(monkeypatch, tmp_path):
+    provider = stub_search(monkeypatch)
+    app = AppTest.from_string(f"""
+import streamlit as st
+from pathlib import Path
+from portfolio_app.portfolio.positions import read_snapshot
+from portfolio_app.interface.shared.instrument_ui import render_instrument_search
+folder = Path({str(tmp_path)!r}) / st.session_state.get('workspace', 'first')
+snapshot = read_snapshot(folder / 'holdings.csv')
+render_instrument_search('test_', snapshot.holdings, folder/'.cache'/'yahoo',
+                         disabled=st.session_state.get('local_only', False))
+""").run()
+    search(app, 'Nvidia')
+    for key, value in [('workspace', 'second'), ('local_only', True), ('local_only', False)]:
+        calls = list(provider.calls)
+        app.session_state[key] = value
+        app.run()
+        assert not app.exception
+        assert provider.calls == calls
+        assert not app.session_state['position_edit_search_cache']
+        assert not any(b.label.startswith('Select ') for b in app.button)
+        search(app, 'Nvidia')
+    assert provider.calls == ['nvidia', 'nvidia', 'nvidia']
+
+
+def test_local_filter_cannot_change_identity_and_explicit_choice_keeps_draft(monkeypatch, tmp_path):
+    provider = stub_search(monkeypatch)
+    monkeypatch.setattr(provider, 'search', lambda self, query: [Instrument('DUPE', 'Shared')])
+    path = tmp_path / 'holdings.csv'
+    path.write_text('id,name,ticker,isin,shares\n'
+                    'first,Shared,DUPE,US0378331005,1\n'
+                    'second,Shared,DUPE,DE0005933931,1\n'
+                    'third,Shared,DUPE,DE0005933931,2\n'
+                    + ''.join(f'item{i},Other {i},FAKE{i},,1\n' for i in range(6)))
+    original = path.read_bytes()
+    app = launch_editor(path)
+    amount = '3.25'
+    by_label(app.text_input, 'Quantity held (total)').set_value(amount).run()
+    search(app, 'dupe')
+    [b for b in app.button if b.label == 'Select DUPE'][-1].click().run()
+    assert any('saved instrument' in w.value for w in app.warning)
+    for query in ('no matches', 'Other 4', 'DE0005933931'):
+        search(app, query)
+        assert not listed_id(app)
+        assert by_label(app.text_input, 'Quantity held (total)').value == amount
+    choices = [b for b in app.button if b.label == 'Select DUPE' and b.key]
+    assert [b.key for b in choices] == ['second', 'third']
+    app.button(key='second').click().run()
+    assert app.session_state.position_edit_fields_listed_id == 'second'
+    assert by_label(app.text_input, 'Quantity held (total)').value == amount
+    assert 'DE0005933931' in selection(app)
+    assert path.read_bytes() == original
+
+
+@pytest.mark.parametrize('purchase', [False, True])
+def test_picking_a_saved_physical_asset_cannot_transfer_share_amounts(monkeypatch, tmp_path, purchase):
+    stub_search(monkeypatch)
+    path = tmp_path / 'holdings.csv'
+    path.write_text('id,name,ticker,shares,instrument_type,quantity_unit,price_source\n'
+                    'metal,Invented fine gold,,1,physical,grams,gold_spot\n')
+    original = path.read_bytes()
+    app = launch_editor(path)
+    if purchase:
+        by_label(app.button, 'Enter a purchase').click().run()
+    quantity = 'Quantity bought' if purchase else 'Quantity held (total)'
+    price = 'Unit price' if purchase else 'Average buy-in per unit (optional)'
+    by_label(app.text_input, quantity).set_value('3').run()
+    by_label(app.text_input, price).set_value('42').run()
+    by_label(app.get('button_group'), 'Position type').set_value('Physical asset').run()
+    by_label(app.selectbox, 'Saved physical asset').set_value('metal').run()
+    assert not app.exception
+    assert by_label(app.text_input, quantity).value == ''
+    assert by_label(app.text_input, price).value == ''
+    assert path.read_bytes() == original
+
+
+@pytest.mark.parametrize('changed, failure', [
+    ({'isin': 'DE0005933931'}, False), ({'kind': 'ETF'}, False), ({'currency': 'GBp'}, True),
+    ({'exchange': 'Second venue'}, True), ({}, False),
+])
+def test_click_is_bound_to_the_listing_visible_before_expiry(monkeypatch, tmp_path, changed, failure):
+    from dataclasses import replace
+    import streamlit as st
+
+    provider = stub_search(monkeypatch)
+    original = Instrument('SAME', 'Shared', 'First venue', 'EQUITY', 'US0378331005', 'GBP')
+    replies = iter((original, replace(original, **changed)))
+    now = [0.]
+
+    def lookup(self, query):
+        self.last_error = 'Synthetic outage' if failure else ''
+        return [next(replies)]
+
+    def search_box(query, groups, message, applied):
+        if groups:
+            row = next(r for group in groups for r in group['listings'] if 'receipt' in r and 'savedId' not in r)
+            shown = st.session_state.setdefault('displayed', {
+                'ticker': row['ticker'], 'query': query, 'receipt': row.get('receipt')})
+            if st.button('Use displayed listing'):
+                return shown
+
+    monkeypatch.setattr(provider, 'search', lookup)
+    monkeypatch.setattr('portfolio_app.interface.shared.instrument_ui.render_search_box', search_box)
+    monkeypatch.setattr('portfolio_app.interface.shared.instrument_ui.monotonic', lambda: now[0])
+    path = tmp_path / 'holdings.csv'
+    path.write_text('id,name,ticker,isin,shares\n'
+                    'one,Shared,SAME,US0378331005,1\n'
+                    'two,Shared,SAME,DE0005933931,1\n')
+    app = launch_editor(path)
+    search(app, 'SAME')
+    now[0] = 15 if failure else 120
+    by_label(app.button, 'Use displayed listing').click().run()
+    assert not app.exception
+    assert listed_id(app) == ('' if changed else 'one')
+    if changed:
+        assert any('listing changed' in w.value for w in app.warning)
+
+
+@pytest.mark.parametrize('purchase', [False, True])
+def test_unresolved_search_blocks_stale_submission_and_overrides_follow_the_listing(monkeypatch, tmp_path, purchase):
+    stub_search(monkeypatch)
+    path = tmp_path / 'holdings.csv'
+    app = launch_editor(path)
+    if purchase:
+        by_label(app.button, 'Enter a purchase').click().run()
+    amount = 'Quantity bought' if purchase else 'Quantity held (total)'
+    save = 'Save purchase' if purchase else 'Save position'
+    by_label(app.text_input, amount).set_value('3').run()
+    search(app, 'nvidia')
+    by_label(app.button, 'Select NVDA').click().run()
+    by_label(app.selectbox, 'Valuation method').set_value('Manual pricing').run()
+    by_label(app.text_input, 'Quantity unit (optional)').set_value('shares')
+    by_label(app.number_input, 'Manual unit price (optional)').set_value(42.).run()
+    by_label(app.text_input, 'Manual price currency').set_value('GBP')
+    by_label(app.text_input, 'Manual price date').set_value('2026-01-02').run()
+    search(app, 'DE0005933931')
+    by_label(app.button, 'Select NVDA').click().run()
+    assert not app.exception
+    assert any('differs from DE0005933931' in w.value for w in app.warning)
+    assert by_label(app.button, save).disabled
+    by_label(app.button, 'Keep NVDA').click().run()
+    assert not by_label(app.button, save).disabled
+    assert by_label(app.number_input, 'Manual unit price (optional)').value == 42.
+    search(app, 'nvidia')
+    by_label(app.button, 'Select NVDA').click().run()
+    assert by_label(app.text_input, 'Manual price date').value == '2026-01-02'
+    search(app, 'nvidia')
+    by_label(app.button, 'Select NVD.DE').click().run()
+    assert not app.exception
+    assert not by_label(app.button, save).disabled
+    assert 'NVD.DE' in selection(app)
+    assert by_label(app.selectbox, 'Valuation method').value == 'Automatic'
+    by_label(app.selectbox, 'Valuation method').set_value('Manual pricing').run()
+    assert by_label(app.text_input, 'Quantity unit (optional)').value == ''
+    assert by_label(app.number_input, 'Manual unit price (optional)').value is None
+    assert by_label(app.text_input, 'Manual price currency (optional)').value == ''
+    assert by_label(app.text_input, 'Manual price date (optional)').value == ''
+    assert by_label(app.text_input, amount).value == '3'
+    assert not path.exists()
+
+
+def test_manual_entry_from_replacement_search_drops_the_old_listing(monkeypatch, tmp_path):
+    stub_search(monkeypatch)
+    app = launch_editor(tmp_path / 'holdings.csv')
+    search(app, 'nvidia')
+    by_label(app.button, 'Select NVDA').click().run()
+    by_label(app.text_input, 'Quantity held (total)').set_value('2.5').run()
+    by_label(app.selectbox, 'Valuation method').set_value('Manual pricing').run()
+    by_label(app.number_input, 'Manual unit price (optional)').set_value(42.).run()
+    search(app, 'empty')
+    by_label(app.button, 'Manual entry').click().run()
+    assert not app.exception
+    for label in ('Instrument name', 'Ticker (optional)', 'ISIN (optional)'):
+        field = by_label(app.text_input, label)
+        assert not field.disabled and not field.value
+    assert by_label(app.number_input, 'Manual unit price (optional)').value is None
+    assert by_label(app.text_input, 'Quantity held (total)').value == '2.5'
+
+
+@pytest.mark.parametrize('entered, expected', [('', None), ('Second', 'position-1'), ('Third', '')])
+def test_listing_match_does_not_assign_a_purchase_to_the_first_account(monkeypatch, tmp_path, entered, expected):
+    stub_search(monkeypatch)
+    path = tmp_path / 'holdings.csv'
+    path.write_text('id,name,ticker,isin,shares,account\n'
+                    'existing,NVIDIA,NVDA,US67066G1040,1,First\n'
+                    'existing,NVIDIA,NVDA,US67066G1040,2,Second\n')
+    original = path.read_bytes()
+    app = launch_editor(path)
+    by_label(app.button, 'Enter a purchase').click().run()
+    by_label(app.text_input, 'Account / broker (optional)').set_value(entered)
+    by_label(app.text_input, 'Quantity bought').set_value('2.5')
+    by_label(app.text_input, 'Unit price').set_value('42').run()
+    search(app, 'nvidia')
+    by_label(app.button, 'Select NVDA').click().run()
+    assert not app.exception
+    destination = by_label(app.selectbox, 'Purchase destination')
+    assert destination.value == expected
+    if expected is None:
+        assert by_label(app.button, 'Save purchase').disabled
+        destination.set_value('position-1').run()
+    if expected == '':
+        assert by_label(app.text_input, 'Account / broker (optional)').value == entered
+    assert by_label(app.text_input, 'Quantity bought').value == '2.5'
+    assert by_label(app.text_input, 'Unit price').value == '42'
+    assert path.read_bytes() == original
+
+def test_a_positive_details_conflict_stops_saved_position_selection(monkeypatch, tmp_path):
+    from portfolio_app.market.acquisition import Failure, Unavailable
+
+    provider = stub_search(monkeypatch)
+    candidate = Instrument('SYNTH', 'Synthetic', 'Synthetic venue', isin='US0378331005')
+    monkeypatch.setattr(provider, 'search', lambda self, query: [candidate])
+    def conflicting(self, listing):
+        raise Unavailable(Failure.CONFLICT)
+    monkeypatch.setattr(provider, 'details', conflicting)
+    path = tmp_path / 'holdings.csv'
+    path.write_text('id,name,ticker,isin,instrument_type,shares\nfirst,Shared,SYNTH,US0378331005,equity,1\n')
+    original = path.read_bytes()
+    app = launch_editor(path)
+    by_label(app.text_input, 'Quantity held (total)').set_value('3').run()
+    search(app, 'SYNTH')
+    [b for b in app.button if b.label == 'Select SYNTH'][-1].click().run()
+    assert not app.exception
+    assert any('conflict' in w.value.lower() for w in app.warning)
+    assert listed_id(app) == ''
+    assert 'position_edit_search_applied' not in app.session_state
+    assert by_label(app.text_input, 'Quantity held (total)').value == '3'
+    assert path.read_bytes() == original
+
+
+def test_a_new_unverified_name_cannot_inherit_a_manual_price(monkeypatch, tmp_path):
+    provider = stub_search(monkeypatch)
+    monkeypatch.setattr(provider, 'search', lambda self, query: [Instrument('SAME', query.title(), 'Venue')])
+    app = launch_editor(tmp_path / 'holdings.csv')
+    search(app, 'alpha')
+    by_label(app.button, 'Select SAME').click().run()
+    by_label(app.selectbox, 'Valuation method').set_value('Manual pricing').run()
+    by_label(app.number_input, 'Manual unit price (optional)').set_value(42.).run()
+    by_label(app.text_input, 'Manual price currency').set_value('GBP')
+    by_label(app.text_input, 'Manual price date').set_value('2026-01-02').run()
+    search(app, 'beta')
+    by_label(app.button, 'Select SAME').click().run()
+    assert not app.exception
+    assert 'SAME' in selection(app)
+    assert by_label(app.selectbox, 'Valuation method').value == 'Automatic'
+    by_label(app.selectbox, 'Valuation method').set_value('Manual pricing').run()
+    assert by_label(app.number_input, 'Manual unit price (optional)').value is None
+    assert by_label(app.text_input, 'Manual price currency (optional)').value == ''
+    assert by_label(app.text_input, 'Manual price date (optional)').value == ''
+
+
+def test_listing_enrichment_verifies_type_identifier_and_quote_unit(tmp_path, monkeypatch):
+    from types import SimpleNamespace
+    from dataclasses import replace
+    from portfolio_app.interface.shared import instrument_ui as ui
+    from portfolio_app.market.acquisition import Unavailable
+
+    original = Instrument('SYN', 'First', kind='EQUITY', currency='GBp')
+    enriched = replace(original, isin='US0378331005')
+    calls = []
+
+    def details(item):
+        calls.append(item)
+        return enriched if item == original else item
+
+    monkeypatch.setattr(ui, 'st', SimpleNamespace(session_state={}))
+    monkeypatch.setattr(ui, 'InstrumentSearch', lambda _: SimpleNamespace(details=details))
+    assert ui.listing_details(original, tmp_path) == enriched
+    assert ui.listing_details(replace(original, currency='GBX'), tmp_path).isin == enriched.isin
+    with pytest.raises(Unavailable):
+        ui.listing_details(original, tmp_path, 'DE0005933931')
+    assert not ui.listing_details(replace(original, currency='GBP'), tmp_path).isin
+    assert ui.listing_details(original, tmp_path) == enriched
+    assert not ui.listing_details(replace(original, kind='ETF'), tmp_path).isin
+    assert len(calls) == 4

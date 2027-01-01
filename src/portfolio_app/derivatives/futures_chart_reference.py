@@ -13,7 +13,6 @@ class ChartReference:
     currency: str
     convention: str
     index_points: bool = True
-    source: str = 'Yahoo Finance'
 
 
 # World contracts use exchange prices of an accumulating ETF for context.

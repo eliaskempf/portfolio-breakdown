@@ -1,7 +1,7 @@
 import json
 import shutil
 
-from test_ui import display_setting, by_label, launch, theme_view, activate
+from test_ui import theme_results, display_setting, by_label, launch, theme_view, activate
 
 def overview_metric(app):
     activate(app, "Overview")
@@ -98,16 +98,16 @@ def test_label_performance_toggle_and_detail_use_cost_weighted_return(tmp_path, 
     theme_view(app, 'selected_labels')
     assert not app.exception
     display_setting(app, 'Performance display', '%')
-    assert app.tabs[1].dataframe[-1].value.Performance.tolist() == [-25]  # Gain -40 / cost 160.
-    assert app.tabs[1].dataframe[-1].value["Performance coverage"].tolist() == ["Complete"]
+    assert theme_results(app).Performance.tolist() == [-25]  # Gain -40 / cost 160.
+    assert theme_results(app)["Performance coverage"].tolist() == ["Complete"]
     display_setting(app, 'Performance display', "€")
-    assert app.tabs[1].dataframe[-1].value.Performance.tolist() == [-40]
+    assert theme_results(app).Performance.tolist() == [-40]
     from portfolio_app.exposure.label_comparison import Label
     by_label(app.selectbox, "Detail view").set_value((Label("labels", ("Group A",)).key,)).run()
     assert not app.exception
-    assert app.tabs[1].dataframe[-1].value.Performance.tolist() == [40, -80]
+    assert theme_results(app).Performance.tolist() == [40, -80]
     display_setting(app, 'Performance display', "%")
-    assert app.tabs[1].dataframe[-1].value.Performance.tolist() == [100, -100*2/3]
+    assert theme_results(app).Performance.tolist() == [100, -100*2/3]
     by_label(app.selectbox, "Group by").set_value("taxonomy:labels").run()
     assert not app.exception
-    assert set(app.tabs[1].dataframe[-1].value.Performance) == {-25}
+    assert set(theme_results(app).Performance) == {-25}

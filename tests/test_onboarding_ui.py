@@ -110,7 +110,7 @@ def test_live_demo_uses_normal_market_mode_and_preserves_workspace_isolation(tmp
     activate(app, 'Positions')
     assert not app.exception
     assert requested == [live]
-    assert any('Injected public-history path' in info.value for info in app.info)
+    assert any('Injected public-history path' in warning.value for warning in app.warning)
     by_label(app.selectbox, 'Portfolio workspace').set_value('My portfolio').run()
     assert not app.exception and not app.tabs
 

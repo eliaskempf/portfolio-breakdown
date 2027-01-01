@@ -4,6 +4,7 @@ from dataclasses import dataclass, replace
 from math import fsum, gcd
 
 from portfolio_app.ledger.options import OptionSeries
+from portfolio_app.market.contracts import FXPair
 from portfolio_app.market.history import HistoryResult, convert_price_history
 from portfolio_app.market.market_data import BackgroundHistory
 
@@ -70,8 +71,8 @@ def _matched_closes(legs, histories):
 def before_entry(service, legs, target, period, start, entry):
     """Value the opening quantities at same-day closes, outside the return calculation."""
     source = legs[0][0].currency
-    fx = sorted({source, target} - {"EUR"}) if source != target else []
-    symbols = [c.provider_symbol for c, _ in legs] + [f"{unit}EUR=X" for unit in fx]
+    fx = [FXPair(unit) for unit in sorted({source, target} - {"EUR"})] if source != target else []
+    symbols = [c.provider_symbol for c, _ in legs] + [pair.key for pair in fx]
     window = {"3M": "6M", "YTD": "1Y", "3Y": "5Y", "All": "Max"}.get(period, period)
     readings = {symbol: service.snapshot(symbol, window) for symbol in dict.fromkeys(symbols)}
     pending = any(checking for _, checking in readings.values())
@@ -85,6 +86,6 @@ def before_entry(service, legs, target, period, start, entry):
     if not pairs:
         return HistoryResult(), pending
     native = replace(native, dates=tuple(d for d, _ in pairs), prices=tuple(v for _, v in pairs))
-    rates = {unit: readings[f"{unit}EUR=X"][0] for unit in fx}
-    converted = convert_price_history(native, target, rates)
+    rates = {pair.base: readings[pair.key][0] for pair in fx}
+    converted = convert_price_history(native, target, rates, signed_values=True)
     return replace(converted, dates=tuple(d[:10] for d in converted.dates)), pending

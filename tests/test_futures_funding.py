@@ -1,10 +1,13 @@
 """Funding replay tests use deliberately invented contracts and price histories."""
-from dataclasses import replace
+from dataclasses import asdict, replace
+import json
 
 import numpy as np
 import pandas as pd
 import pytest
 
+from portfolio_app.market.acquisition import Coverage, Provenance
+from portfolio_app.market.contracts import Basis
 from portfolio_app.studies.futures import FuturePosition
 from portfolio_app.studies.futures_comparison import ComparisonSettings
 from portfolio_app.studies.futures_funding import FundingPolicy, FundingStudy, prepare_replay, replay_policy, trailing_volatility
@@ -173,6 +176,43 @@ def test_read_only_import_settings_revision_and_invalid_history(tmp_path):
     path.write_text('date,eur_index\n2001-01-02,100\n2001-01-02,101\n')
     with pytest.raises(DataError, match='unique'):
         load_funding_history(path)
+
+
+def funding_snapshot(path, source):
+    series = prices(100+np.sin(np.arange(275)/8))
+    payload = dict(version=1, currency='EUR', ticker='SYNTH', dates=series.index.strftime('%Y-%m-%d').tolist(),
+                   prices=series.tolist())
+    if source is not None:
+        payload['price_provenance'] = source
+    path.write_text(json.dumps(payload))
+    return series
+
+
+@pytest.mark.parametrize('currency, basis', [('USD', Basis.ADJUSTED), ('EUR', Basis.CLOSE), ('EUR', None)])
+def test_unusable_price_evidence_cannot_enter_funding_replay(tmp_path, currency, basis):
+    path = tmp_path / 'futures-return-history.json'
+    source = Provenance('alternate', 'Synthetic publisher', basis, '2025-02-01T10:00:00+00:00',
+                        Coverage(currency=currency))
+    funding_snapshot(path, asdict(source))
+    original = path.read_bytes()
+    with pytest.raises(DataError, match='adjusted EUR|price provenance'):
+        load_funding_history(path)
+    assert path.read_bytes() == original
+
+
+def test_funding_run_keeps_checked_provenance_and_accepts_legacy_snapshots(tmp_path):
+    path = tmp_path / 'futures-return-history.json'
+    source = Provenance('alternate', 'Synthetic publisher', Basis.ADJUSTED, '2025-02-01T10:00:00+00:00',
+                        Coverage(currency='EUR'))
+    funding_snapshot(path, asdict(source))
+    history = load_funding_history(path)
+    study = FundingStudy(900., FundingPolicy(500.), (FundingPolicy(300.),), step=21)
+    result = run_funding_study(position(), financial(), study, history)
+    legacy = funding_snapshot(path, None)
+    reread = load_funding_history(path)
+    assert result.metadata['price_provenance'] == asdict(source)
+    assert reread.price_provenance is None and history.digest != reread.digest
+    assert history.prices.equals(reread.prices) and reread.prices.equals(legacy)
 
 
 def test_short_horizon_uses_running_loss_and_direction():

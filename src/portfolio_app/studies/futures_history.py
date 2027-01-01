@@ -45,7 +45,7 @@ def quarterly_legs(prices, end_date, quarters):
     return pd.DataFrame([dict(start=chosen[i][0], end=chosen[i+1][0], expiry=chosen[i+1][1]) for i in range(quarters)])
 
 
-def historical_projection(position, comparison, settings, prices, rates):
+def historical_projection(position, comparison, settings, prices, rates, *, disputed_day=None):
     if position.instrument != 'FMWN' or not position.quote_date or position.reference_price is None:
         raise DataError('Apply a dated FMWN settlement before reconstructing historical contracts.')
     for series in (prices, rates):
@@ -66,12 +66,17 @@ def historical_projection(position, comparison, settings, prices, rates):
     if selected.index.to_series().diff().dt.days.dropna().gt(7).any():
         raise DataError('A gap in equity history would hide possible margin breaches.')
 
+    disputed = pd.Timestamp(disputed_day) if disputed_day else None
+
     def rate_at(day, *, known=False):
         # €STR is published on the following TARGET business day. For forward
         # reconstruction only an earlier reference date may inform that day's curve.
         available = rates.loc[rates.index < day] if known else rates.loc[:day]
         if available.empty or (day-available.index[-1]).days > 7:
             raise DataError('Historical €STR coverage is missing or stale.')
+        if (disputed is not None and available.index[-1] <= disputed
+                and (disputed < day if known else disputed <= day)):
+            raise DataError('The ECB rate conflicts with another saved study. Refresh the official observations.')
         return float(available.iloc[-1])
 
     def financing_at(day):

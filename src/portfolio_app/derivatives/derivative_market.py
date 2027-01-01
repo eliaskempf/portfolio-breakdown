@@ -4,6 +4,7 @@ The website statistics interface is not a guaranteed historical-data service.
 Its date selector may advertise dates with no rows. Final settlements must be
 entered manually until a separately verified final-settlement source is added.
 """
+from copy import deepcopy
 from dataclasses import asdict, dataclass
 from datetime import date, datetime, timezone
 from decimal import Decimal, InvalidOperation
@@ -12,11 +13,13 @@ import json
 from pathlib import Path
 import re
 from types import MappingProxyType
-from urllib.error import URLError
-from urllib.request import Request, urlopen
 
 from portfolio_app.derivatives.eurex_products import INDEX_FUTURES
 from portfolio_app.derivatives.derivative_types import ContractSpec, PriceObservation
+from portfolio_app.market.acquisition import Capability, Coverage, Failure, Result, Unavailable, fresh_request
+from portfolio_app.market.feeds import EUREX, public_feeds
+from portfolio_app.market.provider_json import decode_json
+from portfolio_app.market.transport import get_bytes
 from portfolio_app.portfolio.holdings import DataError
 from portfolio_app.workspace.storage import revision, save_document
 
@@ -129,20 +132,32 @@ def manual_mark(contract, business_date, price, *, source='manual', kind='manual
                             observed_at=datetime.now(timezone.utc).isoformat())
 
 
+def _get(url, *, redirects=True):
+    return get_bytes(url, hosts={'www.eurex.com'}, timeout=20, limit=4 * 1024**2,
+                     redirects=redirects).decode('utf-8-sig')
+
+
 def download(url):
-    try:
-        with urlopen(Request(url, headers={'User-Agent': 'Portfolio local research'}), timeout=20) as response:
-            return response.read().decode('utf-8-sig')
-    except (URLError, OSError, UnicodeError) as exc:
-        raise DataError('Free market source is unavailable; saved observations are retained. Manual entry is available.') from exc
+    """Eurex product pages can contain a session token. Never cache this HTML."""
+    product = next((p for p in CATALOG.values() if p.source == url), None)
+    if product is None:
+        raise DataError('Unsupported Eurex product page.')
+    result = public_feeds().read(
+        Capability.PRODUCT, 'EUREX', product.product, 'product page', {EUREX: lambda: _get(url)},
+        validate=lambda html: Coverage(observed=statistics_request(html, product)[0].isoformat()),
+        ttl=0, retry=False)
+    if result.value is None:
+        raise DataError('Free market source is unavailable. Saved observations are retained.')
+    return result.value
 
 
 def statistics_request(html, product):
     """Discover a business date/API identifier from the verified product page."""
     candidates = []
     try:
-        for script in re.findall(r'<script\b[^>]*data-product="[^"]+"[^>]*>(.*?)</script>', html, re.S):
-            raw = json.loads(script)
+        pattern = r'<script\b[^>]*data-product="' + re.escape(product.statistics_id) + r'"[^>]*>(.*?)</script>'
+        for script in re.findall(pattern, html, re.S):
+            raw = decode_json(script)
             if 'busDate' in raw and 'productId' in raw:
                 if str(raw['productId']) != product.statistics_id:
                     continue
@@ -172,17 +187,95 @@ def _rows(raw, product, day):
         rows = raw.get('dataRows', [])
         if not isinstance(rows, list) or not rows or not all(isinstance(row, dict) for row in rows):
             raise ValueError('No observations for requested business date')
+        # The list of available dates alone does not identify a selected
+        # date. Reject any explicit conflicting business date. A row's
+        # 'date' field is the contract maturity.
+        labels = {day.isoformat(), day.strftime('%Y%m%d'), day.strftime('%d-%m-%Y')}
+        for item in (raw, raw['header'], raw['meta'], *rows):
+            for name in ('busDate', 'busdate', 'businessDate', 'selectedTradingDate'):
+                if (name in item and str(item[name]) not in labels
+                        and datetime.strptime(str(item[name]), '%d-%m-%Y %H:%M').date() != day):
+                    raise ValueError('Mismatched business date')
         return rows
     except (KeyError, ValueError, TypeError) as exc:
         raise DataError(f'Could not verify Eurex observations: {exc}') from exc
 
 
+def statistics(product, day, fetch=download):
+    """One verified product/day document across positions, planning and studies.
+
+    The exchange date selector describes available history. The exact busdate
+    parameter selects the requested rows. Maturity checks stay with the caller.
+    """
+    day = _day(day)
+    if CATALOG.get(product.product) != product or day > date.today():
+        raise DataError('Invalid Eurex product or business date.')
+    url = _url(product, day)
+    if fetch is not download:
+        return Result(decode_json(fetch(url)))
+
+    def load():
+        # The exact query selects a business date. A redirect could drop it
+        # while still advertising that date in the selector.
+        raw = decode_json(_get(url, redirects=False))
+        meta = raw['meta']
+        if (meta['productCode'] != product.product or meta['isin'] != product.product_isin
+                or meta.get('productType', 'F') != 'F'):
+            raise Unavailable(Failure.IDENTITY)
+        available = {datetime.strptime(d, '%d-%m-%Y %H:%M').date() for d in raw['header']['tradingDates']}
+        if available and day > max(available):
+            raise Unavailable(Failure.NOT_PUBLISHED)
+        if day not in available or not raw.get('dataRows'):
+            raise Unavailable(Failure.NO_HISTORY)
+        rows = _rows(raw, product, day)
+        # Retain only public contract fields used by the consumers. Neither
+        # the product page nor arbitrary response metadata belongs in cache.
+        monthly = []
+        for row in rows:
+            if row.get('contractType') != 'M':
+                continue
+            datetime.strptime(row['date'], '%Y%m%d')
+            value = row.get('dSettle')
+            if value is not None and (type(value) not in (int, float, str) or len(str(value)) > 64):
+                raise Unavailable(Failure.INVALID)
+            monthly.append(dict(contractType='M', date=row['date'], dSettle=value))
+        if not monthly:
+            raise Unavailable(Failure.NO_HISTORY)
+        return dict(meta=dict(productCode=product.product, isin=product.product_isin, productType='F'),
+                    header=dict(tradingDates=raw['header']['tradingDates']), dataRows=monthly)
+
+    result = public_feeds().read(
+        Capability.SETTLEMENT, 'EUREX', (product.product, product.statistics_id, day), 'daily statistics',
+        {EUREX: load}, validate=lambda _: Coverage(day.isoformat(), product.currency),
+        ttl=60, timeout=30, copy=deepcopy, size=lambda raw: 1024 + len(repr(raw))*12)
+    if result.value is None:
+        reason = result.failures[-1].reason
+        if reason == Failure.NOT_PUBLISHED:
+            raise SettlementNotPublished('Awaiting publication for the requested business date.')
+        if reason == Failure.NO_HISTORY:
+            raise SettlementUnavailable('Daily settlement history is unavailable for this business date.')
+        raise DataError('Could not verify Eurex observations. Saved observations are retained.')
+    return result
+
+
 def _known_product(contract):
     product = CATALOG.get(contract.product)
     if (product is None or contract.exchange != 'EUREX' or contract.currency != product.currency
-            or contract.multiplier != product.multiplier or contract.tick != product.tick):
+            or contract.multiplier != product.multiplier or contract.tick != product.tick
+            or contract.return_convention != product.return_convention):
         raise DataError('Automatic data requires a matching verified contract specification. Use manual entry.')
     return product
+
+
+def recorded_product(contract: ContractSpec) -> ProductDefinition | None:
+    """Attribute saved terms only when their original source and review date match."""
+    try:
+        product = _known_product(contract)
+    except DataError:
+        return None
+    if contract.source == product.source and contract.as_of == product.as_of:
+        return product
+    return None
 
 
 def _settlement_price(row, tick):
@@ -219,7 +312,8 @@ def fetch_settlement(contract, business_date, fetch=download):
         raise DataError('Automatic final/expiry-day settlement is unsupported; record a verified final settlement manually.')
     url = _url(product, day)
     try:
-        raw = json.loads(fetch(url))
+        report = statistics(product, day, fetch)
+        raw = report.require()
     except DataError:
         raise
     except (ValueError, TypeError) as exc:
@@ -239,14 +333,18 @@ def fetch_settlement(contract, business_date, fetch=download):
         raise
     except (KeyError, ValueError, TypeError, AttributeError) as exc:
         raise DataError('Cannot verify settlement publication status.') from exc
-    return parse_settlement(raw, contract, day, source=url)
+    # Daily settlements use the start of retrieval as a conservative ordering
+    # bound. An in-flight response may already be obsolete when a later
+    # scanner joins it. The exchange business date is still the requested day.
+    requested = (report.source.started or report.source.retrieved) if report.source else None
+    return parse_settlement(raw, contract, day, source=url, observed_at=requested)
 
 
 def _standard_series(product, fetch):
     try:
         spec = CATALOG[product]
         day, _ = statistics_request(fetch(spec.source), spec)
-        raw = json.loads(fetch(_url(spec, day)))
+        raw = statistics(spec, day, fetch).require()
         rows = _rows(raw, spec, day)
         series = {}
         for row in rows:
@@ -315,7 +413,8 @@ class SettlementCache:
         if saved is not None and not refresh:
             return QuoteResult(saved, 'stale' if stale else 'cached')
         try:
-            observed = fetch_settlement(contract, day, fetch)
+            with fresh_request(refresh):
+                observed = fetch_settlement(contract, day, fetch)
         except (DataError, OSError) as exc:
             return QuoteResult(saved, 'stale' if saved else 'unavailable', str(exc))
         self.save(contract, observed, expected)

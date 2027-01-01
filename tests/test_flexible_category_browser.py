@@ -278,7 +278,7 @@ def test_expandable_allocation_keeps_chart_scope_and_opens_holdings(category_pag
     child = table.locator('tr[data-position-id="position:p1"]')
     assert child.locator('td').nth(2).inner_text() == '20.00'
     assert child.locator('td').nth(3).inner_text() == '—'
-    assert child.locator('.hierarchy-label').evaluate('el => el.style.paddingLeft') == '40px'
+    assert child.locator('.hierarchy-label').evaluate('el => getComputedStyle(el).paddingLeft') == '40px'
     assert page.locator('.js-plotly-plot').first.evaluate('el => Array.from(el.data[0].ids)') == chart_before
     # Sorting only siblings keeps descendants adjacent to their group.
     table.get_by_role('button', name='Category', exact=False).first.click()
@@ -309,7 +309,7 @@ def test_mixed_market_exposure_overview_targets_and_planning(category_page):
     flatten_groups(page)
     assert table.locator('tbody tr').count() == 3
     # Flat exposure keeps the explicit sibling target, without distributing the group target.
-    assert table.locator('tr[data-position-id="position:p3"] td').nth(4).inner_text() == '50.00'
+    assert table.locator('tr[data-position-id="position:p3"] td').nth(3).inner_text() == '50.00'
     page.streamlit_reruns.click(page,page.get_by_role('radio',name='Capital allocation',exact=True))
     playwright.expect(page.get_by_role('table',name='Allocation',exact=True)).to_be_visible()
     select_tab(page,'Rebalance')

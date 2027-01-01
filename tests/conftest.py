@@ -1,4 +1,5 @@
 from datetime import datetime, timezone
+from threading import Event
 
 import pytest
 
@@ -7,6 +8,39 @@ from portfolio_app.portfolio.holdings import load_holdings
 from portfolio_app.market.prices import PriceService, StaticProvider
 from portfolio_app.exposure.taxonomy import load_classifications
 from portfolio_app.portfolio.valuation import value_holdings
+
+
+_OUTBOUND = pytest.StashKey[Event]()
+_BROWSER_POOL = pytest.StashKey()
+_NETWORK_FAILURE = 'Synthetic test attempted external network access.'
+
+
+def pytest_configure(config):
+    from browser_guard.synthetic_network import guard_native, guard_release_checks, guard_sockets
+    attempted = config.stash[_OUTBOUND] = Event()
+    config.add_cleanup(guard_sockets(attempted.set))
+    config.add_cleanup(guard_native(attempted.set))
+    config.add_cleanup(guard_release_checks())
+
+
+@pytest.fixture
+def sparse_curve(monkeypatch):
+    """Rate/option unit fixtures model only the days needed for a comparison.
+
+    Leave holidays, premature publications and maturity checks in effect.
+    test_curve_mirror exercises the actual complete yearly schedule.
+    """
+    from portfolio_app.market.acquisition import Failure, Unavailable
+    from portfolio_app.market.us_publications import check_curve_dates
+
+    def selected(days, year, now):
+        try:
+            check_curve_dates(days, year, now)
+        except Unavailable as exc:
+            if exc.reason != Failure.INCOMPLETE:
+                raise
+
+    monkeypatch.setattr('portfolio_app.market.rate_feeds.check_curve_dates', selected)
 
 
 @pytest.fixture(autouse=True)
@@ -19,11 +53,26 @@ def preserve_process_main_module(monkeypatch):
 
 @pytest.fixture(autouse=True)
 def isolated_application_paths(tmp_path, monkeypatch):
+    from collections import OrderedDict
+    from weakref import WeakValueDictionary
+    from portfolio_app.market import service
+
+    # Each synthetic installation has independent provider sessions and quotas.
+    monkeypatch.setattr(service, '_ADMISSION', service._new_admission())
+    monkeypatch.setattr(service, '_markets', OrderedDict())
+    monkeypatch.setattr(service, '_active_readers', WeakValueDictionary())
     monkeypatch.setenv('PORTFOLIO_STATE_DIR', str(tmp_path / 'app-state'))
     monkeypatch.setattr('portfolio_app.settings.user_data_path', lambda *a, **kw: tmp_path / 'data')
 
 
 def pytest_sessionfinish(session, exitstatus):
+    # A worker can finish after the final test's teardown.
+    if session.config.stash[_OUTBOUND].is_set():
+        reporter = session.config.pluginmanager.get_plugin('terminalreporter')
+        if reporter:
+            reporter.write_line(_NETWORK_FAILURE)
+        if not session.exitstatus:
+            session.exitstatus = 1
     # Browser CI must not turn missing Playwright or missing browsers into green skips.
     import os
     if os.environ.get('PORTFOLIO_REQUIRE_BROWSER') == '1':
@@ -73,9 +122,11 @@ def no_background_network(monkeypatch):
         lambda product: tuple(make_contract(product, day) for day in ('2027-03-19','2027-06-18')))
 
 
-@pytest.fixture(scope="session")
-def sample_data_dir(tmp_path_factory):
-    return create_sample_data(tmp_path_factory.mktemp("synthetic-portfolio"))
+@pytest.fixture
+def sample_data_dir(tmp_path):
+    # Views persist their selections. Sharing this directory can activate a
+    # different set of background readers in a later, unrelated test.
+    return create_sample_data(tmp_path / "synthetic-portfolio")
 
 
 @pytest.fixture
@@ -103,10 +154,23 @@ def valued(holdings, service):
     return value_holdings(holdings, service)
 
 
+def _browser_test(item):
+    return item.nodeid.split('::')[0].endswith('browser.py')
+
+
+@pytest.hookimpl(tryfirst=True)
+def pytest_runtest_setup(item):
+    # Playwright's sync API owns a running asyncio loop until stop().
+    # Return the test thread before ordinary fixtures or tests need it.
+    pool = item.config.stash.get(_BROWSER_POOL, None)
+    if pool is not None and pool.runner is not None and not _browser_test(item):
+        pool.close()
+
+
 @pytest.fixture(scope='session')
-def browser_pool():
+def browser_pool(request):
     from browser_runtime import BrowserPool
-    pool = BrowserPool()
+    pool = request.config.stash[_BROWSER_POOL] = BrowserPool()
     yield pool
     pool.close()
 
@@ -114,7 +178,7 @@ def browser_pool():
 @pytest.fixture(autouse=True)
 def browser_diagnostics(request):
     import os
-    if not request.node.nodeid.split('::')[0].endswith('browser.py'):
+    if not _browser_test(request.node):
         yield
         return
     from browser_runtime import Evidence, OWNER
@@ -130,6 +194,12 @@ def browser_diagnostics(request):
 def pytest_runtest_makereport(item, call):
     outcome = yield
     report = outcome.get_result()
+    attempted = item.config.stash.get(_OUTBOUND, None)
+    if report.when == 'teardown' and attempted is not None and attempted.is_set():
+        attempted.clear()
+        if not report.failed:
+            report.outcome = 'failed'
+            report.longrepr = _NETWORK_FAILURE
     owner = getattr(item, 'browser_evidence', None)
     if owner is None:
         return
@@ -143,3 +213,10 @@ def pytest_runtest_makereport(item, call):
         # Preserve the original assertion/setup/teardown failure.
         import warnings
         warnings.warn(f'Could not retain synthetic browser evidence: {exc}')
+    finally:
+        # Optional evidence capture must never mask a network attempt.
+        if (report.when == 'teardown' and not report.failed
+                and (owner.network_failure or owner.network_marker.exists())):
+            from browser_runtime import NETWORK_FAILURE
+            report.outcome = 'failed'
+            report.longrepr = NETWORK_FAILURE

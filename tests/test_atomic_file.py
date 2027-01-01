@@ -91,6 +91,34 @@ def test_document_policy_orders_sync_backup_revision_and_publication(tmp_path, m
     assert not list(tmp_path.glob('*.tmp'))
 
 
+@pytest.mark.parametrize('busy_at', [1, 2])
+def test_document_save_detects_change_during_read_retry(tmp_path, monkeypatch, busy_at):
+    path = tmp_path / 'invented.json'
+    assert revision(path) is None
+    path.write_bytes(b'')
+    expected = revision(path)
+    assert expected is not None
+    read = Path.read_bytes
+    reads = 0
+
+    def busy(candidate):
+        nonlocal reads
+        if candidate == path:
+            reads += 1
+            if reads == busy_at:
+                error = PermissionError('Synthetic shared file')
+                error.winerror = 32
+                raise error
+        return read(candidate)
+
+    monkeypatch.setattr(Path, 'read_bytes', busy)
+    monkeypatch.setattr(atomic_file, 'sleep', lambda delay: path.write_bytes(b'{"other": true}'))
+    with pytest.raises(DataError, match='Data changed'):
+        save_document(path, '{}', expected)
+    assert reads == busy_at + 1 and read(path) == b'{"other": true}'
+    assert not list(tmp_path.glob('*.tmp'))
+
+
 def test_json_strictness_stays_with_adapter(tmp_path):
     strict, status = tmp_path / 'strict.json', tmp_path / 'status.json'
     strict.write_text('{"invented": 1}')

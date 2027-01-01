@@ -175,10 +175,12 @@ def test_identical_provider_refresh_preserves_revisions_and_repairs_damaged_csv(
     before = revision(manifest), revision(csv)
     refresh_snapshot(fund, fetch=lambda _: dws_export())
     assert (revision(manifest), revision(csv)) == before
-    csv.write_bytes(original.replace(b'Invented First', b'Damaged record'))
+    damaged = original.replace(b'Invented First', b'Damaged record')
+    csv.write_bytes(damaged)
     assert len(csv.read_bytes()) == len(original)
     refresh_snapshot(fund, fetch=lambda _: dws_export())
     assert csv.read_bytes() == original and revision(manifest) == before[0]
+    assert [p.read_bytes() for p in (tmp_path / '.backups').glob('*.csv')] == [damaged]
     refresh_snapshot(fund, fetch=lambda _: dws_export((55, 44, 1)))
     assert revision(manifest) != before[0]
     assert load_funds(tmp_path)[0].constituents.weight.iloc[0] == .55
@@ -235,3 +237,69 @@ def test_dws_nets_cash_without_changing_equity_or_total():
         dws.parse_holdings(signed_dws_cash(positive=.5))
     with pytest.raises(DataError):
         dws.parse_holdings(dws_export((-1, 99, 2)))
+
+
+def test_automated_refresh_preserves_same_day_coverage_and_explicit_partial_imports(tmp_path, synthetic_source):
+    from portfolio_app.funds.etf_sources import publish_snapshot
+    fund = install_snapshot(tmp_path, synthetic_source, fetch=lambda _: dws_export())
+    previous = {p.name: p.read_bytes() for p in tmp_path.iterdir() if p.is_file()}
+    with pytest.raises(DataError, match='coverage decreased'):
+        refresh_snapshot(fund, fetch=lambda _: dws_export((1, .5, .5)))
+    assert previous == {p.name: p.read_bytes() for p in tmp_path.iterdir() if p.is_file()}
+    # A reviewed same-day partial breakdown remains available without scaling
+    # its constituents to 100%.
+    day, frame, notes = dws.parse_holdings(dws_export((1, .5, .5)))
+    partial = publish_snapshot(fund, frame, day, notes=notes, prior=fund.manifest_path.read_bytes())
+    assert partial.constituents.weight.sum() == pytest.approx(.02)
+    assert load_funds(tmp_path)[0].constituents.weight.sum() == pytest.approx(.02)
+
+
+def test_same_day_portfolio_cannot_silently_drop_substitute_basket():
+    from portfolio_app.funds.etf_sources import check_refresh_coverage
+    day, frame, _ = dws.parse_holdings(dws_export())
+    fund = FundSnapshot('invented', 'Invented', 'ZZ9999999999', (), day, '', frame, basket=frame)
+    with pytest.raises(DataError, match='basket'):
+        check_refresh_coverage(fund, day, frame)
+    check_refresh_coverage(fund, day, frame, basket=frame)
+
+@pytest.mark.parametrize('day', ['02/01/2026', '03/01/2026'])
+def test_refresh_does_not_replace_a_csv_edited_during_download(tmp_path, synthetic_source, day):
+    fund = install_snapshot(tmp_path, synthetic_source, fetch=lambda _: dws_export())
+    original = fund.manifest_path.read_bytes()
+    target = next(tmp_path.glob('*.csv'))
+    corrected = target.read_bytes().replace(b'Invented First', b'Edited holding')
+
+    def fetch(_):
+        target.write_bytes(corrected)
+        return dws_export().replace(b'02/01/2026', day.encode())
+
+    with pytest.raises(DataError, match='changed'):
+        refresh_snapshot(fund, fetch=fetch)
+    assert fund.manifest_path.read_bytes() == original and target.read_bytes() == corrected
+
+
+@pytest.mark.parametrize('part', ['holdings', 'basket'])
+def test_edited_snapshot_input_invalidates_reviewed_replacement_across_dates(tmp_path, synthetic_source, part):
+    import yaml
+    from portfolio_app.funds.etf_sources import publish_snapshot
+    fund = install_snapshot(tmp_path, synthetic_source, fetch=lambda _: dws_export())
+    saved = publish_snapshot(fund, fund.constituents, fund.as_of, basket=fund.constituents,
+                             prior=fund.manifest_path.read_bytes())
+    original = saved.manifest_path.read_bytes()
+    target = tmp_path / yaml.safe_load(original)[part + '_file']
+    corrected = target.read_bytes().replace(b'Invented First', b'Edited holding')
+    target.write_bytes(corrected)
+    with pytest.raises(DataError, match='changed'):
+        publish_snapshot(saved, saved.constituents, date(2026, 1, 3), basket=saved.basket, prior=original)
+    assert saved.manifest_path.read_bytes() == original and target.read_bytes() == corrected
+
+def test_repair_keeps_original_if_the_private_backup_cannot_be_written(tmp_path, synthetic_source):
+    fund = install_snapshot(tmp_path, synthetic_source, fetch=lambda _: dws_export())
+    target = next(tmp_path.glob('*.csv'))
+    corrected = target.read_bytes().replace(b'Invented First', b'Edited holding')
+    target.write_bytes(corrected)
+    manifest = fund.manifest_path.read_bytes()
+    (tmp_path / '.backups').write_text('Synthetic obstruction')
+    with pytest.raises(OSError):
+        refresh_snapshot(fund, fetch=lambda _: dws_export())
+    assert target.read_bytes() == corrected and fund.manifest_path.read_bytes() == manifest

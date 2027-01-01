@@ -9,11 +9,13 @@ import plotly.graph_objects as go
 import streamlit as st
 from portfolio_app.interface.shared.money import euros
 from portfolio_app.interface.shared.charts import chart_config
+from portfolio_app.interface.views.studies.benchmark_notices import estr_inputs, source_detail, with_input_notice
 
 from portfolio_app.studies.futures_funding import FundingPolicy, FundingStudy, trailing_volatility
 from portfolio_app.studies.futures_funding_data import load_funding_history, load_funding_settings, save_funding_settings
 from portfolio_app.studies.futures_funding_study import paired_window, run_funding_study, run_identity, short_horizon_moves
 from portfolio_app.portfolio.holdings import DataError
+from portfolio_app.workspace.funding_paths import HISTORY_FILES, resolved_history
 
 
 @st.cache_data(show_spinner=False, max_entries=3)
@@ -78,9 +80,9 @@ def funding_controls(directory, context, *, details_area=None):
                    'Outgoing sweeps are immediate; incoming transfers arrive after the margin check and earn no interest in transit.'))
     with details_area.expander(tr('History, cohort & margin stress'), expanded=not bool(source)):
         if not source:
-            for name in ('funding-history.csv', 'futures-return-history.json'):
+            for name in HISTORY_FILES:
                 if (Path(directory)/name).is_file():
-                    source = str(Path(directory)/name); break
+                    source = str(Path(directory).resolve()/name); break
         source = st.text_input(tr('History CSV, EUR return snapshot, or handoff directory'), value=source, key=key+'source')
         st.caption(tr('CSV columns: date, eur_index. Reads local data without changing it. Archived scripts are never executed.'))
         a, b = st.columns(2)
@@ -121,7 +123,7 @@ def render_funding(position, settings, provenance, directory, context, settings_
     history, error, identity = None, None, None
     if source:
         try:
-            history = load_funding_history(source)
+            history = load_funding_history(resolved_history(directory, source))
         except DataError as exc:
             error = str(exc)
     else:
@@ -137,25 +139,30 @@ def render_funding(position, settings, provenance, directory, context, settings_
         try:
             with st.spinner(tr('Replaying paired historical windows…')):
                 result = cached_study(position, settings, study, history)
-            st.session_state[run_key] = (result, position, settings, study, history)
+            st.session_state[run_key] = (result, position, settings, study, history, provenance.get('dated_reference'))
         except (DataError, ValueError, OverflowError) as exc:
             st.error(str(exc))
     saved_run = st.session_state.get(run_key)
     if not saved_run:
         return
-    result, run_position, run_settings, run_study, run_history = saved_run
+    result, run_position, run_settings, run_study, run_history, *references = saved_run
+    # A previous run can remain visible while assumptions change. Keep its own evidence.
+    notice = estr_inputs(run_settings, references[0] if references else None)
     if identity != result.metadata['identity'] or error:
         st.warning(tr('Results are stale: inputs or source changed. Showing the previous run; run the study again to apply edits.'))
     st.caption(format_message('{window_count:,} overlapping windows · {years} year(s) · {excluded_warmup} excluded for '
         'warm-up, {excluded_cohort} for opening volatility. Historical frequencies describe this '
         'cohort; they are not forecast liquidation probabilities.',
-        window_count=result.metadata['window_count'], years=run_study.years, excluded_warmup=result.metadata['excluded_warmup'], excluded_cohort=result.metadata['excluded_cohort']))
+        window_count=result.metadata['window_count'], years=run_study.years, excluded_warmup=result.metadata['excluded_warmup'], excluded_cohort=result.metadata['excluded_cohort']),
+        help=notice or None)
     if stress:
-        render_stress(result, run_position, run_settings, run_study, run_history, context)
+        render_stress(result, run_position, run_settings, run_study, run_history, context, notice)
     else:
-        render_summary(result, run_study)
+        render_summary(result, run_study, notice)
     with st.expander(tr('Run assumptions & model')):
         st.caption(f"{run_history.source} · {result.metadata['source_start']} → {result.metadata['source_end']}")
+        if evidence := result.metadata.get('price_provenance'):
+            st.caption(source_detail(evidence))
         st.caption(format_message('Model {model} · Run {identity}',
             model=result.metadata['model'], identity=result.metadata['identity'][:10]))
         st.caption(run_history.qualification)
@@ -172,7 +179,7 @@ def render_funding(position, settings, provenance, directory, context, settings_
         st.json(result.metadata)
 
 
-def render_summary(result, study):
+def render_summary(result, study, notice=''):
     frame = result.summary.copy()
     frame['Policy'] = [policy_label(study.candidates[int(i)]) for i in frame.candidate]
     risk = go.Figure()
@@ -191,7 +198,8 @@ def render_summary(result, study):
     names = dict(paired_windows='Paired windows', infeasible_windows='Infeasible windows', opening_cash='Mean actual opening cash (€)',
         average_broker='Mean cash held at broker (€)', missed_intervals='Mean missed intervals', mean_delta='Mean difference (€)',
         worst_delta='Worst difference (€)', lower_tail_mean='Worst 1% mean (€)')
-    st.dataframe(frame[['Policy', *names]].rename(columns=names), hide_index=True, width='stretch')
+    st.dataframe(with_input_notice(frame[['Policy', *names]].rename(columns=names), notice),
+                 hide_index=True, width='stretch')
     attribution = go.Figure()
     for column, label, sign in [('delta_market_pnl', 'Market exposure', 1), ('delta_carry_pnl', 'Carry / basis', 1),
         ('delta_bank_interest', 'Bank interest', 1), ('delta_broker_interest', 'Broker interest', 1), ('delta_costs', 'Extra execution costs', -1)]:
@@ -201,7 +209,7 @@ def render_summary(result, study):
     st.caption(tr('Carry / basis is the exact residual between contract settlement P&L and unfinanced index movement; it is not an additional deduction.'))
 
 
-def render_stress(result, position, settings, study, history, context):
+def render_stress(result, position, settings, study, history, context, notice=''):
     key = f'futures_input_{context}_funding_detail_'
     candidate = st.selectbox(tr('Funding policy to inspect'), list(range(len(study.candidates))),
         format_func=lambda i: policy_label(study.candidates[i]), key=key+'candidate')
@@ -259,5 +267,5 @@ def render_stress(result, position, settings, study, history, context):
         'raw-move summary excludes margin, financing and transfers; it is not a cash requirement.',
         observations=moves['observations'], worst_running=return_percent(moves['worst_running'] * 100), p01_running=return_percent(moves['p01_running'] * 100), description='Rises' if position.contracts < 0 else 'Falls'))
     with st.expander(tr('Event ledger · candidate and baseline')):
-        st.dataframe(ledger, hide_index=True, width='stretch')
-        st.dataframe(baseline, hide_index=True, width='stretch')
+        st.dataframe(with_input_notice(ledger, notice), hide_index=True, width='stretch')
+        st.dataframe(with_input_notice(baseline, notice), hide_index=True, width='stretch')

@@ -1,4 +1,5 @@
 """Browser reuse must not carry a test's storage or pages into the next context."""
+import importlib.util
 import json
 import os
 from pathlib import Path
@@ -55,9 +56,8 @@ def test_reuse_recycles_process_before_trace_storage_grows_without_bound(isolate
     assert not raw[0].is_connected()
 
 
-@pytest.mark.parametrize('phase', ['setup', 'call', 'teardown', 'pass'])
-def test_real_pytest_retains_failure_before_browser_cleanup(tmp_path, phase):
-    pytest.importorskip('playwright.sync_api')
+@pytest.fixture
+def project(tmp_path):
     project = tmp_path/'project'
     project.mkdir()
     (project/'conftest.py').write_text(f'''
@@ -69,7 +69,41 @@ spec.loader.exec_module(module)
 browser_pool = module.browser_pool
 browser_diagnostics = module.browser_diagnostics
 pytest_runtest_makereport = module.pytest_runtest_makereport
+pytest_runtest_setup = module.pytest_runtest_setup
 ''')
+    return project
+
+
+def test_ordinary_tests_can_run_an_event_loop_between_browser_groups(project):
+    browser = '''
+import os
+from browser_runtime import browser_session
+
+def test_open():
+    with browser_session(trace=False) as runner:
+        page = runner.chromium.launch(
+            executable_path=os.environ.get('PORTFOLIO_TEST_CHROMIUM'), args=['--no-sandbox']).new_page()
+        page.set_content('<title>Synthetic</title>')
+        assert page.title() == 'Synthetic'
+'''
+    (project/'test_a_browser.py').write_text(browser)
+    (project/'test_b_normal.py').write_text('''
+import asyncio
+
+def test_loop():
+    asyncio.run(asyncio.sleep(0))
+''')
+    (project/'test_c_browser.py').write_text(browser)
+    result = subprocess.run([sys.executable, '-m', 'pytest', '-q'], cwd=project, timeout=45,
+                            env=dict(os.environ, PORTFOLIO_BROWSER_EVIDENCE=''), capture_output=True, text=True)
+    assert result.returncode == 0 and '3 passed' in result.stdout, result.stdout + result.stderr
+
+
+@pytest.mark.parametrize('phase', [
+    'setup', 'call', 'teardown', 'pass', 'network', 'no_capture', 'grandchild',
+    *(['curl'] if importlib.util.find_spec('curl_cffi') else []),
+])
+def test_real_pytest_retains_failure_before_browser_cleanup(tmp_path, project, phase):
     (project/'test_invented_browser.py').write_text(f'''
 import os, sys
 import pytest
@@ -80,6 +114,24 @@ def page(tmp_path):
     child = start_server([sys.executable, '-c', 'print("Invented server output", flush=True)'], stdout=log)
     child.wait(timeout=5)
     if log: log.close()
+    if {phase!r} in ('network', 'no_capture', 'curl', 'grandchild'):
+        # Simulate the audit event directly. There is no DNS lookup even
+        # when this test runs against a missing or broken child guard.
+        code = """
+import sys
+try:
+    if {phase!r} == 'curl':
+        from curl_cffi.curl import Curl
+        Curl().perform()  # No URL, even without the guard.
+    else:
+        sys.audit('socket.getaddrinfo', 'invented.invalid', 443, 0, 0, 0)
+except OSError:
+    pass
+"""
+        if {phase!r} == 'grandchild':
+            code = 'import sys, subprocess; subprocess.check_call([sys.executable, "-c", ' + repr(code) + '])'
+        attempted = start_server([sys.executable, '-c', code])
+        assert attempted.wait(timeout=5) == 0
     with browser_session() as runner:
         browser = runner.chromium.launch(executable_path=os.environ.get('PORTFOLIO_TEST_CHROMIUM'), args=['--no-sandbox'])
         try:
@@ -95,15 +147,24 @@ def test_failure(page):
 ''')
     evidence = tmp_path/'evidence'
     result = subprocess.run([sys.executable, '-m', 'pytest', '-q'], cwd=project,
-                            env=dict(os.environ, PORTFOLIO_BROWSER_EVIDENCE=str(evidence), PORTFOLIO_REQUIRE_BROWSER='0'),
+                            env=dict(os.environ, PORTFOLIO_BROWSER_EVIDENCE='' if phase == 'no_capture' else str(evidence),
+                                     PORTFOLIO_REQUIRE_BROWSER='0'),
                             capture_output=True, text=True, timeout=45)
     assert result.returncode == (0 if phase == 'pass' else 1), result.stdout + result.stderr
     reports = list(evidence.glob('*/failure.json'))
+    if phase == 'no_capture':
+        assert not reports and 'Synthetic server attempted external network access.' in result.stdout
+        return
     if phase == 'pass':
         assert not reports and not list(evidence.glob('*'))
         return
     assert len(reports) == 1, result.stdout + result.stderr
     report = json.loads(reports[0].read_text())
+    if phase in ('network', 'curl', 'grandchild'):
+        assert report['failures'] == [dict(phase='teardown', error='Synthetic server attempted external network access.')]
+        assert 'Synthetic server attempted external network access.' in result.stdout
+        assert 'invented.invalid' not in reports[0].read_text()
+        return
     assert report['failures'][0]['phase'] == phase
     assert 'Invented '+phase+' failure' in report['failures'][0]['error']
     folder = reports[0].parent

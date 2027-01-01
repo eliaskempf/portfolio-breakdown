@@ -1,7 +1,8 @@
 """Shared native chart, history controls and loading states for position dialogs."""
 from portfolio_app.interface.shared.language import format_message, tr
+from portfolio_app.interface.shared.quote_sources import describe_source
 from portfolio_app.interface.shared.chart_hover import chart_hover, money_history_axes
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 
 import plotly.graph_objects as go
 import streamlit as st
@@ -11,7 +12,8 @@ from portfolio_app.interface.shared.render_sections import render_sections
 
 from portfolio_app.interface.shared.charts import chart_config, style_figure, PALETTE
 from portfolio_app.interface.shared.currency_display import reporting_currency
-from portfolio_app.market.history import HistoryResult, HistoryService, DemoHistoryProvider, PERIODS
+from portfolio_app.market.contracts import FXPair
+from portfolio_app.market.history import CACHE_ERROR, HistoryResult, HistoryService, DemoHistoryProvider, PERIODS
 from portfolio_app.market.market_data import history_for
 
 
@@ -26,7 +28,7 @@ class _MarketReading:
 
 
 def render_market_history(ticker, data_dir, *, key, demo=False, manual=False,
-                          heading='Market-price history', index_points=False, is_active=None, reference_source=None,
+                          heading='Market-price history', index_points=False, is_active=None,
                           expected_currency=None, native_currency=None, service=None, compact=False, render_details=None,
                           native_only=False, overlay=None,
                           caption='Instrument closing prices in {currency} · Excludes dividend reinvestment · Not your personal return history'):
@@ -41,21 +43,20 @@ def render_market_history(ticker, data_dir, *, key, demo=False, manual=False,
         return result, not demo and service.pending(symbol, period)
 
     def selectable_currency(source):
-        native = source[0].currency or expected_currency or native_currency
+        native = expected_currency or source[0].currency or native_currency
         return native if native and not native_only and not index_points and native != reporting_currency() else None
 
     def read(source, period, history_currency):
         result, pending = source
         if result.prices and expected_currency and result.currency != expected_currency:
-            result = replace(result, dates=(), prices=(), status='unavailable',
-                             note='History returned an unexpected currency; the reference chart is withheld.')
+            result = HistoryResult(note='History returned an unexpected currency; the reference chart is withheld.')
         # Keep each input's retry state before conversion combines their statuses.
         retry_needed = {ticker: result.status in {'stale', 'unavailable'}}
         if result.prices and not index_points and result.currency != history_currency:
             from portfolio_app.market.history import convert_price_history
             legs = {}
             for units in {result.currency, history_currency} - {'EUR'}:
-                symbol = f'{units}EUR=X'
+                symbol = FXPair(units).key
                 legs[units], checking = quote(symbol, period)
                 fx = legs[units]
                 retry_needed[symbol] = not fx.prices or fx.currency != 'EUR' or fx.status in {'stale', 'unavailable'}
@@ -82,8 +83,8 @@ def render_market_history(ticker, data_dir, *, key, demo=False, manual=False,
             # Fixed price levels (e.g. option strikes) share the native quote unit.
             units = (expected_currency or source[0].currency) if native_only else reporting_currency()
             if native:
-                units = st.selectbox(tr('Currency'), [units, native], key=key+'currency_code', width=110,
-                    help=tr('Chart currency. Conversion uses historical exchange rates.'))
+                units = st.segmented_control(tr('Currency'), [units, native], default=units, required=True,
+                    key=key+'currency_code', help=tr('Chart currency. Conversion uses historical exchange rates.'))
         reading = ready if ready is not None and ready.units == units else read(source, period, units)
         result = reading.display
         if render_details:
@@ -106,20 +107,29 @@ def render_market_history(ticker, data_dir, *, key, demo=False, manual=False,
             result = reading.display
             details = render_sections(key, 'market_retrieved', 'market_note', 'market_refresh')
             if result.prices and not compact:
-                details['market_retrieved'].caption(format_message('History last retrieved: {fetched_at}', fetched_at=result.fetched_at))
-            if reference_source and result.prices and result.status == 'stale':
+                if result.source and result.source.provider == 'calculated':
+                    message = format_message('Oldest history input retrieved {fetched_at}', fetched_at=result.fetched_at)
+                else:
+                    message = format_message('History last retrieved: {fetched_at}', fetched_at=result.fetched_at)
+                details['market_retrieved'].caption(message, help=describe_source(result.source))
+            if index_points and result.prices and result.status == 'stale':
                 from datetime import date
                 from portfolio_app.interface.shared.language import display_date
                 last = display_date(date.fromisoformat(result.dates[-1][:10]))
-                label = format_message('Saved {source} index through {date}', source=reference_source, date=last)
+                label = (format_message('Saved {source} index through {date}', source=result.source.origin, date=last)
+                         if result.source else format_message('Saved index through {date}', date=last))
+                if CACHE_ERROR in result.note.splitlines():
+                    label += ' · ' + tr(CACHE_ERROR)
                 if reading.pending:
                     details['market_note'].caption(label)
                 else:
                     details['market_note'].warning(tr('Refresh failed') + ' · ' + label)
-            elif result.note and (not compact or result.status not in {'fresh', 'cached'}):
-                failed = result.status == 'stale' or ((reference_source or expected_currency) and result.status == 'unavailable' and not reading.pending)
+            elif (result.note and (not compact or CACHE_ERROR in result.note.splitlines())
+                  or result.status in {'stale', 'unavailable'}):
+                failed = not reading.pending and result.status in {'stale', 'unavailable'}
                 message = details['market_note'].warning if failed else details['market_note'].info
-                message(tr(result.note) if reference_source or native_only else result.note)
+                text = ' · '.join(tr(line) for line in result.note.splitlines())
+                message(text or tr('Stale observation' if result.prices else 'Unavailable'))
             with details['market_refresh']:
                 if reading.pending:
                     st.caption(tr('Updating market-price history in the background…'))
@@ -156,7 +166,8 @@ def render_market_history(ticker, data_dir, *, key, demo=False, manual=False,
                     return
                 previous, reading = reading.display, updated
                 current = updated.display
-                details_changed = render_details and (current.fetched_at, current.note) != (previous.fetched_at, previous.note)
+                details_changed = render_details and (
+                    current.fetched_at, current.note, current.source) != (previous.fetched_at, previous.note, previous.source)
                 if options_changed or details_changed or (current.dates, current.prices, current.currency) != (previous.dates, previous.prices, previous.currency):
                     publication = updated
                     redraw_chart()

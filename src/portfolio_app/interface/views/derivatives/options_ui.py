@@ -18,7 +18,8 @@ from portfolio_app.interface.views.derivatives.option_analysis_ui import (
 )
 from portfolio_app.interface.views.derivatives.option_trade_ui import edit_trade, review
 from portfolio_app.ledger.account_journal import load_journal
-from portfolio_app.market.option_market import read_quotes
+from portfolio_app.market.option_market import mark_snapshot, read_quotes
+from portfolio_app.market.service import market_scope
 from portfolio_app.portfolio.holdings import DataError
 
 
@@ -39,7 +40,7 @@ def _render(directory, snapshot, allocation, demo, exposure, valued, funds, deta
     journal, revision = load_journal(directory)
     state = current_account_state(directory, journal, revision)
     quotes, quote_rev = read_quotes(directory)
-    marks = {c.id: quotes[c.id].mark(c) for c in journal.option_series if c.id in quotes}
+    usable, marks = mark_snapshot(journal, quotes)
     results = strategy_results(state, date.today().isoformat(), marks, strategy_id=detail_id)
     key = f'position_edit_option_{detail_id}_' if detail_id else f'options_{directory.resolve()}_'
     review_key = 'position_edit_option_review' if detail_id else 'option_review'
@@ -85,7 +86,7 @@ def _render(directory, snapshot, allocation, demo, exposure, valued, funds, deta
     if detail_id:
         from portfolio_app.interface.views.derivatives.option_position_ui import position_view
 
-        action = position_view(directory, title, strategy, result, valued, journal, marks, quotes, views, key, online=not demo)
+        action = position_view(directory, title, strategy, result, valued, journal, marks, usable, views, key, online=not demo)
         if not action:
             return
     else:
@@ -103,28 +104,29 @@ def _render(directory, snapshot, allocation, demo, exposure, valued, funds, deta
             tr('Strategy details'), list(views), format_func=views.get, key=key + 'view' + identity
         )
     if action == 'Analysis':
-        legs_table(result)
-        analyse(result, quotes)
+        legs_table(result, usable)
+        analyse(result, usable)
         return
     if action == 'Performance':
         performance(directory, journal, strategy, key + identity, result, marks, online=not demo)
         return
     if action == 'Evidence':
-        evidence(directory, journal, result, quotes, quote_rev)
+        evidence(directory, journal, result, quotes, quote_rev, usable=usable)
         return
-    candidate, owner = edit_trade(
-        directory,
-        journal,
-        state,
-        snapshot,
-        allocation,
-        strategy,
-        result,
-        action,
-        key + action + strategy.id,
-        demo,
-        selected=st.session_state.get(key + "execution") if detail_id else None,
-    )
+    with market_scope(directory):
+        candidate, owner = edit_trade(
+            directory,
+            journal,
+            state,
+            snapshot,
+            allocation,
+            strategy,
+            result,
+            action,
+            key + action + strategy.id,
+            demo,
+            selected=st.session_state.get(key + "execution") if detail_id else None,
+        )
     if candidate is not None:
         st.session_state[review_key] = (context, candidate, owner)
         st.rerun()

@@ -6,6 +6,8 @@ from uuid import uuid4
 
 import streamlit as st
 
+from portfolio_app.interface.shared.visible_choices import distinct_labels, choose
+from portfolio_app.market.option_symbols import verified_chain
 from portfolio_app.interface.shared.language import option_labels, tr
 from portfolio_app.interface.views.derivatives.option_expiry_ui import days_remaining, expiry_title, listed_expiry
 from portfolio_app.interface.views.derivatives.option_legs_ui import leg_controls, remove_leg
@@ -33,13 +35,14 @@ def uid():
     return uuid4().hex
 
 
-def _expiries(listing, key):
+def _expiries(listing, key, directory):
     """One date lookup per symbol and New York date, including during draft edits."""
     cache_key = key + 'lookup'
     cache = st.session_state.get(cache_key, {})
     today = datetime.now(NY).date()
-    if cache.get('listing') != listing or cache.get('date') != today:
-        cache = {'listing': listing, 'date': today, 'chains': {}}
+    scope = directory.resolve() if directory else None
+    if cache.get('scope') != scope or cache.get('listing') != listing or cache.get('date') != today:
+        cache = {'scope': scope, 'listing': listing, 'date': today, 'chains': {}}
         st.session_state[cache_key] = cache
         try:
             cache['remaining'] = days_remaining(YahooOptions().expiries(listing), today)
@@ -61,7 +64,8 @@ def _chain(cache, expiry):
         if len(chains) >= 24:
             del chains[next(iter(chains))]
         try:
-            chains[expiry] = YahooOptions().chain(cache['listing'], expiry), ''
+            listing = cache['listing']
+            chains[expiry] = verified_chain(YahooOptions().chain(listing, expiry), listing, expiry), ''
         except Exception as exc:
             chains[expiry] = None, str(exc)
     chain, error = chains[expiry]
@@ -98,7 +102,7 @@ def leg_editor(
     legs, individual, calendar = leg_controls(key)
     first = 1 if individual else None
     if listed:
-        cache = _expiries(listing, key) if listing and aid else None
+        cache = _expiries(listing, key, directory) if listing and aid else None
         expiry = listed_expiry(cache['remaining'], key + 'listed_expiry_' + listing, leg=first) if cache else None
         if not listing or not aid:
             st.selectbox(expiry_title(first), [], disabled=True, placeholder=tr('Choose an underlying first'))
@@ -188,11 +192,12 @@ def leg_editor(
             series = series_by_date[stamp, right]
             if not series:
                 raise DataError(tr('No matching standard contracts.'))
+            labels = distinct_labels({c.provider_symbol: str(c.strike) for c in series}, show_key=True)
             c = b.selectbox(
                 f'{tr("Strike")} {i}',
                 series,
                 index=None,
-                format_func=lambda c: str(c.strike),
+                format_func=lambda c, labels=labels: labels[c.provider_symbol],
                 # A chain belongs to the listing, but a selected series also owns the asset ID.
                 key=f'{prefix}series_{aid}_{listing}_{stamp}_{right}',
             )
@@ -350,7 +355,8 @@ def review(directory, snapshot, revision, before, journal, strategy, *, adding=F
 
 
 def _resolve(journal, holdings, legs, strategy, day, extra, key):
-    leg = st.selectbox(tr('Contract'), legs, format_func=lambda x: x.balance.contract.label)
+    labels = distinct_labels({leg.balance.contract.id: leg.balance.contract.label for leg in legs}, show_key=True)
+    leg = st.selectbox(tr('Contract'), legs, format_func=lambda x: labels[x.balance.contract.id])
     b = leg.balance
     c = b.contract
     modes = {'expire': tr('Expired worthless')}
@@ -378,7 +384,9 @@ def _resolve(journal, holdings, legs, strategy, day, extra, key):
             if not items:
                 st.info(tr('Add the underlying holding first. Use zero shares if opening it through delivery.'))
                 return None
-            position = st.selectbox(tr('Delivery holding'), list(items), format_func=items.get)
+            position = choose(tr('Delivery holding'), items, key + 'delivery_position', required=len(items) == 1)
+            if position is None:
+                return None
             book = next((b for b in journal.securities if b.position_id == position), None)
             if book and book.active:
                 from portfolio_app.ledger.security_history import selected_events
@@ -390,7 +398,9 @@ def _resolve(journal, holdings, legs, strategy, day, extra, key):
                 }
                 if match:
                     choices = {'': tr('New delivery'), **match}
-                    old = st.selectbox(tr('Link existing trade'), list(choices), format_func=choices.get)
+                    old = choose(tr('Link existing trade'), choices, key + 'link_' + position, initial='')
+                    if old is None:
+                        return None
             else:
                 start = st.date_input(tr('Shares confirmed on'), None)
         fee, tax = _charges(key)
@@ -458,11 +468,10 @@ def _amend(journal, strategy, selected=None):
         event = events[0]
         st.caption(f'{event.date} · {strategy.currency} {execution_cash(event, contracts)}')
     else:
-        event = st.selectbox(
-            tr('Correct execution'),
-            events,
-            format_func=lambda e: f'{e.date} · {e.reference or e.id[:6]} · {execution_cash(e, contracts)}',
-        )
+        labels = distinct_labels({
+            e.id: f'{e.date} · {e.reference or e.id[:6]} · {execution_cash(e, contracts)}' for e in events
+        }, show_key=True)
+        event = st.selectbox(tr('Correct execution'), events, format_func=lambda e: labels[e.id])
     allocate = event.net_premium is not None and st.toggle(
         tr('Supply individual fill prices'), key='split' + event.id
     )
@@ -509,9 +518,8 @@ def edit_trade(directory, journal, state, snapshot, allocation, strategy, result
             for e in effective_events(journal)
             if isinstance(e, OptionEvent) and e.strategy_id == strategy.id and e.transfer_pending
         ]
-        event = st.selectbox(
-            tr('Share delivery'), choices, format_func=lambda e: f'{e.date} · {e.fills[0].contract_id}'
-        )
+        labels = distinct_labels({e.id: f'{e.date} · {e.fills[0].contract_id}' for e in choices}, show_key=True)
+        event = st.selectbox(tr('Share delivery'), choices, format_func=lambda e: labels[e.id])
         price = st.number_input(
             tr('Share transfer price'), value=None, min_value=0.0, format='%.4f', key=key + event.id
         )

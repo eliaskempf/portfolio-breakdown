@@ -26,7 +26,7 @@ def test_verified_search_alias_survives_remote_failure(monkeypatch, tmp_path, is
         quotes = [] if remote == 'empty' else [dict(symbol=ticker if remote == 'duplicate' else 'INVENTED',
                                                     quoteType='ETF' if remote == 'duplicate' else 'MUTUALFUND')]
         return SimpleNamespace(quotes=quotes)
-    monkeypatch.setattr('portfolio_app.market.instruments.yf.Search', search)
+    monkeypatch.setattr('yfinance.Search', search)
     result = InstrumentSearch(tmp_path).search(isin)
     assert len(result) == 1 and result[0].ticker == ticker
     assert result[0].isin == isin and result[0].currency == 'EUR'
@@ -165,6 +165,34 @@ class AmundiProvider:
         return json.dumps(self.payload).encode()
 
 
+@pytest.mark.parametrize('isin', ['LU0290358497', amundi.ISIN])
+@pytest.mark.parametrize('asset_class', ['equity', 'fixed_income', 'money_market'])
+def test_physical_csv_cannot_describe_a_known_economic_fund(tmp_path, isin, asset_class):
+    content = b'constituent_id,name,ticker,isin,weight,instrument_type\na,Invented substitute,,,0.6,bond\n'
+    with pytest.raises(DataError, match='physical'):
+        prepare_draft(tmp_path, {'isin': isin, 'name': 'Invented overnight fund'}, content=content,
+                      as_of=date(2026, 1, 2), asset_class=asset_class)
+    assert not (tmp_path / 'etfs').exists()
+
+
+@pytest.mark.parametrize(('basis', 'replication'), [('economic', ''), ('holdings', 'synthetic')])
+def test_physical_csv_respects_a_saved_economic_or_synthetic_snapshot(tmp_path, basis, replication):
+    import yaml
+
+    original = save_draft(tmp_path, prepare_draft(tmp_path, {'isin': amundi.ISIN}, fetch=AmundiProvider()))
+    path = original.manifest_path
+    identity = invented_isin(753)
+    raw = yaml.safe_load(path.read_bytes())
+    raw.update(isin=identity, breakdown_basis=basis, replication=replication)
+    path.write_text(yaml.safe_dump(raw))
+    before = {p: p.read_bytes() for p in path.parent.iterdir()}
+    with pytest.raises(DataError, match='physical'):
+        prepare_draft(tmp_path, {'isin': identity, 'name': 'Invented overnight fund'},
+                      content=original.basket.to_csv(index=False).encode(), as_of=original.as_of)
+    assert {p: p.read_bytes() for p in path.parent.iterdir()} == before
+    assert load_funds(path.parent)[0].basket.weight.tolist() == [.15]
+
+
 def test_amundi_install_reload_refresh_and_economic_separation(tmp_path):
     provider = AmundiProvider()
     draft = prepare_draft(tmp_path, {'isin': amundi.ISIN}, fetch=provider)
@@ -230,12 +258,14 @@ def test_downloader_keeps_get_default_and_supports_read_only_post(monkeypatch):
         def __enter__(self): return self
         def __exit__(self, *args): pass
         def read(self, limit): return b'invented response'
-    def open_request(request, *, timeout):
+    def open_request(request, *, timeout, hosts, cookies):
         calls.append(request)
-        assert timeout == 25
+        assert 0 < timeout <= 25 and not cookies
+        assert hosts == {request.host}
         return Response()
-    monkeypatch.setattr('portfolio_app.funds.etf_sources.urlopen', open_request)
-    download('https://example.invalid')
-    download('https://example.invalid', json_body={'productIds': ['invented']})
+    monkeypatch.setattr('portfolio_app.market.transport._open', open_request)
+    download(ISHARES_CATALOG)
+    body = amundi.request_body(invented_isin(1))
+    download(amundi.API_URL, json_body=body)
     assert calls[0].get_method() == 'GET'
-    assert calls[1].get_method() == 'POST' and json.loads(calls[1].data) == {'productIds': ['invented']}
+    assert calls[1].get_method() == 'POST' and json.loads(calls[1].data) == body

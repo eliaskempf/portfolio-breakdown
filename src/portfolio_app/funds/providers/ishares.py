@@ -9,12 +9,12 @@ from datetime import date, datetime
 from decimal import Decimal, InvalidOperation
 from hashlib import sha256
 import re
-import json
 import xml.etree.ElementTree as ET
 
 import pandas as pd
 
 from portfolio_app.funds.etf import validate_constituents
+from portfolio_app.market.provider_json import decode_json
 from portfolio_app.portfolio.holdings import DataError
 from portfolio_app.funds.providers.provider_data import LISTING_NOTE, combine_listings
 
@@ -198,7 +198,7 @@ def parse_holdings_json(content: bytes, *, allow_partial_bonds: bool = False) ->
     """Validate named arrays; the reviewed bond source may retain partial weights."""
     from portfolio_app.market.instruments import valid_isin
     try:
-        doc = json.loads(content)
+        doc = decode_json(content)
         node = doc['componentsByNameMap']['holdings']['containersByNameMap']['all']
         points = {k: v.get('value') for k, v in node['dataPointsByNameMap'].items()}
         mapping = {'ticker': 'Issuer Ticker', 'issueName': 'Name', 'sectorName': 'Sector',

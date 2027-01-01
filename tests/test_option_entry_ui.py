@@ -2,11 +2,20 @@
 
 from decimal import Decimal
 
+import pytest
+
 from portfolio_app.ledger.account_journal import load_journal, replay
 from portfolio_app.market.instruments import Instrument
 from test_accounts_ui import launch_actual
 from test_actual_portfolio import invented
 from test_ui import activate, by_label
+
+
+@pytest.fixture(autouse=True)
+def synthetic_option_fx(monkeypatch):
+    from portfolio_app.market.fx import DatedRate, HistoricalFX
+
+    monkeypatch.setattr(HistoricalFX, 'cached', lambda self, source, target, day: (DatedRate(.90, day, 'Synthetic'), False))
 
 
 def click(app, label):

@@ -132,6 +132,7 @@ def on_post_build(config, **kwargs):
                           {'Exposure und ETFs': 'exposure.md'}, {'Überwachung': 'monitoring.md'},
                           {'Installation': 'install.md'}, {'Import': 'import.md'},
                           {'Wertentwicklung': 'performance.md'}, {'Kennzahlen und Risiko': 'analytics.md'},
+                          {'Quellen der Marktdaten': 'market-sources.md'},
                           {'Rebalancing': 'rebalance.md'}, {'Futures': 'futures.md'},
                           {'Vorabpauschale': 'taxes.md'}, {'Sicherungen': 'storage.md'},
                           {'Hilfe bei Problemen': 'troubleshooting.md'}, {'Datenformate': 'reference.md'},

@@ -1,6 +1,5 @@
 """Contract selection, execution details and review in the shared position dialog."""
 
-from collections import Counter
 from datetime import date, timedelta
 from html import escape
 
@@ -205,18 +204,19 @@ def _costs(rows, net, total, currency):
     return day, fee, tax
 
 
-def _broker_labels(accounts):
-    # Streamlit maps the displayed text back to an ID. Account names can repeat.
-    names = {a.id: a.name for a in accounts if a.kind == 'broker'}
-    counts = Counter(names.values())
-    used = set(counts)
-    for number, (identity, name) in enumerate(names.items(), 1):
-        if counts[name] > 1:
-            while f'{name} ({number})' in used:
-                number += 1
-            names[identity] = f'{name} ({number})'
-            used.add(names[identity])
-    return names
+def _cash_account(field, accounts):
+    from portfolio_app.interface.shared.visible_choices import distinct_labels
+
+    brokers = distinct_labels({a.id: a.name for a in accounts if a.kind == 'broker'}, show_key=True)
+    new = 'new'
+    while new in brokers:
+        new += '_'
+    labels = control_labels({'': tr('Not tracked'), new: tr('New broker account')}, brokers)
+    account = field.selectbox(
+        tr('Cash account'), ['', *brokers, new], format_func=labels.get, key=FIELDS + 'broker',
+        help=tr('Leave cash untracked to record payments and proceeds without changing a balance.'),
+    )
+    return account, new
 
 
 def _trade_details(journal, contracts, allocation):
@@ -224,7 +224,6 @@ def _trade_details(journal, contracts, allocation):
     with st.container(key='option_premiums'):
         rows, net, total = _fills(contracts)
         day, fee, tax = _costs(rows, net, total, currency)
-    brokers = _broker_labels(journal.accounts)
     fields = st.columns([2] + [1] * (bool(allocation) + 1), vertical_alignment='bottom')
     with fields[0]:
         title = _trade_name(contracts)
@@ -232,14 +231,7 @@ def _trade_details(journal, contracts, allocation):
     if allocation:
         choices = control_labels({'': tr('Unassigned')}, category_labels(allocation))
         category = fields[1].selectbox(tr('Category (optional)'), list(choices), format_func=choices.get, key=FIELDS + 'category')
-    new = 'new'
-    while new in brokers:
-        new += '_'
-    labels = control_labels({'': tr('Not tracked'), new: tr('New broker account')}, brokers)
-    account = fields[-1].selectbox(
-        tr('Cash account'), ['', *brokers, new], format_func=labels.get, key=FIELDS + 'broker',
-        help=tr('Leave cash untracked to record payments and proceeds without changing a balance.'),
-    )
+    account, new = _cash_account(fields[-1], journal.accounts)
     linked = bool(account)
     if account == new:
         account = ''
@@ -310,7 +302,9 @@ def option_entry(directory, snapshot, allocation, *, demo):
     try:
         contracts = st.session_state.get(CONTRACTS)
         if not contracts:
-            return _choose_contracts(directory, snapshot, demo)
+            from portfolio_app.market.service import market_scope
+            with market_scope(directory):
+                return _choose_contracts(directory, snapshot, demo)
         journal, revision = load_journal(directory)
         context = directory.resolve(), snapshot.revision, revision
         pending = st.session_state.get(REVIEW)

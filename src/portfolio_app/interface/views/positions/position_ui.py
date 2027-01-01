@@ -1,6 +1,6 @@
 """Enter purchases and existing holdings in the shared position dialog."""
 
-from portfolio_app.interface.shared.language import control_labels, format_message, option_labels, tr
+from portfolio_app.interface.shared.language import format_message, option_labels, tr
 from portfolio_app.interface.shared.currency_display import reporting_currency
 
 from decimal import Decimal
@@ -19,11 +19,12 @@ from portfolio_app.interface.shared.display_names import ambiguous_position_labe
 from portfolio_app.funds.etf import FundSnapshot, validate_fund_listings
 from portfolio_app.portfolio.physical_assets import is_unit_based_physical
 from portfolio_app.portfolio.holdings import DataError
-from portfolio_app.interface.shared.instrument_ui import held_listing, render_instrument_search, selected_listing
+from portfolio_app.interface.shared.instrument_ui import begin_manual_entry, held_listing, render_instrument_search, selected_listing
 from portfolio_app.interface.views.positions.position_list import list_context, render_position_list
 from portfolio_app.ledger.bank_accounts import bank_detail_position, bank_position_ids
 from portfolio_app.portfolio.strategic import category_labels
 from portfolio_app.portfolio.positions import HoldingsSnapshot, save_position, read_snapshot
+from portfolio_app.interface.views.positions.position_choices import purchase_destination
 from portfolio_app.interface.views.positions.purchase_ui import render_purchase_history
 
 
@@ -179,7 +180,8 @@ def render_position_editor(path, snapshot, funds, *, demo=False, embedded=False,
             st.caption(tr('No positions'))
         else:
             with st.container(key='tour_position_list'):
-                render_position_list(path, snapshot, allocation, valued=valued, account_valued=account_valued, percent=percent, demo=demo, hide_empty=hide_empty)
+                render_position_list(path, snapshot, allocation, valued=valued, account_valued=account_valued,
+                                     exposure_result=exposure_result, percent=percent, demo=demo, hide_empty=hide_empty)
     if workflow == 'Positions':
         from portfolio_app.ledger.account_journal import load_journal
         from portfolio_app.interface.views.derivatives.accounts_ui import render_actual_positions
@@ -206,7 +208,7 @@ def open_option_entry():
 def _remember_draft():
     if st.session_state.get('position_edit_action') in {'Edit position', 'Add position'}:
         fields = {k: v for k, v in st.session_state.items()
-                  if (k.startswith('position_edit_fields_') or k == 'position_edit_instrument') and not trigger(k)}
+                  if (k.startswith('position_edit_fields_') or k == 'position_edit_instrument') and not trigger(k) and not k.endswith('lookup')}
         if fields:
             if st.session_state.get('onboarding_step') == 'position':
                 st.session_state.setdefault('position_edit_setup_defaults', fields)
@@ -251,24 +253,23 @@ def position_dialog_sources(directory):
 def _reload_dialog_values(directory, *, demo, prices=None, inputs=None, journal_snapshot=None):
     """Use the normal valuation pipeline after a child workflow changes facts."""
     from portfolio_app.interface.shared.input_cache import load_inputs
-    from portfolio_app.application import prepare_application, select_price_service, historical_for
+    from portfolio_app.application import AccountInputs, prepare_application, select_price_service, historical_for
     from portfolio_app.performance.history_observations import ObservationFX, load_observations
     from portfolio_app.ledger.account_journal import load_journal
     inputs = inputs or load_inputs(directory)
     prices = select_price_service(directory, offline_demo=demo, supplied=prices)
     historical = ObservationFX(load_observations(directory)[0], historical_for(directory, demo=demo))
-    valued = prepare_application(inputs, prices, reporting_currency=reporting_currency(), historical=historical).valued
+    accounts = None
     journal, revision = journal_snapshot if journal_snapshot is not None else load_journal(directory)
     if journal.has_account_positions:
-        from portfolio_app.portfolio.actual_portfolio import journal_positions
         from portfolio_app.derivatives.futures_valuation import load_valuations
         from portfolio_app.interface.shared.input_cache import current_account_state
         state = current_account_state(directory, journal, revision)
         valuations, rates = load_valuations(directory, journal, state=state)
         from portfolio_app.interface.views.derivatives.option_refresh import portfolio_marks
-        valued = journal_positions(valued, journal, prices, reporting_currency=reporting_currency(),
-                                  option_marks=portfolio_marks(directory, journal, state), historical=historical,
-                                  valuations=valuations, fx_rates=rates, state=state)
+        accounts = AccountInputs(journal, state, valuations, rates, portfolio_marks(directory, journal, state))
+    valued = prepare_application(inputs, prices, reporting_currency=reporting_currency(),
+                                 historical=historical, accounts=accounts).valued
     return inputs.snapshot, inputs.allocation, valued
 
 
@@ -692,14 +693,7 @@ def render_position_form(path, snapshot, funds, *, demo=False, allocation=None, 
     if purchase and identity:
         destinations = holdings.loc[holdings.id.eq(identity)]
         bucket_names = category_labels(allocation) if allocation else {}
-        destination_labels = {r.position_id: ' · '.join(filter(None, (r.account or 'Unspecified account',
-                    r.portfolio, bucket_names.get(r.get('bucket_id', ''), ''))))
-                  for _, r in destinations.iterrows()}
-        choices = control_labels({'': tr('New account / holding')}, destination_labels)
-        destination = entry_controls.selectbox(tr('Purchase destination'), [*destination_labels, ''],
-            index=0 if len(destination_labels) == 1 else None, placeholder=tr('Choose a holding or a new account'),
-            format_func=choices.__getitem__,
-            key='position_edit_fields_destination_'+identity)
+        destination = purchase_destination(entry_controls, destinations, bucket_names, identity)
         unresolved = destination is None
         if destination:
             from portfolio_app.ledger.account_journal import load_journal
@@ -761,10 +755,13 @@ def render_position_form(path, snapshot, funds, *, demo=False, allocation=None, 
             if searching:
                 render_instrument_search(prefix, holdings, path.parent / '.cache' / 'yahoo',
                                          filters=entry_controls, disabled=demo)
+                if previous := st.session_state.get(prefix + 'listing'):
+                    if entry_controls.button(format_message('Keep {ticker}', ticker=previous.ticker)):
+                        st.session_state[prefix + 'search_open'] = False
+                        st.rerun()
                 if entry_controls.button(tr('Manual entry'), type='tertiary',
                              help=tr('Use the name on your statement. You can enter a ticker yourself or leave it blank.')):
-                    st.session_state[prefix + 'manual_entry'] = True
-                    st.rerun()
+                    begin_manual_entry(prefix)
             else:
                 if not manual and (chosen := st.session_state.get(prefix + 'listing')):
                     def rename():

@@ -89,6 +89,15 @@ Die Einstellungen unter [Rebalancing → Ziele → Finanzierung](rebalance.md#pl
 
 Die Suche unterstützt ausgewählte Eurex-Indexfutures, darunter MSCI World und STOXX Europe 600 (FXXP). Chartreferenzen und Handelszeiten sind nur für einen Teil der Produkte verfügbar.
 
+Im **Kontraktverlauf** zeigt die Tabelle **Kontraktbuchhaltung und Kursquellen**
+auch geschlossene Kontrakte. Unter **Kontraktdaten** steht das Prüfdatum
+des Eurex-Katalogeintrags, wenn Quelle, Datum und Konditionen mit den
+gespeicherten Angaben übereinstimmen. Manuelle und ungeprüfte Angaben
+bleiben davon getrennt. Das **Kursdatum** ist der Geschäftstag des
+verwendeten Kurses. **Kurszeit** und **Abgerufen oder erfasst** können
+voneinander abweichen. Fehlt der Nachweis, bleibt das Zeitfeld leer.
+Die CSV-Datei der Tabelle enthält diese Angaben ebenfalls.
+
 Die gespeicherten täglichen Abrechnungskurse gehören zur konkreten Kontraktfälligkeit. In den Verlaufsdetails können Sie Beobachtungen vergleichen und fehlende Abrechnungstage abrufen. Eine spätere Fälligkeit oder der Kurs eines fortlaufenden Referenzkontrakts ersetzt keinen fehlenden Abrechnungskurs. Ein Geldsaldo darf nicht aus einer bloßen Kursschätzung rekonstruiert werden. Bei einer Korrektur bleiben frühere Beobachtungen nachvollziehbar.
 
 Unter **Futures → Sicherheiten → Kontraktmargin** sehen Sie für offene Positionen die geschätzte Initial und Maintenance Margin je Kontrakt und für die gehaltene Stückzahl. Die Schätzung verwendet die Overnight-Margin von IBKR für die jeweilige Richtung. Der Abruf der öffentlichen Tabelle übermittelt keine Bestände. Der Zeitstempel gibt den Abrufzeitpunkt an. Ein Strich kennzeichnet fehlende Werte. Der Planer übernimmt die Initial Margin auf Wunsch in den Entwurf. Veraltete Werte lassen sich nicht übernehmen.
@@ -106,6 +115,12 @@ Unter **Erweiterte Studien** können Sie mit **Beispiel ausprobieren** und **Stu
 Wählen Sie für ein eigenes Szenario die Strategie oder Anlage und eine Fälligkeit. Die Studie simuliert nur diese Position. Bei einer offenen Fälligkeit übernimmt sie das zugeordnete Guthaben nach Abrechnung zum angezeigten Kurs und Abzug ausstehender Belastungen. Bei mehreren offenen Fälligkeiten dient das gemeinsame Guthaben nur zum Vergleich. Geben Sie das Brokerguthaben für die gewählte Position separat ein. Kontoweite Sicherheiten und Marginausgleich bleiben außen vor.
 
 Prüfen Sie Menge, Kurs und Margin je Kontrakt. Positionsbezogene Marginbeträge werden durch die absolute Kontraktzahl geteilt. Alternativ kann die Studie passende Übernachtschätzungen oder die geplante Initial Margin übernehmen. Ergänzen Sie fehlende Annahmen. Die Bankreserve beginnt bei null. Der vorgeschlagene Nachschuss verwendet die Mindest- und Zielquoten für das Nominalvolumen der gewählten Position. Ohne diese Vorgaben füllt er das Brokerguthaben bei Unterschreiten von 90 % auf den Anfangsbetrag auf.
+
+Unter **Gespeichertes Szenario** können Sie eine Variante mit **Neues Szenario** und einem eigenen Namen getrennt speichern.
+
+Für eine historische Vergleichsreihe lädt die App Wechselkurse für den Kontrakt, die Notierung und die Währungen der verwendeten Konten, Sicherheiten und Zahlungen. Andere Währungsspalten bleiben leer. Kommt eine Währung hinzu, laden Sie die Reihe erneut oder tragen für jedes Kursdatum den passenden Wechselkurs ein. Die App schreibt fehlende Kurse nicht fort.
+
+Unter **Kurs- und Währungsdaten** und in den exportierten Tabellen stehen die verwendeten Quellen. Ein späterer Abruf ändert die Quellen einer vorhandenen Auswertung nicht. Bei einer manuellen Wechselkursänderung entfällt der Herkunftsnachweis für diese Währung. Bei Änderungen der Kurse oder Daten müssen Sie die Quelle und die Zuordnung zum Index erneut prüfen.
 
 **Liquidation** zeigt den Anteil der Pfade mit Zwangsschließung. Fehlgeschlagene Eröffnungen erscheinen separat. Der größte Fehlbetrag ist der höchste einzelne Zuschuss, der bei einer Prüfung für Margin und Abrechnungsguthaben zusammen nötig wäre. Das Endvermögen umfasst auch Zahlungen unterwegs und separate Sachsicherheiten. Vergleichen Sie im **Beispielpfad** den ersten Pfad für jede Regel. Historische Verfahren finden Sie im **Untersuchungsmodus**. Die Studie ändert keine Kontobuchungen.
 

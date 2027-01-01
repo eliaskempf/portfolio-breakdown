@@ -6,10 +6,13 @@ from pathlib import Path
 import re
 import unicodedata
 from urllib.parse import urlencode
-from urllib.request import Request, urlopen
 
-import yfinance as yf
-
+from portfolio_app.market.acquisition import Capability, Coverage, Failure, Unavailable
+from portfolio_app.market.contracts import ListingDetails, RejectedListings, SearchResults, verify_listing
+from portfolio_app.market.feeds import INSIDER, Feeds
+from portfolio_app.market.service import current_market, market_for_cache, using_market
+from portfolio_app.market.transport import get_bytes
+from portfolio_app.market.yahoo import normalize_results as normalize_results
 from portfolio_app.interface.shared.display_names import display_name
 from portfolio_app.market.currencies import quote_unit
 from portfolio_app.market.listing_quality import quote_issue
@@ -23,6 +26,11 @@ class Instrument:
     kind: str = "EQUITY"
     isin: str = ""
     currency: str = ""
+
+    @property
+    def instrument_type(self) -> str:
+        return {'EQUITY': 'equity', 'ETF': 'etf', 'ETC': 'etc',
+                'CRYPTOCURRENCY': 'crypto'}.get(self.kind, 'unknown')
 
     @property
     def label(self) -> str:
@@ -89,13 +97,51 @@ def catalog_search(query: str) -> list[Instrument]:
     return sorted(matches, key=lambda listing: listing.ticker.casefold() != query)
 
 
-def merge_search_results(query: str, local: list[Instrument], remote: list[Instrument]) -> list[Instrument]:
-    # Prefer complete catalog metadata when Yahoo abbreviates the same listing.
+def _identity(item: Instrument) -> ListingDetails:
+    return ListingDetails(item.currency, item.isin, item.instrument_type)
+
+
+def disputed_listing(picked: Instrument, results: list[Instrument], *, suggested: bool) -> bool:
+    """Keep a draft on omissions and outages, but stop on positive disagreement."""
+    if isinstance(results, SearchResults) and (picked.ticker in results.conflicts
+                                               or suggested and results.unscoped_conflict):
+        return True
+    for candidate in results:
+        if candidate.ticker != picked.ticker:
+            continue
+        if picked.exchange and candidate.exchange and picked.exchange.casefold() != candidate.exchange.casefold():
+            return True
+        try:
+            verify_listing(_identity(picked), _identity(candidate), replacing=False)
+        except Unavailable:
+            return True
+    return False
+
+
+def merge_search_results(query: str, local: list[Instrument], remote: list[Instrument]) -> SearchResults:
+    """Prefer complete catalogue fields only for compatible listings."""
+    excluded = set(remote.conflicts) if isinstance(remote, SearchResults) else set()
     by_ticker = {item.ticker: item for item in local}
     for item in remote:
-        by_ticker.setdefault(item.ticker, item)
+        if old := by_ticker.get(item.ticker):
+            try:
+                verify_listing(_identity(old), _identity(item), replacing=False)
+            except Unavailable:
+                excluded.add(item.ticker)
+                continue
+            item = replace(old, currency=old.currency or item.currency, isin=old.isin or item.isin,
+                           exchange=old.exchange or item.exchange)
+        by_ticker[item.ticker] = item
+    for symbol in excluded:
+        by_ticker.pop(symbol, None)
     exact = normalized_query(query).upper()
-    return sorted(by_ticker.values(), key=lambda item: item.ticker != exact)[:24]
+    rows = sorted(by_ticker.values(), key=lambda item: item.ticker != exact)
+    if isin := valid_isin(query):
+        # Filter on the listing's own evidence only after detecting conflicts.
+        excluded.update(item.ticker for item in rows if item.isin and item.isin != isin)
+        rows = [item for item in rows if item.ticker not in excluded]
+        rows.sort(key=lambda item: item.isin != isin)
+    return SearchResults(rows[:24], conflicts=excluded)
 
 
 def listing_currency(listing: Instrument) -> str:
@@ -170,38 +216,10 @@ def valid_isin(value: object) -> str:
     return isin if total % 10 == 0 else ""
 
 
-def normalize_results(quotes: list[dict]) -> list[Instrument]:
-    results = {}
-    for quote in quotes:
-        if not isinstance(quote, dict):
-            continue
-        ticker = str(quote.get("symbol") or "").strip().upper()
-        if quote_issue(ticker):
-            continue
-        kind = str(quote.get("quoteType") or "").upper()
-        # Verified listing metadata takes precedence over provider categories
-        # (Yahoo labels EUWAX Gold II as MUTUALFUND). Match exact symbols only.
-        if ticker in CATALOG_BY_TICKER:
-            results[ticker] = CATALOG_BY_TICKER[ticker]
-            continue
-        if not ticker or kind not in {"EQUITY", "ETF", "CRYPTOCURRENCY"} or ticker in results:
-            continue
-        results[ticker] = Instrument(
-            ticker=ticker,
-            name=str(quote.get("longname") or quote.get("shortname") or ticker).strip(),
-            exchange=str(quote.get("exchDisp") or quote.get("exchange") or ""),
-            kind=kind,
-            isin=valid_isin(quote.get("isin")),
-            currency=str(quote.get("currency") or ""),
-        )
-    return list(results.values())
-
-
-def parse_isin_candidates(payload: str, *, exact_stock_symbol: str = '') -> list[str]:
+def _suggestion_rows(payload: str):
     """Read the suggestion endpoint's quoted fields without executing JavaScript."""
     quoted = r'"(?:[^"\\]|\\.)*"'
     rows = re.findall(r"new Array\((" + quoted + r"(?:\s*,\s*" + quoted + r")*)\)", payload)
-    candidates = []
     for row in rows:
         try:
             fields = json.loads("[" + row + "]")
@@ -210,29 +228,62 @@ def parse_isin_candidates(payload: str, *, exact_stock_symbol: str = '') -> list
         if len(fields) < 3 or fields[1] not in {"Stocks", "ETFs", "Funds"}:
             continue
         tokens = fields[2].split("|")
-        if exact_stock_symbol and (fields[1] != 'Stocks' or tokens[0].strip().upper() != exact_stock_symbol.upper()):
-            continue
-        for token in tokens:
-            if (isin := valid_isin(token)) and isin not in candidates:
-                candidates.append(isin)
-    return candidates
+        isins = tuple(dict.fromkeys(isin for token in tokens if (isin := valid_isin(token))))
+        if isins:
+            yield fields[1], tokens[0].strip().upper(), isins
+
+
+def _candidates(rows, exact_stock_symbol):
+    wanted = exact_stock_symbol.upper()
+    return list(dict.fromkeys(
+        isin for kind, symbol, isins in rows
+        if not wanted or (kind == 'Stocks' and symbol == wanted)
+        for isin in isins
+    ))
+
+
+def parse_isin_candidates(payload: str, *, exact_stock_symbol: str = '') -> list[str]:
+    return _candidates(_suggestion_rows(payload), exact_stock_symbol)
+
+
+def verification_candidates(candidates):
+    """Return unique hints or None if three lookups cannot cover the full set."""
+    identifiers = {}
+    for candidate in candidates:
+        key = str(candidate or '').strip().upper()
+        if key:
+            identifiers[key] = None
+            if len(identifiers) > 3:
+                return None
+    return tuple(identifiers)
 
 
 def lookup_isin_candidates(query: str, *, exact_stock_symbol: str = '') -> list[str]:
-    # Same public endpoint used by yfinance.get_isin, but with bounded requests
-    # and explicit candidates instead of accepting its loose name fallback.
-    url = "https://markets.businessinsider.com/ajax/SearchController_Suggest?" + urlencode({"max_results": 10, "query": query})
-    with urlopen(Request(url, headers={"User-Agent": "Mozilla/5.0"}), timeout=10) as response:
-        payload = response.read(500_001)
-    if len(payload) > 500_000:
+    """Unverified hints only. The caller must independently verify a match."""
+    if not isinstance(query, str) or not query.strip() or len(query) > 160:
         return []
-    return parse_isin_candidates(payload.decode("utf-8"), exact_stock_symbol=exact_stock_symbol)
+    url = "https://markets.businessinsider.com/ajax/SearchController_Suggest?" + urlencode({"max_results": 10, "query": query})
+    def suggestions():
+        payload = get_bytes(url, hosts={'markets.businessinsider.com'}, headers={'User-Agent': 'Mozilla/5.0'},
+                            limit=500_000, timeout=10)
+        return tuple(_suggestion_rows(payload.decode('utf-8'))) or None
+
+    # Only the query goes on the wire. Exact-symbol selection is local to
+    # the caller, including when a broad result contains no matching stock.
+    registry = Feeds(current_market().gateway)
+    result = registry.read(Capability.IDENTIFIERS, 'suggestions', query,
+                           'Unconfirmed ISIN candidates', {INSIDER: suggestions},
+                           validate=lambda _: Coverage(), ttl=300, retry=False,
+                           size=lambda rows: sum(256 + 4*len(symbol) + 96*len(ids) for _, symbol, ids in rows))
+    return _candidates(result.value or (), exact_stock_symbol)
+
+
+SEARCH_CONFLICT = 'Some listings have conflicting identifiers, currencies, exchanges or types and were excluded.'
 
 
 class InstrumentSearch:
-    def __init__(self, cache_dir: Path):
-        cache_dir.mkdir(parents=True, exist_ok=True)
-        yf.set_tz_cache_location(str(cache_dir))
+    def __init__(self, cache_dir: Path, *, market=None):
+        self.market = market or market_for_cache(cache_dir)
         self.last_error = ""
 
     def search(self, query: str) -> list[Instrument]:
@@ -242,47 +293,67 @@ class InstrumentSearch:
         local = catalog_search(query)
         self.last_error = ""
         try:
-            response = yf.Search(query, max_results=20, news_count=0, lists_count=0,
-                                 include_cb=False, timeout=10)
-            results = normalize_results(response.quotes)
-        except Exception:
+            results = self.market.search(query, 20)
+        except RejectedListings as error:
+            results = SearchResults([], conflicts=error.conflicts)
+        except Exception as error:
+            if isinstance(error, Unavailable) and error.reason in (Failure.CONFLICT, Failure.IDENTITY):
+                # With no usable live response we cannot identify the disputed
+                # subset. Explicit local-only browsing remains independent.
+                self.last_error = SEARCH_CONFLICT
+                return SearchResults([], unscoped_conflict=True)
             self.last_error = "Live search is temporarily unavailable. Showing matching listings from the local catalog."
             if local:
                 return local
+            if isinstance(error, Unavailable):
+                raise ConnectionError(self.last_error) from None
             raise
-        # Search can return loosely related securities. Only an identifier from
-        # the listing's own metadata can place it in an ISIN group.
-        if isin := valid_isin(query):
-            results = [item for item in results if not item.isin or item.isin == isin]
-            results.sort(key=lambda item: item.isin != isin)
-        return merge_search_results(query, local, results)
+        results = merge_search_results(query, local, results)
+        if results.conflicts:
+            self.last_error = SEARCH_CONFLICT
+        return results
 
     def details(self, listing: Instrument) -> Instrument:
-        """Unavailable optional metadata must not prevent adding the listing."""
+        """Missing optional fields are acceptable. Contradictions stop selection."""
         if listing.isin and listing.currency:
             return listing
-        ticker = yf.Ticker(listing.ticker)
         try:
-            info = ticker.get_info() or {}
-        except Exception:
-            info = {}
-        result = replace(listing, currency=str(info.get("currency") or listing.currency))
+            details = self.market.details(listing.ticker)
+        except Exception as error:
+            if isinstance(error, Unavailable) and error.reason in (Failure.CONFLICT, Failure.IDENTITY):
+                raise
+            details = ListingDetails()
+        verify_listing(_identity(listing), details, replacing=False)
+        result = replace(listing, currency=listing.currency or details.currency)
         if listing.kind == "CRYPTOCURRENCY":
             return result
         # Metadata fetched for this exact ticker can provide an identifier even
         # when search suggestions omit it. Invalid provider values stay unknown.
-        result = replace(result, isin=result.isin or valid_isin(info.get("isin")))
+        result = replace(result, isin=result.isin or details.isin)
         if result.isin:
             return result
         for query in dict.fromkeys([listing.ticker, listing.name]):
             try:
-                candidates = lookup_isin_candidates(query)
-                # Require a reverse lookup to this exact exchange-qualified symbol;
-                # never substitute an ordinary share for an ADR or another ETF.
-                for candidate in candidates[:3]:
-                    if any(item.ticker == listing.ticker and item.isin in ('', candidate)
-                           for item in self.search(candidate)):
-                        return replace(result, isin=candidate)
+                with using_market(self.market):
+                    candidates = verification_candidates(lookup_isin_candidates(query))
+                if candidates is None:
+                    return result
+                # The browsing list also includes local catalogue entries, even
+                # on an outage. Only returned rows can confirm a directory hint.
+                confirmed = set()
+                for candidate in candidates:
+                    rows = self.market.search(candidate, 20)
+                    if disputed_listing(result, rows, suggested=True):
+                        return result
+                    matches = [item for item in rows if item.ticker == listing.ticker]
+                    if matches and all(
+                        item.kind == listing.kind and item.isin in ('', candidate)
+                        and (not item.currency or not result.currency or quote_unit(item.currency) == quote_unit(result.currency))
+                        for item in matches
+                    ):
+                        confirmed.add(candidate)
+                if confirmed:
+                    return replace(result, isin=confirmed.pop()) if len(confirmed) == 1 else result
             except Exception:
                 break
         return result

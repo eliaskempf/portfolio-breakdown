@@ -1,5 +1,6 @@
 """Debounced listing search shared by investment, underlying and import pickers."""
 
+from hashlib import sha256
 from uuid import uuid4
 
 import streamlit as st
@@ -131,7 +132,7 @@ export default function({parentElement:root,data,setStateValue,setTriggerValue})
    else if(alternative)label=join([data.select+' '+ticker+' '+data.on+' '+exchange,currency]);
    button.setAttribute('aria-label',label);
    button.onclick=()=>{
-     if(normalize(input.value)===normalize(data.query))setTriggerValue('selected',{ticker,query:data.query,...(listing.savedId?{savedId:listing.savedId}:{})});
+     if(normalize(input.value)===normalize(data.query))setTriggerValue('selected',{ticker,query:data.query,receipt:listing.receipt,...(listing.savedId?{savedId:listing.savedId}:{})});
    };
    return button;
  };
@@ -153,7 +154,7 @@ export default function({parentElement:root,data,setStateValue,setTriggerValue})
    }
    results.appendChild(item);
  }
- if(data.allowClear)results.appendChild(row({name:data.clear},{ticker:''}));
+ if(data.allowClear)results.appendChild(row({name:data.clear},{ticker:'',receipt:data.context}));
  results.onkeydown=event=>{
    const buttons=Array.from(results.querySelectorAll('article > button,summary,details[open] button,:scope > button'));
    const index=buttons.indexOf(root.activeElement);
@@ -163,6 +164,10 @@ export default function({parentElement:root,data,setStateValue,setTriggerValue})
  };
 }
 """
+
+def listing_receipt(generation: str, listing) -> str:
+    """Distinguish entries even when a ticker or a query is reused."""
+    return sha256(repr((generation, listing)).encode()).hexdigest()
 
 
 def render_search_box(query: str, groups: list[dict], message: str, selected: str = "", *, key: str = SEARCH_KEY,

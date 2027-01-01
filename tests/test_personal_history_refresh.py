@@ -180,3 +180,43 @@ def test_completed_checklist_request_covers_position_subset(tmp_path,jobs):
     assert refresh.request(tmp_path,journal,scope,'EUR',force=True).pending
     finish(jobs,tmp_path)
     assert calls==[combined,scope]
+
+
+def test_retention_bounds_prune_both_success_and_failure_metadata(tmp_path, monkeypatch):
+    class Jobs:
+        def pending(self, *args):
+            return False
+
+        def request(self, directory, key, work):
+            work()
+            return True
+
+    now = [datetime(2026, 1, 7, tzinfo=timezone.utc)]
+    calls = []
+
+    def loader(root, journal, scope, before, start, end, target):
+        calls.append((root, target))
+        return before, ['Synthetic outage'] if target == 'USD' else []
+
+    refresh = HistoryRefresher(Jobs(), download=loader, now=lambda: now[0])
+    monkeypatch.setattr(refresh, '_PER_WORKSPACE', 2, raising=False)
+    monkeypatch.setattr(refresh, '_TOTAL', 5, raising=False)
+    for index in range(3):
+        path = tmp_path / str(index)
+        path.mkdir()
+        journal, scope = setup(path)
+        for unit in ('GBP', 'EUR', 'USD'):
+            assert refresh.request(path, journal, scope, unit).pending
+        assert len(refresh._results) == min(2 * (index + 1), 5)
+    assert len(calls) == 9
+    assert refresh.request(path, journal, scope, 'USD').errors == ('Synthetic outage',)
+    assert not refresh.request(path, journal, scope, 'EUR').pending
+    now[0] += timedelta(minutes=5)
+    assert refresh.request(path, journal, scope, 'USD').pending and len(calls) == 10
+    assert len(refresh._results) == 3  # Two unexpired successes and the new attempt.
+    now[0] += timedelta(hours=1)
+    assert refresh.request(path, journal, scope, 'GBP').pending
+    assert len(refresh._results) == 1 and len(calls) == 11
+    now[0] -= timedelta(hours=2)
+    assert refresh.request(path, journal, scope, 'GBP').pending
+    assert len(refresh._results) == 1 and len(calls) == 12

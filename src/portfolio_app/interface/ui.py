@@ -267,27 +267,28 @@ def render_app(data_dir: Path, *, demo: bool = False, demo_dir: Path | None = No
         (market_workspace, snapshot.revision, leverage_context.journal_revision),
         ValuationCostCache, immutable=True)
     with valuation_requests(price_service, historical) as valuation_history:
-        with st.spinner(tr('Valuing portfolio…')):
-            prepared = prepare_application(inputs, price_service, refresh=refresh,
-                reporting_currency=reporting_currency, historical=valuation_history, cost_cache=cost_cache)
-        valued, status = prepared.valued, prepared.status
-        ordinary_valued = valued
-        if actual_active:
-            from portfolio_app.portfolio.actual_portfolio import capital_plan_positions, journal_positions
-            from portfolio_app.derivatives.futures_valuation import load_valuations
-            try:
+        accounts = None
+        option_notice = ''
+        try:
+            if actual_active:
+                from portfolio_app.application import AccountInputs
+                from portfolio_app.portfolio.actual_portfolio import capital_plan_positions
+                from portfolio_app.derivatives.futures_valuation import load_valuations
                 valuations, manual_fx = load_valuations(data_dir, journal, state=account_state)
                 option_marks = {}
                 if journal.option_series:
-                    from portfolio_app.interface.views.derivatives.option_refresh import portfolio_marks
-                    option_marks = portfolio_marks(data_dir, journal, account_state, online=background_prices, force=refresh)
-                valued = journal_positions(valued, journal, price_service, reporting_currency=reporting_currency,
-                    option_marks=option_marks, historical=valuation_history,
-                    valuations=valuations, fx_rates=manual_fx, state=account_state, index_proxies=leverage.index_proxies)
-            except DataError as exc:
-                workspace_error(exc, data_dir, can_restore=can_restore)
-                mark_view_ready()
-                return
+                    from portfolio_app.interface.views.derivatives.option_refresh import portfolio_snapshot
+                    option_marks, option_notice = portfolio_snapshot(
+                        data_dir, journal, account_state, online=background_prices, force=refresh)
+                accounts = AccountInputs(journal, account_state, valuations, manual_fx, option_marks, leverage.index_proxies)
+            with st.spinner(tr('Valuing portfolio…')):
+                prepared = prepare_application(inputs, price_service, refresh=refresh, accounts=accounts,
+                    reporting_currency=reporting_currency, historical=valuation_history, cost_cache=cost_cache)
+            valued, status = prepared.valued, prepared.status
+        except DataError as exc:
+            workspace_error(exc, data_dir, can_restore=can_restore)
+            mark_view_ready()
+            return
     from portfolio_app.derivatives.index_proxies import proxy_isins
     coordinator.schedule(data_dir, holdings, funds, demo=offline_demo, proxy_isins=proxy_isins(valued))
     if notice := st.session_state.pop('currency_notice', None):
@@ -359,6 +360,10 @@ def render_app(data_dir: Path, *, demo: bool = False, demo_dir: Path | None = No
 
     tabs = translated_tabs(tab_names, default=default_tab, key='main_tabs', on_change=remember_tab_click)
     overview, exposure, positions, rebalance = tabs[:4]
+    if option_notice:
+        for affected in (overview, exposure, positions):
+            if affected.open:
+                affected.caption(option_notice)
     if not overview.open:
         st.session_state.pop('import_complete', None)
     from portfolio_app.interface.views.monitoring.monitoring_ui import watch_monitoring, render_monitoring, render_alert_dialog
@@ -478,7 +483,7 @@ def render_app(data_dir: Path, *, demo: bool = False, demo_dir: Path | None = No
                                               edit_position=lambda position_id: open_valued_position(position_id, editing=True),
                                               analytics=lambda selected, scope, scoped_future, scoped: render_portfolio_analytics(
                                                   investment_risk_positions(selected, valued) if actual_active else selected, data_dir, funds, demo=offline_demo, scope=scope, future=scoped_future,
-                                                  allocation=overview_config, portfolio_result=overview_exposure if actual_active or sandbox or leverage.liabilities else None,
+                                                  journal=journal, allocation=overview_config, portfolio_result=overview_exposure if actual_active or sandbox or leverage.liabilities else None,
                                                   portfolio_net_equity=(overview_exposure.net_equity if overview_exposure is not None else
                                                       valued.loc[valued.shares.gt(0), 'current_value_reporting'].sum(skipna=False)), scoped=scoped,
                                                   current_view=current_analytics if view_sources and not supplied_prices else None))

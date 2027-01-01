@@ -312,7 +312,7 @@ def test_newly_opened_quarterly_product_is_matched_across_editors(tmp_path, sect
     activate(app, 'Futures')
     by_label(app.get('button_group'), 'Account workspace').set_value('Studies').run()
     by_label(app.get('button_group'), 'Study type').set_value('Advanced studies').run()
-    by_label(app.selectbox, 'Study position').set_value('q').run()
+    by_label(app.radio, 'Study position').set_value('q').run()
     assert by_label(app.number_input, 'Initial / contract').value == pending.margin
     assert next(n for n in app.number_input if n.key.endswith('_fee')).value == pending.fee
     assert load_policy(tmp_path)[0] == policy

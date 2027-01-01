@@ -3,6 +3,7 @@ from hashlib import sha256
 from html.parser import HTMLParser
 import json
 import math
+from urllib.parse import urlparse
 
 import pandas as pd
 
@@ -11,17 +12,50 @@ from portfolio_app.portfolio.holdings import DataError
 from portfolio_app.market.instruments import valid_isin
 
 
+class ConflictingField(DataError):
+    """Issuer records disagree on a field needed to identify the product."""
+
+
+def product_link(url):
+    """Supported product pages identify the share class in the path alone.
+
+    Never apply this to provider-built API URLs or holdings exports with
+    purposeful selectors. Callers still verify the host, path and fund.
+    """
+    try:
+        if not isinstance(url, str) or any(ord(char) < 32 for char in url):
+            raise ValueError
+        page = urlparse(url)
+        if (page.scheme == 'https' and page.hostname and not page.params and '\\' not in page.path
+                and page.netloc.lower() in {page.hostname, page.hostname + ':443'}):
+            return page._replace(netloc=page.hostname, query='', fragment='').geturl()
+    except ValueError:
+        pass
+    raise DataError('Supply an HTTPS official product page.')
+
+
+def checked_fields(pairs, unique):
+    """Accept repeated equal facts. Other labels may occur in multiple sections."""
+    fields = {}
+    for key, value in pairs:
+        if key in unique and key in fields and fields[key] != value:
+            raise ConflictingField(f'Conflicting issuer values for {key}.')
+        fields[key] = value
+    return fields
+
+
 class ProductHTML(HTMLParser):
-    def __init__(self, content):
+    def __init__(self, content, *, unique_meta=()):
         super().__init__(convert_charrefs=True)
-        self.meta, self.links, self.rows = {}, [], []
+        self._tags, self.links, self.rows = [], [], []
         self._row = None
         self.feed(content.decode('utf-8'))
+        self.meta = checked_fields(self._tags, unique_meta)
 
     def handle_starttag(self, tag, attrs):
         attrs = dict(attrs)
         if tag == 'meta':
-            self.meta[attrs.get('name', '')] = attrs.get('content', '')
+            self._tags.append((attrs.get('name', ''), attrs.get('content', '')))
         if tag == 'a' and attrs.get('href'):
             self.links.append(attrs['href'])
         if tag == 'tr':

@@ -7,11 +7,13 @@ from pathlib import Path
 
 import pandas as pd
 
+from portfolio_app.market.acquisition import Provenance
+from portfolio_app.market.provider_json import decode_json
 from portfolio_app.studies.futures_funding import FundingPolicy, FundingStudy, validate_prices
+from portfolio_app.studies.futures_market import proxy_source
 from portfolio_app.portfolio.holdings import DataError
+from portfolio_app.workspace.funding_paths import SETTINGS_FILE, history_reference, resolved_history
 from portfolio_app.workspace.storage import save_document
-
-SETTINGS_FILE = 'futures-funding-study.json'
 
 
 @dataclass(frozen=True)
@@ -20,6 +22,7 @@ class FundingHistory:
     digest: str
     source: str
     qualification: str
+    price_provenance: Provenance | None = None
 
 
 def load_funding_history(path):
@@ -35,10 +38,13 @@ def load_funding_history(path):
         content = path.read_bytes()
         if len(content) > 20_000_000:
             raise DataError('History exceeds the supported 20 MB file size.')
-        if path.suffix == '.json':
-            raw = json.loads(content)
-            if raw.get('version') != 1 or raw.get('currency') != 'EUR' or not raw.get('ticker'):
+        evidence = None
+        if path.suffix.lower() == '.json':
+            raw = decode_json(content)
+            if (not isinstance(raw, dict) or raw.get('version') != 1 or raw.get('currency') != 'EUR'
+                    or not isinstance(raw.get('ticker'), str) or not raw['ticker'].strip()):
                 raise DataError('Choose an identified EUR return-history snapshot.')
+            evidence = proxy_source(raw)
             prices = pd.Series(raw['prices'], index=pd.to_datetime(raw['dates']), dtype=float)
             source = f"Adjusted EUR ETF proxy · {raw['ticker']}"
             qualification = 'Adjusted ETF prices include fund costs and tracking differences; not futures settlements.'
@@ -52,7 +58,7 @@ def load_funding_history(path):
         validate_prices(prices)
         if len(prices) > 20000:
             raise DataError('Choose at most 20,000 daily observations.')
-        return FundingHistory(prices, sha256(content).hexdigest(), source, qualification)
+        return FundingHistory(prices, sha256(content).hexdigest(), source, qualification, evidence)
     except (OSError, ValueError, TypeError, KeyError, UnicodeError) as exc:
         raise DataError(f'Cannot load funding history: {exc}') from exc
 
@@ -70,15 +76,15 @@ def load_funding_settings(directory):
         return None, None
     try:
         content = path.read_bytes()
-        raw = json.loads(content)
+        raw = decode_json(content)
         if raw['version'] != 1 or not isinstance(raw['history_path'], str):
             raise ValueError('Unsupported funding-study settings')
-        return (study_from_dict(raw['study']), raw['history_path']), sha256(content).hexdigest()
+        return (study_from_dict(raw['study']), resolved_history(directory, raw['history_path'])), sha256(content).hexdigest()
     except (OSError, ValueError, TypeError, KeyError) as exc:
         raise DataError(f'Invalid funding-study settings: {exc}') from exc
 
 
 def save_funding_settings(directory, study, history_path, expected_revision):
     # Financial assumptions remain in the existing shared comparison document.
-    raw = dict(version=1, study=asdict(study), history_path=str(history_path))
+    raw = dict(version=1, study=asdict(study), history_path=history_reference(directory, history_path))
     save_document(Path(directory)/SETTINGS_FILE, json.dumps(raw, indent=2)+'\n', expected_revision)

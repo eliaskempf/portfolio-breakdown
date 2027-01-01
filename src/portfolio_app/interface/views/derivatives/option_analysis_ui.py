@@ -1,22 +1,28 @@
 """Display strategy results, evidence, and read-only scenario comparisons."""
 
 from datetime import date, datetime, timezone
-from dataclasses import replace
 import math
+from uuid import uuid4
 
 import pandas as pd
 import plotly.graph_objects as go
 import streamlit as st
 
-from portfolio_app.derivatives.option_model import payoff, sensitivities, with_greeks
+from portfolio_app.derivatives.option_model import payoff, sensitivities
 from portfolio_app.interface.views.derivatives.option_detail_ui import strategy_greeks
 from portfolio_app.derivatives.option_scenarios import scenario
 from portfolio_app.interface.shared.currency_display import reporting_currency
 from portfolio_app.interface.shared.language import tr
+from portfolio_app.interface.shared.quote_sources import describe_price_inputs
+from portfolio_app.interface.shared.source_text import literal_label
+from portfolio_app.interface.shared.visible_choices import choose
 from portfolio_app.interface.views.derivatives.option_trade_ui import leg_editor
 from portfolio_app.ledger.account_journal import OptionEvent, effective_events
 from portfolio_app.ledger.options import execution_cash
-from portfolio_app.market.option_market import Quote, csv_closes, read_quotes, save_closes, write_quotes
+from portfolio_app.market.option_market import (
+    Quote, csv_closes, csv_contract_key, save_closes, usable_quotes, write_quotes,
+)
+from portfolio_app.market.option_reuse import carry_prices, estimate_manual
 from portfolio_app.performance.history_observations import load_observations
 from portfolio_app.performance.option_performance import OptionHistory
 from portfolio_app.portfolio.holdings import DataError
@@ -30,12 +36,74 @@ def percent(value):
     return '—' if value is None else f'{value:.2%}'
 
 
+def _curve_credit(source):
+    if source and source.origin == 'US Treasury':
+        if source.provider == 'yieldwatch':
+            return tr('US Treasury via YieldWatch')
+        return {'treasury-csv': 'US Treasury CSV', 'treasury-xml': 'US Treasury XML'}.get(source.provider)
+
+
+def _summary(quote, *, compact=False):
+    # The table's CSV export includes this field, but omits caption help.
+    if compact and quote.reused:
+        if quote.reused.premium is not None:
+            return tr('Premium') + ' · ' + quote.reused.source
+        venue = (quote.reused.chain or tr('Source not recorded')).partition(' · ')[0]
+        return tr('Spot') + ' · ' + venue
+    parts = [str(quote.assumptions or '').partition('\n')[0]]
+    if quote.reused:
+        parts.append(describe_price_inputs(quote.reused.description()))
+    if quote.curve:
+        rate = _curve_credit(quote.curve.source)
+        coverage = _curve_credit(quote.curve.mark_year)
+        if rate:
+            parts.append(rate)
+        if coverage and coverage != rate:
+            parts.extend((tr('January coverage'), coverage))
+        if quote.curve.before_first_release:
+            parts.append(tr('First January curve pending at check'))
+    return ' · '.join(parts)
+
+
+def _input_help(contracts):
+    """Use only the evidence retained with each mark, including legacy quotes."""
+    blocks = []
+    for contract, quote in contracts:
+        details = str(quote.assumptions or '').splitlines()[1:]
+        lines = [contract.label + ' · ' + quote.date]
+        if quote.source == 'Manual':
+            lines.append(tr('Manual') + ' · ' + tr('Saved') + ' ' + quote.retrieved)
+            if quote.reused:
+                lines.append(describe_price_inputs(quote.reused.description()))
+        elif details:
+            lines.extend(describe_price_inputs(line) for line in details)
+        else:
+            lines.append(quote.source + ' · ' + tr('Retrieved') + ' ' + quote.retrieved)
+            lines.append(tr('Some input sources were not recorded.'))
+        if quote.curve and (coverage := _curve_credit(quote.curve.mark_year)):
+            lines.append(' · '.join((tr('January coverage'), coverage,
+                                     tr('Retrieved') + ' ' + quote.curve.mark_year.retrieved)))
+        elif quote.curve and quote.curve.before_first_release:
+            lines.append(' · '.join((tr('First January curve pending at check'), quote.curve.before_first_release)))
+        # Render stored labels as text, never as Markdown links or images.
+        blocks.append('  \n'.join('`' + line.replace('`', '’') + '`' for line in lines))
+    if blocks:
+        return '\n\n'.join([tr('Saved observations may differ from current market values.'), *blocks])
+
+
 def _metrics(items):
     for col, (label, value) in zip(st.columns(len(items)), items):
         col.metric(label, value)
 
 
-def legs_table(result):
+def legs_table(result, quotes):
+    def source(mark):
+        if not mark:
+            return ''
+        if mark.price_inputs:
+            return tr('Manual') + ' · ' + describe_price_inputs(mark.price_inputs)
+        return mark.source
+
     st.dataframe(
         [
             {
@@ -46,7 +114,8 @@ def legs_table(result):
                 tr('Unrealized'): amount(x.unrealized),
                 tr('Effective shares'): amount(x.effective_shares),
                 tr('Exposure'): amount(x.market_exposure),
-                tr('Source'): x.mark.source if x.mark else '',
+                tr('Source'): source(x.mark),
+                tr('Assumptions'): _summary(q) if x.mark and (q := quotes.get(x.balance.contract.id)) else '',
                 tr('Date'): x.mark.date if x.mark else '',
             }
             for x in result.legs
@@ -219,30 +288,31 @@ def transactions(journal, strategy, events, contract_id=None):
     )
 
 
-def evidence(directory, journal, result, quotes, revision):
-    c = st.selectbox(tr('Contract'), [x.balance.contract for x in result.legs], format_func=lambda x: x.label)
-    q = quotes.get(c.id)
-    if st.session_state.get('option_active_contract') != c.id:
-        for field in (
-            'premium',
-            'spot',
-            'delta',
-            'rate',
-            'dividend',
-            'iv',
-            'closing',
-            'gamma',
-            'vega',
-            'theta',
-            'rho',
-        ):
-            st.session_state.pop('mark_' + field, None)
-        st.session_state.option_active_contract = c.id
+def evidence(directory, journal, result, quotes, revision, *, usable=None):
+    contracts = {x.balance.contract.id: x.balance.contract for x in result.legs}
+    selected = choose(tr('Contract'), {k: c.label for k, c in contracts.items()}, 'mark_contract')
+    if selected is None:
+        return
+    c = contracts[selected]
+    if usable is None:
+        usable = usable_quotes(journal.option_series, quotes)
+    q = usable.get(c.id)
+    if q != quotes.get(c.id):
+        st.warning(tr('Saved prices conflict with this contract. Enter prices manually.'))
+    # Forgetting a server-side value does not clear a mounted browser
+    # input. Give each newly selected contract a distinct set of controls.
+    context = (str(directory), c.id, c.provider_symbol)
+    if st.session_state.get('option_active_contract') != context:
+        st.session_state.option_active_contract = context
+        st.session_state.option_mark_prefix = 'mark_' + uuid4().hex + '_'
+    key = st.session_state.option_mark_prefix
     if q:
         st.caption(
-            ' · '.join(
-                [tr(q.source), q.date, amount(q.premium) + ' ' + c.currency, 'Δ ' + amount(q.delta), q.assumptions]
-            )
+            literal_label(' · '.join(
+                [tr(q.source), q.date, amount(q.premium) + ' ' + c.currency, 'Δ ' + amount(q.delta),
+                 _summary(q, compact=True)]
+            )),
+            help=_input_help([(c, q)]),
         )
     mode = st.radio(tr('Source'), [tr('Current mark'), tr('Daily close'), 'CSV'], horizontal=True)
     today = date.today()
@@ -251,34 +321,39 @@ def evidence(directory, journal, result, quotes, revision):
             st.info(tr('Confirm expiry or enter a historical close.'))
             return
         a, b, d = st.columns(3)
-        day = a.date_input(tr('Date'), today, max_value=today)
-        premium = b.number_input(tr('Premium'), key='mark_premium', min_value=0.0, value=None, format='%.4f')
-        spot = d.number_input(tr('Spot'), key='mark_spot', min_value=0.0, value=None, format='%.4f')
+        day = a.date_input(tr('Date'), today, max_value=today, key=key + 'day')
+        premium = b.number_input(tr('Premium'), key=key + 'premium', min_value=0.0, value=None, format='%.4f')
+        spot = d.number_input(tr('Spot'), key=key + 'spot', min_value=0.0, value=None, format='%.4f')
+        if q and day.isoformat() == q.date:
+            retained = []
+            if premium is None and q.premium is not None:
+                retained.append(tr('Premium') + ' ' + format(q.premium, 'f'))
+            if spot is None and q.spot is not None:
+                retained.append(tr('Spot') + ' ' + format(q.spot, 'f'))
+            if retained:
+                st.caption(' · '.join([tr('Kept if left blank'), *retained, c.currency]))
         delta = st.number_input(
-            tr('Long unit delta'), key='mark_delta', min_value=-1.0, max_value=1.0, value=None, format='%.5f'
+            tr('Long unit delta'), key=key + 'delta', min_value=-1.0, max_value=1.0, value=None, format='%.5f'
         )
-        with st.expander(tr('Estimate Greeks')):
+        rate = dividend = iv = None
+        if st.checkbox(tr('Estimate Greeks'), key=key + 'estimate'):
             a, b, d = st.columns(3)
-            rate = a.number_input(tr('Annual rate (%)'), key='mark_rate', value=None)
-            dividend = b.number_input(tr('Dividend yield (%)'), key='mark_dividend', min_value=0.0, value=None)
-            iv = d.number_input(tr('IV (%)'), key='mark_iv', min_value=0.0, value=None)
-        with st.expander(tr('Broker Greeks per long unit')):
+            rate = a.number_input(tr('Annual rate (%)'), key=key + 'rate', value=None)
+            dividend = b.number_input(tr('Dividend yield (%)'), key=key + 'dividend', min_value=0.0, value=None)
+            iv = d.number_input(tr('IV (%)'), key=key + 'iv', min_value=0.0, value=None)
+        extras = {}
+        if st.checkbox(tr('Broker Greeks per long unit'), key=key + 'broker'):
             st.caption(tr('Theta per day. Vega and rho per percentage point.'))
             extras = {
-                field: col.number_input(tr(field.title()), key='mark_' + field, value=None, format='%.6f')
+                field: col.number_input(tr(field.title()), key=key + field, value=None, format='%.6f')
                 for field, col in zip(('gamma', 'theta', 'vega', 'rho'), st.columns(4))
             }
-        if st.button(tr('Save quote'), type='primary', key=f'{revision}_{c.id}'):
+        if st.button(tr('Save quote'), type='primary', key=key + 'save_' + str(revision)):
             if premium is delta is None and (iv is None or None in (spot, rate, dividend)):
                 raise DataError(tr('Enter a premium or delta.'))
-            if q and day.isoformat() < q.date:
+            if c.id in quotes and day.isoformat() < quotes[c.id].date:
                 raise DataError(tr('Use daily closes for earlier dates.'))
-            if q and day.isoformat() == q.date:
-                if premium is None:
-                    premium = q.premium
-                if spot is None:
-                    spot = q.spot
-            q = Quote(
+            entered = Quote(
                 c.id,
                 day.isoformat(),
                 premium,
@@ -292,31 +367,31 @@ def evidence(directory, journal, result, quotes, revision):
                 assumptions=tr('Manual'),
                 **extras,
             )
-            if None not in (rate, dividend, spot):
+            q = carry_prices(c, q, entered)
+            if None not in (rate, dividend, q.spot):
                 try:
-                    model = with_greeks(c, q)
-                    q = replace(model, delta=delta if delta is not None else model.delta)
+                    q = estimate_manual(c, q)
                 except DataError as exc:
                     if q.premium is None and q.delta is None:
                         raise
                     st.session_state.option_model_warning = str(exc)
             q.mark(c)  # Validate the sign before persisting a manual delta.
-            write_quotes(directory, quotes | {c.id: q}, revision)
+            write_quotes(directory, quotes | {c.id: q}, revision, previous=quotes)
             st.rerun()
     else:
         _, rev = load_observations(directory)
         if mode == 'CSV':
             st.code('contract,date,close,currency')
-            st.code(c.provider_symbol or c.id)
-            file = st.file_uploader(tr('Option closes'), type='csv')
+            st.code(csv_contract_key(c, journal.option_series))
+            file = st.file_uploader(tr('Option closes'), type='csv', key=key + 'file')
             if not file:
                 return
             rows = csv_closes(file.getvalue().decode('utf-8-sig'), journal.option_series)
         else:
             end = min(today, date.fromisoformat(c.expiry))
-            day = st.date_input(tr('Date'), end, max_value=end)
+            day = st.date_input(tr('Date'), end, max_value=end, key=key + 'close_day')
             price = st.number_input(
-                tr('Closing premium'), key='mark_closing', min_value=0.0, value=None, format='%.4f'
+                tr('Closing premium'), key=key + 'closing', min_value=0.0, value=None, format='%.4f'
             )
             if not price:
                 return
@@ -324,7 +399,7 @@ def evidence(directory, journal, result, quotes, revision):
         st.dataframe(
             [{tr('Contract'): c.label, tr('Date'): d, tr('Price'): str(v)} for c, d, v in rows], hide_index=True
         )
-        if st.button(tr('Confirm closes and corrections'), key=str(rev)):
+        if st.button(tr('Confirm closes and corrections'), key=key + 'confirm_' + str(rev)):
             n = save_closes(directory, rows, manual=True, expected_revision=rev)
             st.success(f'{tr("Saved")} · {n}')
 
@@ -336,7 +411,9 @@ def simulate(snapshot, results, key, exposure):
     for k, r in results.items():
         if any(x.balance.quantity for x in r.legs):
             choices[k] = r.legs[0].balance.strategy.name
-    copy = st.selectbox(tr('Copy open legs'), list(choices), format_func=choices.get)
+    copy = choose(tr('Copy open legs'), choices, key + 'copy')
+    if copy is None:
+        return
     if copy:
         result = results[copy]
         currency = result.currency
@@ -349,8 +426,8 @@ def simulate(snapshot, results, key, exposure):
     else:
         from portfolio_app.derivatives.derivative_types import CURRENCIES
 
-        currency = st.selectbox(
-            tr('Premium currency'), CURRENCIES, index=CURRENCIES.index(target), key=key + 'currency'
+        currency = st.radio(
+            tr('Premium currency'), CURRENCIES, index=CURRENCIES.index(target), key=key + 'currency', horizontal=True
         )
         rows = leg_editor(snapshot.holdings, currency, key, offline=True, simulation=True)
         if not rows or any(c is None or not qty or price is None for c, qty, price, _ in rows):

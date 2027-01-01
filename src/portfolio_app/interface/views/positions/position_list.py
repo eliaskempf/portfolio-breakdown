@@ -132,13 +132,15 @@ def _sold_position_lookup(path, revision, hidden):
                  help=tr('Open a zero-unit position to review its transactions. Your display preference stays the same.'))
 
 
-def render_position_list(path, snapshot, allocation=None, *, valued=None, account_valued=None, percent=False, demo=False, hide_empty=False) -> None:
+def render_position_list(path, snapshot, allocation=None, *, valued=None, account_valued=None,
+                         exposure_result=None, percent=False, demo=False, hide_empty=False) -> None:
     from portfolio_app.interface.views.analytics.position_metrics_ui import position_metric_toolbar, render_position_metric_sources
     all_holdings = snapshot.holdings if valued is None else valued
     held = all_holdings.shares.ne(0) if hide_empty else None
     holdings = all_holdings.loc[held] if hide_empty else all_holdings
     displayed = strategy_positions(holdings)
-    view, metric_columns, metrics, detail = position_metric_toolbar(displayed, path.parent, demo=demo, account_valued=account_valued)
+    view, metric_columns, metrics, detail = position_metric_toolbar(
+        displayed, path.parent, demo=demo, account_valued=account_valued, exposure_result=exposure_result)
     if view in ('Holdings', 'History') and len(holdings) < len(all_holdings):
         _sold_position_lookup(path, snapshot.revision, all_holdings.loc[~held])
     if view == 'History':

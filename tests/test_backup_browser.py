@@ -60,7 +60,7 @@ app.main()
     def start():
         child = start_server([sys.executable, str(supervisor), '--data-dir', str(workspace),
                                   '--server.port', str(choose_port(0)),
-                                  '--foreground', '--no-browser', '--offline-demo', '--skip-intro'],
+                                  '--foreground', '--no-browser', '--skip-intro'],
                                  stdout=log, stderr=log)
         children.append(child)
         for _ in range(150):

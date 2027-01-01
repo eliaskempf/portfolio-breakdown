@@ -364,7 +364,7 @@ def position_view(directory, title, strategy, result, valued, journal, marks, qu
     else:
         account = next((a.name for a in journal.accounts if a.id == strategy.account_id), tr("Not tracked"))
         st.caption(f"{tr('Cash account')} · {account} · {result.currency}")
-        legs_table(result)
+        legs_table(result, quotes)
         st.table(
             pd.DataFrame(
                 [

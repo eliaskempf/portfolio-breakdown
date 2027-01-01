@@ -11,10 +11,12 @@ from portfolio_app.interface.shared.language import (column_labels, display_date
     localized_dialog, option_labels, tr)
 from portfolio_app.interface.shared.money import euros
 from portfolio_app.interface.shared.render_sections import render_sections
+from portfolio_app.interface.shared.source_text import literal_label, source_url
+from portfolio_app.interface.views.taxes.tax_sources import current_source, observation_source, policy_entries
 from portfolio_app.portfolio.holdings import DataError
 from portfolio_app.portfolio.position_entry import compact_decimal, decimal_input
 from portfolio_app.taxes.tax_evidence import evidence_key, save_inputs
-from portfolio_app.taxes.tax_service import result_for
+from portfolio_app.taxes.tax_service import PolicyOrigin, result_for
 from portfolio_app.taxes.vorabpauschale import EXEMPTIONS, TaxLot, cents, estimate_tax, number
 
 EXEMPTION_LABELS = ['None / not applied', 'Mixed fund · 15%', 'Equity fund · 30%',
@@ -77,21 +79,25 @@ def _choice(key, title, labels, saved, detected, placeholder, status, reset, hel
     explicit = draft is not None
     options = list(labels)
     initial = draft if explicit else detected
-    selected = st.selectbox(tr(title), options, index=options.index(initial) if initial is not None else None,
-                            placeholder=tr(placeholder), format_func=labels.get, key=key,
-                            on_change=_remember, args=(key,), help=help_text)
+    selected = st.radio(tr(title), options, index=options.index(initial) if initial is not None else None,
+                        horizontal=True, format_func=labels.get, key=key,
+                        on_change=_remember, args=(key,), help=help_text)
+    if selected is None:
+        status = ' · '.join(filter(None, (tr(placeholder), status)))
     _status(key, explicit, detected, reset, status)
     return selected, explicit
 
 
-def _source(policy, day, source):
+def _source(policy, day, source, origin=PolicyOrigin.PROFILE):
     label = tr(policy)
-    if source.startswith('https://firds.esma.europa.eu/'):
-        label += ' · ESMA FIRDS'
+    if origin is PolicyOrigin.FIRDS:
+        label += ' · ' + tr('Derived from ESMA FIRDS classification codes')
+    elif origin is PolicyOrigin.FEE_OVERRIDE:
+        label += ' · ' + tr('Saved fund fee')
     stamp = display_date(date.fromisoformat(day))
-    if source.startswith('https://'):
-        return f'[{label}]({source}) · {stamp}'
-    return f'{label} · {source} · {stamp}'
+    if source.startswith('https://') and (link := source_url(source)):
+        return f'[{label}]({link}) · {stamp}'
+    return f'{label} · {literal_label(source)} · {stamp}'
 
 
 def _policy(manual, market, prefix):
@@ -115,12 +121,14 @@ def _policy(manual, market, prefix):
         detected, status = 'Market history', tr('Observed payouts')
     if market.get('policy_assumed'):
         status = format_message('Assumed from {year} profile', year=market['distribution_verified_on'][:4])
-    sources = market.get('conflicting_sources', [])
-    if market.get('distribution_source'):
-        sources = [(policy, market['distribution_verified_on'], market['distribution_source'])]
     help_text = tr('Whole-year gross distributions per share, including payments before acquisition. An empty download does not prove zero.')
-    for source in sources:
-        help_text += '\n\n' + _source(*source)
+    mode = st.session_state.tax_edit_draft.get(prefix+'mode', None if saved == 'Automatic' else saved)
+    if mode is None:
+        for source in policy_entries(market):
+            help_text += '\n\n' + _source(*source)
+    if observed is not None and (mode or detected) == 'Market history':
+        # Market history can be selected without a separate amount field.
+        help_text += '\n\n' + tr('Market history') + ' · ' + observation_source(market, 'distributions', display=True)
     selected, explicit = _choice(prefix+'mode', 'Distribution policy', labels,
         None if saved == 'Automatic' else saved, detected, 'Select distribution policy',
         status, 'Reset policy', help_text)
@@ -139,7 +147,8 @@ def _exemption(manual, market, prefix, year):
         checked = market['exemption_checked']
         status = (tr('Automatically detected') if checked[:4] == str(year) else
                   format_message('Assumed from {year} profile', year=checked[:4]))
-        help_text += '\n\n' + _source('Teilfreistellung', checked, market['exemption_source'])
+        if st.session_state.tax_edit_draft.get(prefix+'exemption', saved) is None:
+            help_text += '\n\n' + _source('Teilfreistellung', checked, market['exemption_source'])
     selected, explicit = _choice(prefix+'exemption', 'Teilfreistellung', labels, saved, market.get('exemption'),
         'None · 0% assumed', status, 'Reset rate', help_text)
     if not explicit:
@@ -155,7 +164,7 @@ def _amount(key, label, saved, detected, status, reset, help_text=None):
     explicit = draft not in (None, '')
     initial = str(draft) if explicit else value
     field = st.text_input(tr(label), value=initial, placeholder=tr('Missing'), key=key,
-                          on_change=_remember, args=(key,), help=help_text).strip()
+                          on_change=_remember, args=(key,), help=tr('Manually set') if explicit else help_text).strip()
     if not field and value:
         status = format_message('Using {amount}', amount=euros(number(value)))
     _status(key, bool(field and explicit), value, reset, status)
@@ -170,7 +179,9 @@ def _prices(item, manual, market, prefix, forecast):
         latest = current and field == 'end_price'
         amount = item.current_price if latest else market.get(field)
         day = item.quote_date if latest else market.get(field.replace('price', 'date'))
-        status = tr('Latest market price') if latest else tr('Market price')
+        status = tr('Recorded EUR close') if field in market.get('recorded_fields', ()) else tr('Market price')
+        if latest:
+            status = tr(market.get('quote_label', 'Latest market price'))
         if amount is None:
             status = ''
         elif day:
@@ -180,10 +191,10 @@ def _prices(item, manual, market, prefix, forecast):
                 pass  # A provider's unparseable timestamp is not a verified date.
         with column:
             prices[field] = _amount(prefix+field, label, manual.get(field), amount, status, reset,
-                                    None if latest else market.get('source'))
+                current_source(item, market, display=True) if latest else observation_source(market, field, display=True))
     prices['price_basis'] = BASES[0]
     if all(prices[field] for field in ('start_price', 'end_price')):
-        prices['price_basis'] = st.selectbox(tr('Price basis'), BASES, format_func=option_labels(),
+        prices['price_basis'] = st.radio(tr('Price basis'), BASES, format_func=option_labels(), horizontal=True,
             index=BASES.index(manual.get('price_basis', BASES[0])), key=prefix+'basis')
     return prices
 
@@ -203,10 +214,11 @@ def _payouts(manual, market, prefix, forecast, selected, mode):
                 key = prefix+'total'
                 initial = manual.get('distributions') if manual.get('distribution_mode') == 'Manual total' else None
                 total = st.text_input(tr(label), value=st.session_state.tax_edit_draft.get(key, initial) or '',
-                                      key=key, on_change=_remember, args=(key,)).strip()
+                                      key=key, on_change=_remember, args=(key,), help=tr('Manually set')).strip()
             else:
                 total = _amount(prefix+'paid', label, saved, observed,
-                    tr('Observed payouts') if observed is not None else '', 'Reset payouts', market.get('source'))
+                    tr('Observed payouts') if observed is not None else '', 'Reset payouts',
+                    observation_source(market, 'distributions', display=True) if observed is not None else None)
     if show_expected:
         with fields[-1]:
             key = prefix+'expected'

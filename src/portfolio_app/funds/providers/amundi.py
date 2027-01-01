@@ -1,16 +1,17 @@
 """Official Amundi product API: physical portfolios and reviewed overnight economics."""
 from datetime import date
-import json
 from functools import partial
 from urllib.parse import urlparse
 
-from portfolio_app.funds.providers.provider_data import published_frame, security_id, weight
+from portfolio_app.funds.providers.provider_data import product_link, published_frame, security_id, weight
 
 import pandas as pd
 
 from portfolio_app.funds.etf import validate_constituents
+from portfolio_app.funds.issuer_data import Holdings, documents_for
 from portfolio_app.portfolio.holdings import DataError
 from portfolio_app.market.instruments import valid_isin
+from portfolio_app.market.provider_json import DuplicateField, decode_json
 
 ISIN = 'LU1190417599'
 PRODUCT_URL = ('https://www.amundietf.lu/en/individual/products/fixed-income/'
@@ -33,7 +34,7 @@ def request_body(isin=ISIN):
 
 def product(content, expected_isin=ISIN):
     try:
-        products = json.loads(content)['products']
+        products = decode_json(content)['products']
         if len(products) != 1:
             raise ValueError('Expected one exact product')
         item = products[0]
@@ -47,14 +48,21 @@ def product(content, expected_isin=ISIN):
             raise ValueError('Missing product name')
         stamp = date.fromisoformat(facts['POSITION_AS_OF_DATE'])
         return item, facts, stamp
+    except DuplicateField:
+        raise
     except (KeyError, ValueError, TypeError, IndexError) as exc:
         raise DataError(f'Invalid Amundi product data: {exc}') from exc
+
+
+def _composition(fetch, isin, body):
+    basis = 'economic' if isin == ISIN else 'holdings'
+    return documents_for(fetch).candidate(Holdings(isin, 'Amundi', API_URL, basis), json_body=body)
 
 
 def discover(fetch, isin=ISIN, *, product_url='', content=None):
     from portfolio_app.funds.etf_sources import Source
     body = request_body(isin)
-    _, facts, _ = product(content if content is not None else fetch(API_URL, json_body=body), isin)
+    _, facts, _ = product(content if content is not None else _composition(fetch, isin, body), isin)
     if isin == ISIN:
         return ISIN, Source('isin_' + ISIN.lower(), facts['SHARE_MARKETING_NAME'], (), 'Amundi',
                             API_URL, parse_basket, asset_class='money_market', replication='synthetic',
@@ -69,6 +77,7 @@ def discover(fetch, isin=ISIN, *, product_url='', content=None):
         result = fetch('https://www.amundietf.lu/mapi/PageContentAPI/getProductPageUrlByIdAndContext',
                        json_body={'productPageId': isin, 'context': body['context']}).decode().strip()
         product_url = result if result.startswith('https://') else 'https://' + result
+    product_url = product_link(product_url)
     parsed = urlparse(product_url)
     if parsed.hostname not in {'www.amundietf.lu', 'www.amundietf.com', 'www.amundietf.de', 'www.amundietf.co.uk'} or parsed.path.rstrip('/').split('/')[-1].upper() != isin:
         raise DataError('Amundi product URL does not confirm the requested ISIN')
@@ -78,8 +87,8 @@ def discover(fetch, isin=ISIN, *, product_url='', content=None):
 
 
 def lookup(isin, fetch):
-    content = fetch(API_URL, json_body=request_body(isin))
-    doc = json.loads(content)
+    content = _composition(fetch, isin, request_body(isin))
+    doc = decode_json(content)
     if not doc.get('products'):
         return None
     return discover(fetch, isin, content=content)

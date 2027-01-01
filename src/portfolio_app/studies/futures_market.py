@@ -1,10 +1,13 @@
 """Dated FMWN settlements and an explicitly labelled EUR equity volatility proxy."""
-from dataclasses import replace
+from dataclasses import asdict, replace
 from datetime import date, datetime, timezone
 import json
 import math
-import re
-from urllib.request import Request, urlopen
+from portfolio_app.derivatives.derivative_market import (
+    CATALOG, _url, download, statistics, statistics_request as product_statistics_request,
+)
+from portfolio_app.market.acquisition import fresh_request, read_source
+from portfolio_app.market.contracts import Basis
 from urllib.parse import urlparse, parse_qs
 
 import numpy as np
@@ -23,21 +26,20 @@ PROXY_URL = 'https://www.ishares.com/de/privatanleger/de/produkte/251882/ishares
 PROXY_TICKER = 'EUNL.DE'  # EUR Xetra listing of the accumulating MSCI World ETF.
 
 
-def download(url):
-    with urlopen(Request(url, headers={'User-Agent': 'Mozilla/5.0'}), timeout=20) as response:
-        return response.read().decode('utf-8')
-
-
 def statistics_request(html):
-    """Use the public product page's business date, never the download date."""
-    for script in re.findall(r'<script\b[^>]*data-product="33934"[^>]*>(.*?)</script>', html, re.S):
-        raw = json.loads(script)
-        if raw.get('productId') == '33934' and 'busDate' in raw:
-            day = datetime.strptime(raw['busDate'], '%Y%m%d').date()
-            if day > date.today():
-                raise DataError('Eurex returned a future business date.')
-            return day, f'https://www.eurex.com/api/v1/overallstatistics/33934?busdate={day:%Y%m%d}&filtertype=overview'
-    raise DataError('Eurex business date unavailable; the previous price is retained.')
+    """Use the verified product business date, never the download date."""
+    day, _ = product_statistics_request(html, CATALOG['FMWN'])
+    return day, _url(CATALOG['FMWN'], day)
+
+
+def _settlement(day, fetch, expiry=None):
+    product = CATALOG['FMWN']
+    report = statistics(product, day, fetch)
+    row = parse_settlement(report.require(), day, _url(product, day), contract_expiry=expiry)
+    if report.source:
+        row['fetched_at'] = report.source.retrieved
+        row['requested_at'] = report.source.started or report.source.retrieved
+    return row
 
 
 def parse_settlement(raw, business_date, source, *, contract_expiry=None):
@@ -65,7 +67,11 @@ def parse_settlement(raw, business_date, source, *, contract_expiry=None):
             rows = [row for row in rows if row['date'] == contract_expiry.strftime('%Y%m%d')]
             if len(rows) != 1:
                 raise ValueError('Requested contract settlement is unavailable or ambiguous')
+        if len(rows) > 1 and rows[0]['date'] == rows[1]['date']:
+            raise ValueError('Nearest contract is ambiguous.')
         row = rows[0]  # Exact requested maturity, or nearest unexpired quarterly contract.
+        if isinstance(row['dSettle'], bool):
+            raise ValueError('Invalid settlement')
         price = float(row['dSettle'])
         if not math.isfinite(price) or price <= 0:
             raise ValueError('No valid settlement for the nearest contract')
@@ -79,8 +85,7 @@ def parse_settlement(raw, business_date, source, *, contract_expiry=None):
 
 def fetch_contract_settlement(business_date, contract_expiry, fetch=download):
     """Read an exact maturity on an explicit business day, without saving a trade."""
-    url = f'https://www.eurex.com/api/v1/overallstatistics/33934?busdate={business_date:%Y%m%d}&filtertype=overview'
-    return parse_settlement(json.loads(fetch(url)), business_date, url, contract_expiry=contract_expiry)
+    return _settlement(business_date, fetch, contract_expiry)
 
 
 def position_from_settlements(position, entry, mark, *, contracts=1, collateral_budget=0., entry_convention=''):
@@ -104,8 +109,9 @@ def position_from_settlements(position, entry, mark, *, contracts=1, collateral_
 def refresh_quote(directory, fetch=download):
     path = directory / QUOTE_FILE
     expected = revision(path)
-    day, url = statistics_request(fetch(EUREX_URL))
-    result = parse_settlement(json.loads(fetch(url)), day, url)
+    with fresh_request():
+        day, _ = statistics_request(fetch(EUREX_URL))
+        result = _settlement(day, fetch)
     save_document(path, json.dumps(result, indent=2) + '\n', expected)
     return result
 
@@ -129,6 +135,7 @@ def load_observation(directory, filename):
                 raise ValueError('Invalid volatility observation')
             date.fromisoformat(raw['start_date'])
             date.fromisoformat(raw['end_date'])
+            proxy_source(raw)
         return raw
     except (OSError, KeyError, ValueError, TypeError) as exc:
         raise DataError(f'Invalid saved market observation: {exc}') from exc
@@ -155,6 +162,53 @@ def apply_quote(directory, expected_revision):
     save_sandbox(directory, updated, expected_revision)
 
 
+def proxy_source(snapshot):
+    """A product link identifies the fund. Only recorded evidence identifies a price feed."""
+    try:
+        source = read_source(snapshot.get('price_provenance'))
+    except (TypeError, ValueError) as exc:
+        raise DataError('Invalid ETF proxy price provenance.') from exc
+    if source and (source.basis != Basis.ADJUSTED or source.coverage.currency not in {'', 'EUR'}):
+        raise DataError('Expected adjusted EUR ETF prices.')
+    return source
+
+
+def proxy_evidence(history):
+    now = datetime.now(timezone.utc).isoformat()
+    fields = dict(proxy_url=PROXY_URL, recorded_at=now)
+    if getattr(history, 'source', None):
+        fields['price_provenance'] = asdict(history.source)
+    source = proxy_source(fields)
+    fields['source'] = source.origin if source else ''
+    fields['fetched_at'] = source.retrieved if source else getattr(history, 'fetched_at', '') or now
+    datetime.fromisoformat(fields['fetched_at'])
+    return fields
+
+
+def check_proxy_refresh(prior, new, prices, *, previous=None, years, cutoff):
+    """Recheck the study's saved inputs even if its underlying risk cache has expired."""
+    from portfolio_app.market.history import check_history_replacement
+    before, after = proxy_source(prior), proxy_source(new)
+    if before and not after:
+        raise DataError('The ETF proxy price source could not be verified.')
+    since = (pd.Timestamp(cutoff) - pd.DateOffset(years=years)).date()
+    prior_window = () if previous is None else previous.loc[:pd.Timestamp(cutoff)].items()
+    try:
+        check_history_replacement(prior_window, prices.items(), since=since, old_source=before, new_source=after)
+    except ValueError as exc:
+        raise DataError(f'Updated ETF prices conflict with the saved proxy. {exc}') from exc
+    # Volatility snapshots contain summary statistics, without the daily prices.
+    # Compare like windows only. Changing the calibration date is intentional.
+    if previous is None and prior.get('as_of') == new['as_of']:
+        if (new['start_date'] > prior['start_date'] or new['end_date'] < prior['end_date']
+                or new['observations'] < prior['observations']):
+            raise DataError('The ETF volatility sample lost observations.')
+        if (before and (before.provider, before.origin) != (after.provider, after.origin)
+                and all(new[k] == prior[k] for k in ('start_date', 'end_date', 'observations'))
+                and not math.isclose(new['volatility'], prior['volatility'], abs_tol=1e-14)):
+            raise DataError('The ETF volatility sample differs between providers.')
+
+
 def estimate_volatility(prices, as_of):
     """Three-year adjusted daily EUR ETF log-return volatility; no look-ahead."""
     series = pd.Series(prices).sort_index()
@@ -174,18 +228,23 @@ def estimate_volatility(prices, as_of):
         raise DataError('Proxy volatility is outside the supported range.')
     return dict(ticker=PROXY_TICKER, volatility=vol, observations=len(returns),
                 start_date=series.index[0].date().isoformat(), end_date=series.index[-1].date().isoformat(),
-                as_of=cutoff.date().isoformat(), source=PROXY_URL,
-                fetched_at=datetime.now(timezone.utc).isoformat())
+                as_of=cutoff.date().isoformat(), proxy_url=PROXY_URL)
 
 
 def refresh_volatility(directory, as_of, service=None):
-    from portfolio_app.analytics.risk_data import RiskHistoryService, YahooRiskHistoryProvider
-    service = service or RiskHistoryService(YahooRiskHistoryProvider(), directory / '.cache' / 'futures-risk')
+    from portfolio_app.market.service import market_for_cache
+    from portfolio_app.analytics.risk_data import RiskHistoryService, AdjustedRiskReader
+    cache = directory / '.cache' / 'futures-risk'
+    service = service or RiskHistoryService(AdjustedRiskReader(market_for_cache(cache)), cache)
     path = directory / VOL_FILE
     expected = revision(path)
     result = service.get(PROXY_TICKER, 3, refresh=True)
     if result.currency != 'EUR' or result.status not in ('fresh', 'cached'):
         raise DataError('Fresh EUR proxy history unavailable; previous observation retained.')
     observation = estimate_volatility(result.prices, as_of)
+    observation.update(proxy_evidence(result))
+    if prior := load_observation(directory, VOL_FILE):
+        window = result.prices.loc[observation['start_date']:observation['end_date']]
+        check_proxy_refresh(prior, observation, window, years=3, cutoff=as_of)
     save_document(path, json.dumps(observation, indent=2) + '\n', expected)
     return observation

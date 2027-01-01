@@ -19,13 +19,18 @@ Choose **Manage portfolios** in the selector, then **Actions** beside a portfoli
 - **Rename** changes the display name without moving files.
 - **Duplicate** opens an independent copy of the saved holdings, transaction
   history, categories, targets, fund data and settings. Edits to either
-  portfolio stay separate.
+  portfolio stay separate. A funding study that uses the local
+  `futures-return-history.json` or `funding-history.csv` reads the copy’s
+  file. A path you selected outside the portfolio still points to that
+  external file. Save the settings again before moving an older workspace
+  to make either standard local path portable.
 - **Archive** hides a portfolio without removing its data. Expand **Archived
   portfolios** and choose **Unarchive** to bring it back.
 - **Delete** asks for confirmation with the name and folder. **Archive instead**
   keeps the data. **Delete permanently** removes recognized portfolio files,
   including local document backups. Exported backups and unrelated files
-  remain. The folder itself may remain on disk. If cleanup is interrupted,
+  remain, as do imported CSV files such as `funding-history.csv`.
+  The folder itself may remain on disk. If cleanup is interrupted,
   restart the app to finish it. If the folder is missing, **Remove from list**
   forgets the entry without deleting files.
 - Clear **Show demo portfolio in selector** to hide the temporary demo across
@@ -69,10 +74,18 @@ The app keeps the following records alongside your holdings when you use the cor
 | `account-journal.json` | Optional securities records, reviewed history selections and dated capital allocations; accounts, exact contract definitions, position identities, dated transactions and corrections, cash/holding bindings, collateral reservations and entered margin requirements |
 | `settlement-archive.json` | Durable exact-contract daily settlement observations, retained source revisions and accepted prices |
 | `settlement-collection.json` | Last automatic collection attempts and dated source availability |
-| `history-observations.json` | Dated prices, FX, manual total/boundary valuations, correction history and scope coverage reviews |
+| `history-observations.json` | Dated prices, FX, manual total/boundary valuations, correction history, scope coverage reviews and optional market confirmation times |
 | `account-observations.json` | Dated valuation marks and manual FX observations; these do not post cash |
 | `generalized-study-settings.json` | Named hypothetical scenarios, cash reserves, policies and input assumptions |
 | `leverage-settings.json` | Existing leverage settings, legacy liabilities and documented fund exposure factors |
+
+An unchanged price or FX refresh records the latest confirming request in
+`.cache/history-market-confirmations.json`. This small file applies only to
+the exact saved observation file. It prevents a slower, older response from
+revising a more recent close. The next edit incorporates those times into
+the history. Clearing the cache loses checks made since the last edit.
+Older versions can read the original observation rows but may discard the
+extra confirmation times when saving. Keep the workspace together.
 
 Daily settlements are archived separately from the journal and included in
 workspace backups. Clearing `.cache` does not remove this archive; closing or
@@ -84,6 +97,12 @@ clearing basis; duplicate dates and manual corrections are preserved. Other mark
 observations do not create transactions. Missing or failed downloads do not justify
 reconstructing account balances from estimated prices. Keep the whole workspace,
 including caches and study inputs, private.
+
+Backups can contain an annual index of distribution policies derived
+from ETF classification codes in [ESMA FIRDS](https://registers.esma.europa.eu/publication/legalNoticePage).
+That index can include instruments outside the portfolio. Keep it with
+the private recovery files. Check the register’s terms before sharing
+any derived data.
 
 When existing cash is adopted by an account, its original holding identity is
 retained and linked to one native account balance. Account cash replaces that

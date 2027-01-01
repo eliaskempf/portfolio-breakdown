@@ -308,3 +308,13 @@ def test_applying_import_captures_the_reviewed_csv_and_uses_transaction_balances
     price = '8.00000000000000002' if save_draft_first else '8.00000000000000001'
     assert book.source_exact and book.source_summary == ('5', price, 'EUR')
     assert effective_holdings(snapshot.holdings, (book,)).iloc[0].shares == 2
+
+def test_a_listing_cannot_change_the_product_type_while_importing(tmp_path):
+    from portfolio_app.market.instruments import Instrument
+
+    snapshot = setup(tmp_path)
+    before = (tmp_path/'holdings.csv').read_bytes()
+    with pytest.raises(DataError, match='instrument type'):
+        save(tmp_path, snapshot, listing_changes={'aur': Instrument('AUR', 'Synthetic stock', kind='EQUITY')})
+    assert (tmp_path/'holdings.csv').read_bytes() == before
+    assert not load_journal(tmp_path)[0].securities

@@ -243,6 +243,56 @@ def test_manual_review_partial_weights_lock_and_stale_edit(tmp_path):
     assert composition_summary(fund, 'Issuer')['Fund allocation %'].sum() == pytest.approx(100)
 
 
+@pytest.mark.parametrize('collision', ['isin', 'id', 'workspace'])
+def test_new_source_cannot_duplicate_a_fund_installed_after_preview(tmp_path, collision):
+    from portfolio_app.funds.etf_sources import publish_snapshot
+
+    content = b'constituent_id,name,ticker,isin,weight\na,Invented holding,,,0.6\n'
+    row = {'isin': FUND, 'name': 'Invented fund'}
+    draft = prepare_draft(tmp_path, row, content=content, as_of=date(2026, 1, 2))
+    directory = tmp_path / 'etfs'
+    if collision != 'workspace':
+        other = replace(draft.fund, manifest_path=directory / 'other.yaml',
+                        fund_id='different' if collision == 'isin' else draft.fund.fund_id,
+                        isin=FUND if collision == 'isin' else invented_isin(135))
+        publish_snapshot(other, draft.frame, draft.stamp)
+    before = {p: p.read_bytes() for p in directory.glob('*')}
+    destination = tmp_path / 'another' if collision == 'workspace' else tmp_path
+    with pytest.raises(DataError, match='changed'):
+        save_draft(destination, draft)
+    assert {p: p.read_bytes() for p in directory.glob('*')} == before
+    assert len(load_funds(directory)) == int(collision != 'workspace')
+    assert not (tmp_path / 'another' / 'etfs').exists()
+
+
+def test_csv_rejects_wkn_already_used_by_another_share_class(tmp_path):
+    row = {'isin': FUND, 'wkn': 'TEST99', 'name': 'Invented fund'}
+    content = b'constituent_id,name,ticker,isin,weight\na,Invented holding,,,0.6\n'
+    other = dict(row, isin=invented_isin(707), wkn='test99')
+    params = dict(content=content, as_of=date(2026, 1, 2))
+    stale = prepare_draft(tmp_path, other, **params)
+    save_draft(tmp_path, prepare_draft(tmp_path, row, **params))
+    before = {p: p.read_bytes() for p in (tmp_path / 'etfs').iterdir()}
+    with pytest.raises(DataError, match='WKN'):
+        prepare_draft(tmp_path, other, **params)
+    with pytest.raises(DataError, match='WKN'):
+        save_draft(tmp_path, stale)
+    assert {p: p.read_bytes() for p in (tmp_path / 'etfs').iterdir()} == before
+    assert matching_fund({'wkn': 'TEST99'}, load_funds(tmp_path / 'etfs')).isin == FUND
+
+
+def test_csv_respects_unique_listing_when_manual_isin_is_supplied(tmp_path):
+    provider = Provider()
+    source = replace(Discovery(provider).resolve({'wkn': '000999'})[1], tickers=('SYNTH.X',))
+    install_snapshot(tmp_path / 'etfs', FUND, source=source, fetch=provider)
+    params = dict(content=b'constituent_id,name,ticker,isin,weight\na,Invented holding,,,0.6\n',
+                  as_of=date(2026, 1, 2))
+    for row in ({'ticker': 'SYNTH.X'}, {'wkn': '000999'}, {'isin': FUND}):
+        with pytest.raises(DataError, match='ISIN'):
+            prepare_draft(tmp_path, dict(row, name='Invented'), manual_isin=invented_isin(707), **params)
+        assert prepare_draft(tmp_path, dict(row, name='Invented'), manual_isin=FUND, **params).fund.isin == FUND
+
+
 def test_manual_snapshot_keeps_source_choice_for_registered_isin(tmp_path, monkeypatch):
     from portfolio_app.funds.etf_refresh import supported
     from portfolio_app.funds.etf_sources import SOURCES, source_for
@@ -291,6 +341,18 @@ def test_bond_types_propagate_and_do_not_enter_company_exposure(tmp_path):
     assert expanded.instrument_type.tolist() == ['bond', 'bond', 'cash']
     assert stock_exposure(owned, [fund]).stock_value == 0
     assert stock_exposure(owned, [fund]).companies.empty
+
+
+@pytest.mark.parametrize('wkn,queries', [
+    ('Example private free text', []), ('ID-123', []), ('12345', []), ('0001234', []),
+    ('  000abc  ', ['000ABC']), ('000999', ['000999']),
+])
+def test_legacy_wkn_must_be_an_identifier_before_directory_lookup(wkn, queries):
+    calls = []
+    resolver = Discovery(lambda _: b'{}', identity_lookup=lambda key: calls.append(key) or [])
+    with pytest.raises(DataError):
+        resolver.resolve({'wkn': wkn})
+    assert calls == queries
 
 
 def test_provider_verified_aliases_ignore_ambiguous_suggestions():
@@ -390,6 +452,25 @@ def test_old_and_future_drafts_and_local_classification_priority(tmp_path):
     assert maturity_band('2036-01-02', date(2026, 1, 2)) == '10+ years'
 
 
+@pytest.mark.parametrize(('field', 'value'), [('wkn', '000999'), ('ticker', 'SYNTH.X')])
+def test_installation_by_alias_confirms_the_installed_snapshot(tmp_path, field, value):
+    from portfolio_app.funds.etf_refresh import current_record
+
+    provider = Provider()
+    source = replace(Discovery(provider).resolve({'wkn': '000999'})[1], tickers=('SYNTH.X',))
+    holdings = pd.DataFrame([{'name': 'Invented', 'shares': 1, 'instrument_type': 'etf', field: value}])
+    now = datetime(2026, 1, 8, tzinfo=timezone.utc)
+    service = RefreshCoordinator(discover=lambda _: (FUND, source), now=lambda: now,
+        install=lambda directory, isin, **kw: install_snapshot(directory, isin, fetch=provider, **kw))
+    assert service.schedule(tmp_path, holdings, [])
+    service._workers[str(tmp_path.resolve())].join(3)
+    funds = load_funds(tmp_path / 'etfs')
+    records = read_json(tmp_path / '.cache/etf-refresh/status.json')
+    assert current_record(funds[0], records.get(FUND))['checked_at'] == now.isoformat()
+    assert records[f'{field}:{value}']['isin'] == FUND
+    assert not RefreshCoordinator(now=lambda: now).schedule(tmp_path, holdings, funds)
+
+
 def test_later_wkn_import_attaches_verified_alias_to_existing_snapshot(tmp_path):
     provider = Provider()
     fund = install_snapshot(tmp_path / 'etfs', FUND, fetch=provider)
@@ -407,6 +488,7 @@ def test_later_wkn_import_attaches_verified_alias_to_existing_snapshot(tmp_path)
     loaded = load_funds(tmp_path / 'etfs')
     assert matching_fund(holdings.iloc[0].to_dict(), loaded) is not None
     pd.testing.assert_frame_equal(funds[0].constituents, loaded[0].constituents)
+    assert FUND not in read_json(tmp_path / '.cache/etf-refresh/status.json')
 
 
 def test_cash_in_equity_fund_is_not_declared_equity():
