@@ -92,6 +92,7 @@ def test_chart_opens_on_holdings_and_shares_ranges_across_market_charts(tmp_path
     from streamlit.testing.v1 import AppTest
     from portfolio_app.performance.history_observations import save_observations
 
+    from portfolio_app.interface.views.history import market_history_ui
     from portfolio_app.market import market_data
     from portfolio_app.market.history import HistoryResult
 
@@ -105,7 +106,12 @@ def test_chart_opens_on_holdings_and_shares_ranges_across_market_charts(tmp_path
             days = ((today - timedelta(days=120)).isoformat(), second, today.isoformat())
             return HistoryResult(days, (21., 23., 25.), "USD", "fresh"), False
 
-    monkeypatch.setattr(market_data, "history_for", lambda directory: History())
+    # The shared underlying chart binds its reader when its module is imported.
+    def history_for(directory):
+        return History()
+
+    monkeypatch.setattr(market_data, "history_for", history_for)
+    monkeypatch.setattr(market_history_ui, "history_for", history_for)
     today = date.today()
     first = (today - timedelta(days=4)).isoformat()
     second = (today - timedelta(days=3)).isoformat()
@@ -141,11 +147,11 @@ _charts(st.session_state.root, journal, strategy, result, {}, "USD", "synthetic_
     assert [trace["name"] for trace in plot["data"]] == ["Position value", "Invested capital"]
     assert plot["data"][0]["customdata"][1] == "+$500.00"
     app.get("button_group")[1].set_value("3M").run()
-    for mode in ("Premium", "Underlying"):
+    for mode, symbol in (("Premium", call.provider_symbol), ("Underlying", call.listing)):
         app.get("button_group")[0].set_value(mode).run()
         assert not app.exception
         assert [c.value for c in app.get("button_group")] == [mode, "3M"]
-        assert requests[-1][1] == "6M"
+        assert requests[-1] == (symbol, "6M")
         plot = json.loads(app.get("plotly_chart")[0].proto.spec)
         assert list(plot["data"][0]["x"]) == [second, today.isoformat()]
     app.get("button_group")[0].set_value("Payoff").run()
