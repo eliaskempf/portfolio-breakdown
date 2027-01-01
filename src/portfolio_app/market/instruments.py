@@ -246,6 +246,18 @@ def parse_isin_candidates(payload: str, *, exact_stock_symbol: str = '') -> list
     return _candidates(_suggestion_rows(payload), exact_stock_symbol)
 
 
+def verification_candidates(candidates):
+    """Return unique hints or None if three lookups cannot cover the full set."""
+    identifiers = {}
+    for candidate in candidates:
+        key = str(candidate or '').strip().upper()
+        if key:
+            identifiers[key] = None
+            if len(identifiers) > 3:
+                return None
+    return tuple(identifiers)
+
+
 def lookup_isin_candidates(query: str, *, exact_stock_symbol: str = '') -> list[str]:
     """Unverified hints only. The caller must independently verify a match."""
     if not isinstance(query, str) or not query.strip() or len(query) > 160:
@@ -323,12 +335,17 @@ class InstrumentSearch:
         for query in dict.fromkeys([listing.ticker, listing.name]):
             try:
                 with using_market(self.market):
-                    candidates = lookup_isin_candidates(query)
+                    candidates = verification_candidates(lookup_isin_candidates(query))
+                if candidates is None:
+                    return result
                 # The browsing list also includes local catalogue entries, even
                 # on an outage. Only returned rows can confirm a directory hint.
                 confirmed = set()
-                for candidate in candidates[:3]:
-                    matches = [item for item in self.market.search(candidate, 20) if item.ticker == listing.ticker]
+                for candidate in candidates:
+                    rows = self.market.search(candidate, 20)
+                    if disputed_listing(result, rows, suggested=True):
+                        return result
+                    matches = [item for item in rows if item.ticker == listing.ticker]
                     if matches and all(
                         item.kind == listing.kind and item.isin in ('', candidate)
                         and (not item.currency or not result.currency or quote_unit(item.currency) == quote_unit(result.currency))

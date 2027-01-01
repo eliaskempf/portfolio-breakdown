@@ -204,7 +204,7 @@ class Discovery:
 
     def _resolve_identifier(self, identifier):
         """Search suggestions are only candidates; the issuer must confirm the identifier."""
-        from portfolio_app.market.instruments import CATALOG_BY_TICKER, lookup_isin_candidates
+        from portfolio_app.market.instruments import CATALOG_BY_TICKER, lookup_isin_candidates, verification_candidates
         wkn, ticker = identifier.get('wkn', ''), identifier.get('ticker', '')
         if (wkn and not re.fullmatch(r'[A-Z0-9]{6}', wkn)
                 or not wkn and not re.fullmatch(r'[A-Z0-9^=-]+\.[A-Z]{1,4}', ticker)):
@@ -227,12 +227,11 @@ class Discovery:
         if not candidates:
             candidates = (self.identity_lookup or lookup_isin_candidates)(wkn or ticker)
         verified = {}
-        for candidate in dict.fromkeys(candidates[:3]):
+        for candidate in verification_candidates(candidates) or ():
             try:
-                candidate = str(candidate).strip().upper()
-                if not candidate:
-                    continue
                 isin, source = self._resolve_source(candidate, required_ticker='' if wkn else ticker)
+                if isin != candidate:
+                    raise DataError('Provider identity does not match the requested ISIN.')
                 if wkn:
                     if confirmed_source := self._confirm_wkn(isin, source, wkn):
                         verified[isin] = confirmed_source
@@ -241,8 +240,9 @@ class Discovery:
             except (DuplicateField, ConflictingField):
                 # Skipping a conflicting candidate could manufacture a unique match.
                 raise
-            except (DataError, OSError, ValueError, KeyError, TypeError):
-                continue
+            except (OSError, ValueError, KeyError, TypeError, ET.ParseError) as exc:
+                # An unresolved lookup cannot rule out the competing share class.
+                raise DataError('No unique provider-confirmed ISIN found. Use Positions → Connect live prices or supply an official product page.') from exc
         if len(verified) != 1:
             raise DataError('No unique provider-confirmed ISIN found. Use Positions → Connect live prices or supply an official product page.')
         return next(iter(verified.items()))
