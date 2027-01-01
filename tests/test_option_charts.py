@@ -88,12 +88,20 @@ def test_chart_preferences_persist_separately_and_preserve_other_settings(tmp_pa
     assert (tmp_path / FILE).stat().st_mtime_ns == stamp
 
 
-def test_two_dated_marks_default_to_holdings_and_saved_payoff_survives_reload(tmp_path):
+def test_two_dated_marks_default_to_holdings_and_saved_payoff_survives_reload(tmp_path, monkeypatch):
     import json
     from datetime import date, timedelta
     from streamlit.testing.v1 import AppTest
     from portfolio_app.performance.history_observations import save_observations
 
+    from portfolio_app.market import market_data
+    from portfolio_app.market.history import HistoryResult
+
+    class NoPriorCloses:
+        def snapshot(self, symbol, period):
+            return HistoryResult(), False
+
+    monkeypatch.setattr(market_data, "history_for", lambda directory: NoPriorCloses())
     today = date.today()
     first = (today - timedelta(days=4)).isoformat()
     second = (today - timedelta(days=3)).isoformat()
@@ -141,14 +149,20 @@ def test_single_day_snapshot_uses_current_reporting_values_only_today():
     assert _current_endpoint([point], (950, 50)) == [point]
     today = replace(point, day=date.today().isoformat())
     current = _current_endpoint([today], (950, 50))
-    cost, value = holdings_figure(current, "EUR").data
-    assert cost.type == value.type == "bar"
+    from portfolio_app.market.history import HistoryResult
+    comparison = HistoryResult((DAY,), (800,), "EUR", "fresh")
+    chart = holdings_figure(current, "EUR", entry=today.day, comparison=comparison)
+    value, cost, prior = chart.data
+    assert prior.line.dash == "dash" and prior.y == (800,)
+    assert prior.customdata is None and "Gain" not in prior.hovertemplate
+    assert chart.layout.shapes[0].x0 == today.day == chart.layout.annotations[0].x
+    assert cost.type == value.type == "scatter" and cost.x == value.x == (today.day,)
     assert cost.y == (900,) and value.y == (950,)
     assert current[0].contribution == 50 and today.mark is None
     # A missing execution rate never becomes zero cost.
     missing = _current_endpoint([today], (-180, float("nan")))
     assert missing[0].invested is None and missing[0].contribution is None
-    assert len(holdings_figure(missing, "EUR").data) == 1
+    assert holdings_figure(missing, "EUR").data[1].y == (None,)
     assert holdings_figure(missing, "EUR").data[0].y == (-180,)
 
 

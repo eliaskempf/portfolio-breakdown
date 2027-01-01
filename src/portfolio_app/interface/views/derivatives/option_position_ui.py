@@ -106,7 +106,7 @@ def _remember_chart(directory, strategy_id, mode_key, modes):
             st.warning(tr(str(exc)))
 
 
-def _position_points(directory, journal, strategy, marks, currency, period):
+def _position_points(directory, journal, strategy, marks, currency, period, current):
     from portfolio_app.interface.views.history.history_ui import (
         prepared_history_calculation,
     )
@@ -115,8 +115,11 @@ def _position_points(directory, journal, strategy, marks, currency, period):
     store, revision = observation_snapshot(directory)
     calculation = prepared_history_calculation(directory, journal, store, revision, target=currency)
     history = OptionHistory(journal, store, strategy.id, currency, current=marks, calculation=calculation)
-    start = period_start(period, today, date.fromisoformat(history.events[0].date))
-    return history.position_points(today.isoformat(), start.isoformat())
+    opening = history.events[0]
+    legs = tuple((history.series[f.contract_id], f.quantity) for f in opening.fills)
+    start = period_start(period, today, date.min).isoformat()
+    points = history.position_points(today.isoformat(), start)
+    return _current_endpoint(points, current), opening.date, legs, start
 
 
 def _has_history(points):
@@ -154,7 +157,7 @@ def _charts(directory, journal, strategy, result, marks, currency, key, *, onlin
         modes.append("Payoff")
 
     mode_key = key + "mode"
-    points = None
+    prepared = None
     if st.session_state.get(mode_key) not in modes:
         try:
             saved = load_preferences(directory).option_charts.get(strategy.id)
@@ -164,8 +167,8 @@ def _charts(directory, journal, strategy, result, marks, currency, key, *, onlin
         if saved in modes:
             initial = saved
         elif groups:
-            points = _current_endpoint(_position_points(directory, journal, strategy, marks, currency, "1Y"), current)
-            initial = "Holdings" if _has_history(points) else "Underlying"
+            prepared = _position_points(directory, journal, strategy, marks, currency, "1Y", current)
+            initial = "Holdings" if _has_history(prepared[0]) else "Underlying"
         else:
             initial = "Holdings"
         st.session_state[mode_key] = initial
@@ -249,29 +252,59 @@ def _charts(directory, journal, strategy, result, marks, currency, key, *, onlin
             ),
         )
     else:
-        period = st.session_state.get(key + "period", "1Y")
-        if points is None or period != "1Y":
-            points = _current_endpoint(_position_points(directory, journal, strategy, marks, currency, period), current)
-        if len(points) > 1 or period != "1Y":
-            st.segmented_control(
-                tr("Period"),
-                PERIODS,
-                default="1Y",
-                required=True,
-                key=key + "period",
-                label_visibility="collapsed",
-            )
-        if not any(p.mark is not None or p.invested is not None for p in points):
-            st.caption(tr("No position values or invested capital available for this period."))
+        period = st.segmented_control(
+            tr("Period"), PERIODS, default="1Y", required=True,
+            key=key + "period", label_visibility="collapsed",
+        )
+        if prepared is None or period != "1Y":
+            prepared = _position_points(directory, journal, strategy, marks, currency, period, current)
+        points, entry, opening, start = prepared
+        if online and start < entry and all(c.provider_symbol for c, _ in opening):
+            _holdings_with_comparison(directory, strategy, key, points, currency, period, opening, start, entry)
+        else:
+            _show_holdings(points, currency, entry)
+
+
+def _show_holdings(points, currency, entry, comparison=None):
+    if not any(p.mark is not None or p.invested is not None for p in points) and not (
+        comparison and comparison.prices
+    ):
+        st.caption(tr("No position values or invested capital available for this period."))
+        return
+    figure = holdings_figure(points, currency, entry=entry, comparison=comparison)
+    st.plotly_chart(figure, width="stretch", config=chart_config())
+    if any(p.mark is None or p.invested is None for p in points):
+        st.caption(tr("Gaps indicate missing prices or exchange rates."))
+
+
+def _holdings_with_comparison(directory, strategy, key, points, currency, period, opening, start, entry):
+    from portfolio_app.derivatives.option_price_history import before_entry
+    from portfolio_app.interface.shared.background_ui import status_fragment
+    from portfolio_app.market.market_data import history_for
+
+    active = _position_view_guard(strategy.performance_id, include_view=False)
+    service = history_for(directory)
+
+    # A background update only redraws the plot. Never replay the ledger while polling quotes.
+    @status_fragment()
+    def draw(poll):
+        if (not active() or st.session_state.get(key + "tab", "Charts") != "Charts"
+                or st.session_state.get(key + "mode") != "Holdings"
+                or st.session_state.get(key + "period") != period):
             return
-        st.plotly_chart(holdings_figure(points, currency), width="stretch", config=chart_config())
-        if len(points) == 1:
-            point = points[0]
-            day = display_date(date.fromisoformat(point.day))
-            gain = money(point.contribution, currency=currency, signed=True)
-            st.caption(f"{day} · {tr('Gain')} {gain}")
-        if any(p.mark is None or p.invested is None for p in points):
-            st.caption(tr("Gaps indicate missing prices or exchange rates."))
+        comparison, pending = before_entry(service, opening, currency, period, start, entry)
+        _show_holdings(points, currency, entry, comparison)
+        if pending:
+            st.caption(tr("Loading market prices…"))
+            poll(1)
+        elif not comparison.prices:
+            st.caption(tr("No matching contract closes and exchange rates before entry in this period."))
+        elif comparison.status == "stale":
+            st.caption(tr("Showing saved contract prices."))
+        elif comparison.note:
+            st.caption(tr("Dates without historical FX are omitted."))
+
+    draw()
 
 
 def position_view(directory, title, strategy, result, valued, journal, marks, quotes, views, key, *, online):

@@ -51,3 +51,41 @@ def test_first_visit_schedules_each_contract_and_waits_for_both():
     source.waiting = False
     series, pending = service.snapshot('spread', '1Y')
     assert not pending and series.prices == (20., 20.)
+
+
+def test_entry_comparison_uses_full_size_and_dated_fx_before_entry_only():
+    from portfolio_app.derivatives.option_price_history import before_entry
+
+    class Source:
+        def snapshot(self, symbol, period):
+            requests.append((symbol, period))
+            return snapshots[symbol], False
+
+    fx = HistoryResult(("2025-01-03", "2025-01-07"), (.9, .8), "EUR", "fresh")
+    snapshots = {"SYNLOW": A, "SYNHIGH": B, "USDEUR=X": fx}
+    requests = []
+    args = (Source(), LEGS, "EUR", "3M")
+    series, pending = before_entry(*args, "2024-12-01", "2025-01-07")
+    assert not pending and series.dates == ("2025-01-03",)
+    assert series.prices == (3600,) and series.currency == "EUR"
+    assert requests == [(symbol, "6M") for symbol in snapshots]
+    series, _ = before_entry(*args, "2025-01-04", "2025-01-08")
+    assert series.dates == ("2025-01-07",) and series.prices == (3200,)
+    snapshots["USDEUR=X"] = replace(fx, dates=("2025-01-07",), prices=(.8,))
+    series, _ = before_entry(*args, "2025-01-01", "2025-01-08")
+    assert series.dates == ("2025-01-07",) and series.note
+    snapshots["SYNHIGH"] = HistoryResult()
+    assert not before_entry(*args, "2025-01-01", "2025-01-08")[0].prices
+
+
+def test_pre_entry_credit_uses_original_multipliers_and_no_unnecessary_fx():
+    from portfolio_app.derivatives.option_price_history import before_entry
+
+    class Source:
+        def snapshot(self, symbol, period):
+            assert period == "Max"
+            return {"SYNLOW": A, "SYNHIGH": B}[symbol], False
+
+    legs = ((LEGS[0][0], -2), (replace(LEGS[1][0], multiplier=10), 1))
+    result, _ = before_entry(Source(), legs, "USD", "All", "2024-01-01", "2025-01-08")
+    assert result.prices == (-6850, -6090)

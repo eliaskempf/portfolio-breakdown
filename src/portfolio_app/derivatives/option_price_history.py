@@ -1,10 +1,10 @@
-"""Indicative premiums of today's open option legs, independent of the trade ledger."""
+"""Exact-symbol market history for premiums and pre-entry comparisons."""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from math import fsum, gcd
 
 from portfolio_app.ledger.options import OptionSeries
-from portfolio_app.market.history import HistoryResult
+from portfolio_app.market.history import HistoryResult, convert_price_history
 from portfolio_app.market.market_data import BackgroundHistory
 
 
@@ -35,8 +35,12 @@ def premium_history(legs, histories):
     """Price a single ratio in quote units, never substituting another day's missing close."""
     if not legs or len(legs) != len(histories) or len({(c.currency, c.multiplier) for c, _ in legs}) != 1:
         raise ValueError("A combined premium requires matching currency and multiplier.")
-    currency = legs[0][0].currency
     units = gcd(*(quantity for _, quantity in legs))
+    return _matched_closes([(c, n // units) for c, n in legs], histories)
+
+
+def _matched_closes(legs, histories):
+    currency = legs[0][0].currency
     series = []
     for (contract, quantity), history in zip(legs, histories):
         if not history.prices or history.currency != currency:
@@ -44,7 +48,7 @@ def premium_history(legs, histories):
         # Provider timestamps are exchange-local. A UTC conversion can change the trading day.
         series.append(
             {
-                stamp[:10]: price * (quantity // units)
+                stamp[:10]: price * quantity
                 for stamp, price in zip(history.dates, history.prices)
                 if stamp[:10] <= contract.expiry
             }
@@ -61,3 +65,26 @@ def premium_history(legs, histories):
         fetched_at=min(item.fetched_at for item in histories),
         note="Showing saved contract prices." if stale else "",
     )
+
+
+def before_entry(service, legs, target, period, start, entry):
+    """Value the opening quantities at same-day closes, outside the return calculation."""
+    source = legs[0][0].currency
+    fx = sorted({source, target} - {"EUR"}) if source != target else []
+    symbols = [c.provider_symbol for c, _ in legs] + [f"{unit}EUR=X" for unit in fx]
+    window = {"3M": "6M", "YTD": "1Y", "3Y": "5Y", "All": "Max"}.get(period, period)
+    readings = {symbol: service.snapshot(symbol, window) for symbol in dict.fromkeys(symbols)}
+    pending = any(checking for _, checking in readings.values())
+    native = _matched_closes(
+        [(c, n * c.multiplier) for c, n in legs],
+        [readings[c.provider_symbol][0] for c, _ in legs],
+    )
+    if not native.prices:
+        return native, pending
+    pairs = [(d, v) for d, v in zip(native.dates, native.prices) if start <= d < entry]
+    if not pairs:
+        return HistoryResult(), pending
+    native = replace(native, dates=tuple(d for d, _ in pairs), prices=tuple(v for _, v in pairs))
+    rates = {unit: readings[f"{unit}EUR=X"][0] for unit in fx}
+    converted = convert_price_history(native, target, rates)
+    return replace(converted, dates=tuple(d[:10] for d in converted.dates)), pending

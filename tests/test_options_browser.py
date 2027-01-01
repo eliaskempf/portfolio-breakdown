@@ -284,7 +284,8 @@ def exercise_options(page, root):
     settle(page)
     playwright.expect(plot).to_have_count(1)
     assert plot.evaluate("p => p.data.map(t => [t.type,t.name,t.y[0]])") == [
-        ['bar', 'Invested capital', 1800], ['bar', 'Position value', 2880]]
+        ['scatter', 'Position value', 2880], ['scatter', 'Invested capital', 1800]]
+    assert plot.evaluate('p => p.layout.shapes[0].x0 === p.data[0].x[0]')
     playwright.expect(dialog).not_to_contain_text('Max profit')
     playwright.expect(dialog).not_to_contain_text('Realized')
     dialog.get_by_role('radio', name='Payoff', exact=True).click()

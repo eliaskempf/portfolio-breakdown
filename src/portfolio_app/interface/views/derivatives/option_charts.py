@@ -54,10 +54,8 @@ def add_trade_markers(figure, trades):
     )
 
 
-def holdings_figure(points, currency):
-    """The difference between position value and net outlay is lifetime trade gain."""
-    if len(points) == 1:
-        return _holdings_snapshot(points[0], currency)
+def holdings_figure(points, currency, *, entry=None, comparison=None):
+    """Only the owned series carries invested capital and lifetime gain."""
     dates = [p.day for p in points]
     values = [float(p.mark) if p.mark is not None else None for p in points]
     outlay = [float(p.invested) if p.invested is not None else None for p in points]
@@ -78,35 +76,29 @@ def holdings_figure(points, currency):
         y=outlay,
         mode="lines+markers" if sum(v is not None for v in outlay) == 1 else "lines",
         name=tr("Invested capital"),
+        marker=dict(size=10, symbol="diamond-open"),
         connectgaps=False,
         line=dict(shape="hv", color=PALETTE[2], width=2, dash="dot"),
     )
+    if comparison and comparison.prices:
+        plot.add_scatter(
+            x=comparison.dates, y=comparison.prices, mode="lines+markers",
+            name=tr("Before entry · hypothetical"),
+            line=dict(color=PALETTE[0], width=2, dash="dash"),
+            marker_size=3 if len(comparison.prices) > 1 else 7, opacity=0.75,
+        )
+    if entry and dates[0] <= entry <= dates[-1]:
+        plot.add_shape(type="line", x0=entry, x1=entry, y0=0, y1=1, yref="paper",
+                       line=dict(color=PALETTE[3], dash="dot", width=1.5), layer="below")
+        plot.add_annotation(x=entry, y=1, yref="paper", showarrow=False,
+                            text=tr("Entry") + " · " + display_date(date.fromisoformat(entry)),
+                            xanchor="right" if comparison and comparison.prices else "left",
+                            yanchor="bottom", font=dict(size=12))
     money_history_axes(plot, currency)
     plot.data[0].hovertemplate = plot.data[0].hovertemplate.replace(
         "<extra>", "<br>" + escape(tr("Gain")) + ": %{customdata}<extra>"
     )
     plot.update_layout(
-        height=340, margin=dict(t=12, b=0, l=0, r=0), legend=dict(orientation="h", yanchor="top", y=-0.14)
+        height=340, margin=dict(t=28, b=0, l=0, r=0), legend=dict(orientation="h", yanchor="top", y=-0.14)
     )
     return chart_hover(plot)
-
-
-def _holdings_snapshot(point, currency):
-    """Compare signed amounts on the only available day without implying a trend."""
-    plot = style_figure(go.Figure())
-    for name, value, color in (
-        (tr("Invested capital"), point.invested, PALETTE[2]),
-        (tr("Position value"), point.mark, PALETTE[0]),
-    ):
-        if value is None:
-            continue
-        plot.add_bar(
-            x=[name], y=[float(value)], name=name, marker_color=color,
-            text=[money(value, currency=currency)], textposition="outside", cliponaxis=False,
-            hovertemplate="%{x}<br>%{text}<extra></extra>",
-        )
-    plot.update_layout(
-        height=250, showlegend=False, bargap=0.45, margin=dict(t=30, b=24, l=0, r=0),
-        yaxis=dict(rangemode="tozero", showticklabels=False, showgrid=False, zeroline=True),
-    )
-    return plot

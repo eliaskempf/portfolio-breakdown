@@ -16070,3 +16070,15 @@ msgstr "Keine bearbeitbaren Ausführungen."
 
 msgid "Gamma measures the change in delta for a one-unit price rise. Rho estimates the value change for a one percentage point rise in rates. Signs include long and short quantities."
 msgstr "Gamma zeigt die Änderung des Deltas bei einem Kursanstieg um eine Einheit. Rho schätzt die Wertänderung bei einem Zinsanstieg um einen Prozentpunkt. Die Vorzeichen berücksichtigen Long- und Short-Positionen."
+
+msgid "Before entry · hypothetical"
+msgstr "Vor Einstieg · hypothetisch"
+
+msgid "Entry"
+msgstr "Einstieg"
+
+msgid "No matching contract closes and exchange rates before entry in this period."
+msgstr "Für diesen Zeitraum liegen vor dem Einstieg keine passenden Kontraktschlusskurse und Wechselkurse vor."
+
+msgid "Dates without historical FX are omitted."
+msgstr "Tage ohne historischen Wechselkurs werden ausgelassen."
