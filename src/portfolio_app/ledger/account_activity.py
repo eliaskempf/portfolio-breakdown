@@ -148,7 +148,7 @@ def correct_entry(journal, identity, changes=None, *, reverse=False):
     if route := correction_route(journal, event):
         raise DataError(route)
     allowed = {'date', 'value_date', 'note', 'account_id', 'currency', 'position_id',
-               'quantity', 'price', 'amount', 'other_account_id', 'other_currency', 'other_amount'}
+               'quantity', 'price', 'execution_method', 'amount', 'other_account_id', 'other_currency', 'other_amount'}
     changes = changes or {}
     if set(changes) - allowed:
         raise DataError('Correction cannot change entry identity, type or provenance links.')

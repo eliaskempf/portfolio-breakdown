@@ -7,7 +7,9 @@ import pandas as pd
 import streamlit as st
 
 from portfolio_app.interface.shared.list_ui import ListColumn, frame_rows, render_list
+from portfolio_app.interface.views.derivatives.execution_ui import method_input, method_label
 from portfolio_app.interface.views.positions.position_list import list_context
+from portfolio_app.ledger.account_journal import event_fields
 from portfolio_app.ledger.account_activity import (
     AMOUNT_KINDS, CONTRACT_KINDS, activity_rows, correct_entry, correction_route,
     entry_context, entry_label, related_entries,
@@ -92,6 +94,8 @@ def render_transaction_detail(directory, journal, revision, event, *, key, retur
               on_click=_return_to_list, args=(key, prefix))
     st.markdown(tr('**Transaction details**'))
     st.text(entry_label(journal, event))
+    if event.execution_method:
+        st.caption(method_label(event.execution_method))
     links = [e for e in journal.events if e.id == event.replaces or e.replaces == event.id]
     for linked in links:
         st.caption(('Original: ' if linked.id == event.replaces else 'Reversal: ' if linked.kind == 'void' else 'Replacement: ')
@@ -102,7 +106,7 @@ def render_transaction_detail(directory, journal, revision, event, *, key, retur
     if event.other_account_id:
         st.caption('Destination: ' + accounts[event.other_account_id])
     with st.expander(tr('Entry provenance')):
-        st.json({k: str(v) if v is not None else None for k, v in asdict(event).items()})
+        st.json({k: str(v) if v is not None else None for k, v in event_fields(asdict(event)).items()})
     if route := correction_route(journal, event):
         with st.popover(tr('Correction unavailable')):
             st.write(route)
@@ -130,6 +134,9 @@ def render_transaction_detail(directory, journal, revision, event, *, key, retur
                       'other_currency': 'Received currency', 'other_amount': 'Received amount'}
             rows = [{'Field': label, 'Original': str(before[field]), 'Replacement': str(after[field])}
                     for field, label in labels.items() if before[field] != after[field]]
+            if event.execution_method != replacement.execution_method:
+                rows.append({'Field': tr('Execution method'), 'Original': method_label(event.execution_method),
+                             'Replacement': method_label(replacement.execution_method)})
             for field, label in [('account_id', 'Account'), ('other_account_id', 'Destination account')]:
                 if before[field] != after[field]:
                     rows.append({'Field': label, 'Original': accounts.get(before[field], ''), 'Replacement': accounts.get(after[field], '')})
@@ -178,7 +185,12 @@ def _correction_fields(journal, event, key):
         choices = [p.id for p in journal.positions if p.account_id == account]
         changes['position_id'] = st.selectbox(tr('Corrected contract'), choices, index=choices.index(event.position_id),
             format_func=lambda pid: entry_context(journal, replace(event, position_id=pid))[3], key=key+'position')
-        currency = next(c.currency for c in journal.contracts if c.id == next(p.contract_id for p in journal.positions if p.id == changes['position_id']))
+        target = next(p.contract_id for p in journal.positions if p.id == changes['position_id'])
+        contract = next(c for c in journal.contracts if c.id == target)
+        currency = contract.currency
+        if event.kind == 'trade':
+            changes['execution_method'] = method_input(contract, key+'method_'+target,
+                saved=event.execution_method if changes['position_id'] == event.position_id else None)
         changes['currency'] = currency if event.kind in CONTRACT_KINDS else st.text_input(
             tr('Corrected currency'), value=event.currency or currency, key=key+'currency').strip().upper()
     elif event.kind != 'receive':

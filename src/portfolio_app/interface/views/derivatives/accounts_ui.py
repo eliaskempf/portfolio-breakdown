@@ -9,9 +9,9 @@ import pandas as pd
 import streamlit as st
 from portfolio_app.interface.shared.display_names import position_names
 
-from portfolio_app.derivatives.derivative_market import product_label
+from portfolio_app.derivatives.derivative_market import next_maturity, product_label
+from portfolio_app.interface.views.derivatives.execution_ui import index_terms, method_input, method_label
 from portfolio_app.portfolio.holdings import DataError
-from portfolio_app.interface.shared.money import format_money
 from portfolio_app.interface.views.derivatives.future_entry_help import field_help
 
 
@@ -74,9 +74,9 @@ def _save_review(directory, journal, revision, candidate, key, *, holdings_revis
     if events:
         from portfolio_app.ledger.account_activity import ACTIONS, AMOUNT_KINDS
         contracts = {p.id: next(c for c in proposed.contracts if c.id == p.contract_id) for p in proposed.positions}
-        st.dataframe(pd.DataFrame([dict(Date=e.date, Action=ACTIONS.get(e.kind, e.kind),
+        st.dataframe(pd.DataFrame([dict(Date=e.date, Action=ACTIONS.get(e.kind, e.kind) + (' · ' + method_label(e.execution_method) if e.execution_method else ''),
             Contract=(contracts[e.position_id].product + ' ' + contracts[e.position_id].expiry) if e.position_id in contracts else '', Currency=e.currency,
-            Amount=str(e.amount) if e.kind in AMOUNT_KINDS else '', Quantity=e.quantity if e.kind in {'snapshot', 'trade'} else '',
+            Amount=str(e.amount) if e.kind in AMOUNT_KINDS else '', Quantity=str(e.quantity) if e.kind in {'snapshot', 'trade'} else '',
             Price=str(e.price or ''), Note=e.note) for e in events]), hide_index=True)
     from portfolio_app.interface.views.derivatives.investment_ui import investment_review_rows
     from portfolio_app.interface.views.derivatives.strategy_ui import strategy_review_rows
@@ -238,8 +238,14 @@ def render_future_entry(directory, snapshot, *, valued=None, allocation=None, st
     fill = price_box.text_input(price_label, key=key+'price', help=field_help(price_label))
     fees_text = fees_box.text_input(fees_label, value='0', key=key+'fees', help=field_help(fees_label))
 
+    method = ''
     if spec:
-        st.caption(format_message('{currency} {multiplier} per point', currency=currency, multiplier=spec.multiplier))
+        terms = format_message('{currency} {multiplier} per point', currency=currency, multiplier=spec.multiplier)
+        if spec.index_code:
+            terms += ' · ' + index_terms(spec)
+        st.caption(terms)
+        if mode == 'New opening trade':
+            method = method_input(spec, key+'method')
     if strategy:
         category_box, proxy_box = st.columns(2)
     else:
@@ -308,7 +314,8 @@ def render_future_entry(directory, snapshot, *, valued=None, allocation=None, st
         candidate = ledger.add_contract(candidate, contract)
         candidate = ledger.add_position(candidate, ledger.PositionSpec(identity, account, contract.id, bucket, proxy))
         candidate = ledger.append_event(candidate, _event(candidate, 'trade' if mode == 'New opening trade' else 'snapshot', day,
-            account_id=account, currency=contract.currency, position_id=identity, quantity=int(quantity), price=price))
+            account_id=account, currency=contract.currency, position_id=identity, quantity=int(quantity), price=price,
+            execution_method=method))
         if fees:
             candidate = ledger.append_event(candidate, _event(candidate, 'fee', day, account_id=account,
                 currency=contract.currency, amount=fees, position_id=identity))
@@ -478,7 +485,6 @@ def _claim_label(claim):
 
 def render_transaction(directory, journal, revision, *, position_ids=None, key_prefix=None):
     ledger = _imports()
-    from portfolio_app.derivatives.derivative_types import ContractSpec
     state = ledger.replay(journal)
     key = key_prefix or _key(directory)+'transaction_'
     choices = list(state.positions) if position_ids is None else list(position_ids)
@@ -525,6 +531,9 @@ def render_transaction(directory, journal, revision, *, position_ids=None, key_p
                 st.caption(tr('Optional payment entered by you; no tax calculation or liability estimate.'))
         else:
             price_label = 'Settlement price' if action in {'Record settlement', 'Final settlement / expiry'} else 'Execution price'
+            method = (method_input(contract, key+'method_'+identity,
+                                   label=tr('Closing execution method') if action == 'Roll position' else None)
+                      if price_label == 'Execution price' else '')
             price = _decimal_entry(price_label, key+'price', 'Enter price in points')
             if price is None:
                 return
@@ -532,7 +541,7 @@ def render_transaction(directory, journal, revision, *, position_ids=None, key_p
                 candidate = ledger.append_event(candidate, _event(candidate, 'settlement' if action == 'Record settlement' else 'final_settlement', day, price=price, **base))
             else:
                 quantity = -balance.quantity if action in {'Close position','Roll position'} else int(st.number_input(tr('Signed trade quantity'), value=1, step=1, key=key+'quantity'))
-                close_event = _event(candidate, 'trade', day, quantity=quantity, price=price, **base)
+                close_event = _event(candidate, 'trade', day, quantity=quantity, price=price, execution_method=method, **base)
                 if action != 'Roll position':
                     candidate = ledger.append_event(candidate, close_event)
                 if action == 'Roll position':
@@ -543,16 +552,17 @@ def render_transaction(directory, journal, revision, *, position_ids=None, key_p
                         return
                     if expiry.isoformat() <= contract.expiry:
                         raise DataError('Choose a new maturity later than the current contract.')
+                    new_method = method_input(contract, key+'next_method_'+identity, label=tr('Opening execution method'))
                     new_price = _decimal_entry('New contract execution price', key+'next_price', 'Enter price in points')
                     if new_price is None:
                         return
                     new_quantity = int(st.number_input(tr('New signed contracts'), value=balance.quantity, step=1, key=key+'next_quantity'))
-                    next_contract = replace(contract, expiry=expiry.isoformat(), last_trade_date='', final_settlement_date='')
+                    next_contract = next_maturity(contract, expiry.isoformat())
                     next_id = st.session_state.setdefault(key+'next_position_id_' + identity + '_' + expiry.isoformat(), uuid4().hex)
                     candidate = ledger.add_contract(candidate, next_contract)
                     candidate = ledger.add_position(candidate, ledger.PositionSpec(next_id, account, next_contract.id,
                         balance.spec.bucket_id, balance.spec.proxy_position_id, investment_id=balance.spec.investment_id))
-                    opening_event = _event(candidate, 'trade', day, account_id=account, currency=contract.currency, position_id=next_id, quantity=new_quantity, price=new_price)
+                    opening_event = _event(candidate, 'trade', day, account_id=account, currency=contract.currency, position_id=next_id, quantity=new_quantity, price=new_price, execution_method=new_method)
                     group = st.session_state.setdefault(key+'roll_group_' + identity + '_' + expiry.isoformat(), uuid4().hex)
                     candidate = ledger.roll(candidate, close=replace(close_event,group_id=group), opening=replace(opening_event,group_id=group,sequence=close_event.sequence+1))
                 fees = _money_input(f'Total transaction fees ({contract.currency})', key+'fees')

@@ -16859,3 +16859,30 @@ msgstr "Mehrere Kurse für dieselbe Option und dasselbe Datum."
 
 msgid "Price history changed. Review the import again."
 msgstr "Der Kursverlauf hat sich geändert. Prüfen Sie den Import erneut."
+
+msgid "Order book"
+msgstr "Orderbuch"
+
+msgid "T7 Trade Entry"
+msgstr "T7 Trade Entry"
+
+msgid "Not recorded"
+msgstr "Nicht erfasst"
+
+msgid "Execution method"
+msgstr "Ausführungsart"
+
+msgid "Opening execution method"
+msgstr "Ausführungsart bei Eröffnung"
+
+msgid "Closing execution method"
+msgstr "Ausführungsart beim Schließen"
+
+msgid "{method} · {tick} pt"
+msgstr "{method} · {tick} Pkt."
+
+msgid "{code} · {currency} net total return"
+msgstr "{code} · Nettogesamtrendite in {currency}"
+
+msgid "Choose the method on your trade confirmation. The increment applies to outright fills only."
+msgstr "Wählen Sie die Ausführungsart laut Abrechnung. Die Schrittweite gilt nur für einzelne Kontrakte."

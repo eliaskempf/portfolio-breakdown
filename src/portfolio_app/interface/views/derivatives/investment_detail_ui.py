@@ -13,7 +13,8 @@ from portfolio_app.interface.views.derivatives.accounts_ui import _event, _key, 
 from portfolio_app.interface.shared.command_menu import command_menu
 from portfolio_app.interface.shared.currency_display import reporting_currency
 from portfolio_app.derivatives.futures_investments import investment_positions
-from portfolio_app.derivatives.derivative_market import investment_label, recorded_product
+from portfolio_app.derivatives.derivative_market import investment_label, next_maturity, recorded_product
+from portfolio_app.interface.views.derivatives.execution_ui import index_terms, method_input
 from portfolio_app.portfolio.holdings import DataError
 from portfolio_app.derivatives.investment_history import contract_fees, pnl_breakdown, roll_fees, settlement_history
 from portfolio_app.interface.shared.money import format_money
@@ -22,7 +23,8 @@ from portfolio_app.interface.shared.presentation import performance_metric
 
 def _terms(contract):
     if product := recorded_product(contract):
-        return f'Eurex · {product.as_of}'
+        label = f'Eurex · {product.as_of}'
+        return label + ' · ' + index_terms(product) if product.index_code else label
     if contract.source == 'Manual specification':
         return tr('Manual specification')
     return tr('Other or unknown')
@@ -94,27 +96,28 @@ def render_roll(directory, journal, revision, members, *, key):
     when, quantity = st.columns(2)
     day = when.date_input(tr('Roll date'), value=date.today(), max_value=date.today(), key=key+'date')
     count = quantity.number_input(tr('Contracts to roll'), min_value=1, max_value=abs(balance.quantity),
-        value=abs(balance.quantity), step=1, key=key+'quantity')
+        value=abs(balance.quantity), step=1, key=key+'quantity',
+        help=tr('The same quantity and direction opens in the new maturity. The expiry price gap is not an immediate gain or loss. '
+                'Your investment, allocated capital and accumulated P&L remain together.'))
     left, right = st.columns(2)
     with left:
         st.markdown(tr('**1. Close the current contract**'))
         st.caption(format_message('{product} · {expiry} · {currency} {multiplier} per point',
             product=contract.product, expiry=contract.expiry, currency=contract.currency, multiplier=contract.multiplier))
+        closing_method = method_input(contract, key+'closing_method', label=tr('Closing execution method'))
         closing_text = st.text_input(tr('Closing execution price'), key=key+'close_price')
     with right:
         st.markdown(tr('**2. Open the new maturity**'))
         from portfolio_app.interface.views.derivatives.contract_maturity_ui import maturity_input
         expiry = maturity_input(contract.product if contract.exchange == 'EUREX' else None,
             label='New contract maturity', key=key+'expiry_', after=contract.expiry)
+        opening_method = method_input(contract, key+'opening_method', label=tr('Opening execution method'))
         opening_text = st.text_input(tr('Opening execution price'), key=key+'open_price')
     total, split = st.columns(2)
     fees_text = total.text_input(format_message('Total roll fees ({currency})', currency=contract.currency), value='0', key=key+'fees')
     close_text = split.text_input(format_message('Closing fees ({currency})', currency=contract.currency),
                                   placeholder=tr('Split equally'), key=key+'close_fees',
                                   help=tr('Leave blank to split the total equally. Any odd cent goes to the closing contract.'))
-    with st.expander(tr('How rolling is recorded')):
-        st.caption(tr('The same quantity and direction opens in the new maturity. The expiry price gap is not an immediate gain or loss. '
-            'Your investment, allocated capital and accumulated P&L remain together.'))
     value_day = day
     if st.checkbox(tr('Cash is posted on a later date'), key=key+'deferred'):
         value_day = st.date_input(tr('Cash value date'), value=day, min_value=day, key=key+'value_date')
@@ -128,7 +131,7 @@ def render_roll(directory, journal, revision, members, *, key):
         charges = roll_fees(fees_text, close_text.strip() or None)
         if expiry.isoformat() <= contract.expiry:
             raise DataError('Choose a new maturity later than the current contract.')
-        next_contract = replace(contract, expiry=expiry.isoformat(), last_trade_date='', final_settlement_date='')
+        next_contract = next_maturity(contract, expiry.isoformat())
         next_id = st.session_state.setdefault(key+'next_'+expiry.isoformat(), uuid4().hex)
         group = st.session_state.setdefault(key+'group_'+expiry.isoformat(), uuid4().hex)
         candidate = ledger.add_contract(journal, next_contract)
@@ -137,9 +140,9 @@ def render_roll(directory, journal, revision, members, *, key):
         base = dict(account_id=balance.spec.account_id, currency=contract.currency,
                     group_id=group, value_date=value_day.isoformat())
         close = _event(candidate, 'trade', day, position_id=identity, quantity=-signed, price=closing,
-                       note='Roll: close current maturity', **base)
+                       execution_method=closing_method, note='Roll: close current maturity', **base)
         new = _event(candidate, 'trade', day, position_id=next_id, quantity=signed, price=opening,
-                     note='Roll: open new maturity', **base)
+                     execution_method=opening_method, note='Roll: open new maturity', **base)
         fees = [replace(_event(candidate, 'fee', day, position_id=pid, amount=amount,
                                note=note, **base), sequence=close.sequence+offset)
                 for offset, (pid, amount, note) in enumerate(((identity, charges[0], 'Roll closing fees'),

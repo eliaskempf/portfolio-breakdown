@@ -37,7 +37,7 @@ def planning_listing(product, fetch=download):
     prices = {}
     for expiry, row in series.items():
         try:
-            prices[expiry] = float(_settlement_price(row, CATALOG[product].tick))
+            prices[expiry] = float(_settlement_price(row, CATALOG[product].price_precision))
         except (KeyError, ValueError, TypeError, InvalidOperation):
             prices[expiry] = None
     return Listing(product, day.isoformat(), prices)

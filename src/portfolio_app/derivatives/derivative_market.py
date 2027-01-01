@@ -12,9 +12,10 @@ from hashlib import sha256
 import json
 from pathlib import Path
 import re
-from types import MappingProxyType
 
-from portfolio_app.derivatives.eurex_products import INDEX_FUTURES
+from portfolio_app.derivatives.eurex_catalog import (
+    CATALOG, ProductDefinition as ProductDefinition, _known_product, recorded_product as recorded_product,
+)
 from portfolio_app.derivatives.derivative_types import ContractSpec, PriceObservation
 from portfolio_app.market.acquisition import Capability, Coverage, Failure, Result, Unavailable, fresh_request
 from portfolio_app.market.feeds import EUREX, public_feeds
@@ -30,49 +31,6 @@ class SettlementNotPublished(DataError):
 
 class SettlementUnavailable(DataError):
     """The requested historical date/contract has no available source row."""
-
-
-@dataclass(frozen=True)
-class ProductDefinition:
-    product: str
-    name: str
-    currency: str
-    multiplier: Decimal
-    tick: Decimal
-    return_convention: str
-    underlying: str
-    product_isin: str
-    source: str
-    statistics_id: str
-    as_of: str = '2026-10-11'
-
-
-def _product(code, name, currency, multiplier, tick, convention, underlying, isin, path, pid, *, as_of='2026-10-11'):
-    return ProductDefinition(code, name, currency, Decimal(multiplier), Decimal(tick),
-                             convention, underlying, isin, 'https://www.eurex.com/ex-en/markets/idx/' + path, pid, as_of)
-
-
-# Public product metadata, verified against Eurex specifications. MSCI multipliers
-# and ticks also appear in the public MSCI specifications/vendor-codes workbook.
-CATALOG = MappingProxyType({p.product: p for p in (
-    _product('FMWN', 'MSCI World EUR', 'EUR', '100', '.05', 'net', 'MSCI World', 'DE000A11Q364',
-             'msci/regional/MSCI-World-Index-Futures-in-EUR-254542', '33934'),
-    _product('FMWO', 'MSCI World USD', 'USD', '10', '1', 'net', 'MSCI World', 'DE000A1RRXJ7',
-             'msci/regional/MSCI-World-Index-Futures-in-USD-254552', '33938'),
-    _product('FMWB', 'MSCI World GBP', 'GBP', '5', '1', 'net', 'MSCI World', 'DE000A2RPLX5',
-             'msci/regional/MSCI-World-Index-Futures-in-GBP-1525872', '1525870'),
-    _product('FESX', 'EURO STOXX 50', 'EUR', '10', '1', 'price', 'EURO STOXX 50', 'DE0009652388',
-             'stx/euro-stoxx-50-derivatives/products/EURO-STOXX-50-Index-Futures-160088', '34652'),
-    _product('FTUK', 'FTSE 100', 'GBP', '10', '.5', 'price', 'FTSE 100', 'DE000A2QNKH7',
-             'ftse/ftse-100/ftse-100-derivatives/FTSE-100-Index-Futures-2593794', '2593794'),
-    _product('FDAX', 'DAX', 'EUR', '25', '1', 'gross', 'DAX', 'DE0008469594',
-             'dax/DAX-Futures-139902', '34642'),
-    _product('FDXM', 'Mini-DAX', 'EUR', '5', '1', 'gross', 'DAX', 'DE000A160WT6',
-             'dax/Mini-DAX-Futures-34666', '34666'),
-    _product('FDXS', 'Micro-DAX', 'EUR', '1', '1', 'gross', 'DAX', 'DE000A2QNFN5',
-             'dax/Micro-DAX-Futures-2615492', '2615492'),
-    *(_product(*row, as_of='2026-12-24') for row in INDEX_FUTURES),
-)})
 
 
 def product_label(code, *, listed=True):
@@ -116,6 +74,15 @@ def make_contract(product, expiry, *, last_trade_date='', final_settlement_date=
                         last_trade_date=last_trade_date or maturity,
                         final_settlement_date=final_settlement_date,
                         return_convention=spec.return_convention)
+
+
+def next_maturity(contract, expiry):
+    """Use current verified terms on a new FTAW maturity, without rewriting the previous one."""
+    from dataclasses import replace
+    from portfolio_app.derivatives.eurex_catalog import execution_terms
+    if execution_terms(contract):
+        return make_contract(contract.product, expiry)
+    return replace(contract, expiry=expiry, last_trade_date='', final_settlement_date='')
 
 
 def manual_contract(product, expiry, currency, multiplier, tick, **metadata):
@@ -258,26 +225,6 @@ def statistics(product, day, fetch=download):
     return result
 
 
-def _known_product(contract):
-    product = CATALOG.get(contract.product)
-    if (product is None or contract.exchange != 'EUREX' or contract.currency != product.currency
-            or contract.multiplier != product.multiplier or contract.tick != product.tick
-            or contract.return_convention != product.return_convention):
-        raise DataError('Automatic data requires a matching verified contract specification. Use manual entry.')
-    return product
-
-
-def recorded_product(contract: ContractSpec) -> ProductDefinition | None:
-    """Attribute saved terms only when their original source and review date match."""
-    try:
-        product = _known_product(contract)
-    except DataError:
-        return None
-    if contract.source == product.source and contract.as_of == product.as_of:
-        return product
-    return None
-
-
 def _settlement_price(row, tick):
     price = Decimal(str(row['dSettle']))
     if not price.is_finite() or price <= 0:
@@ -298,7 +245,7 @@ def parse_settlement(raw, contract, business_date, *, source, observed_at=None):
                 if r.get('contractType') == 'M' and r.get('date') == _day(contract.expiry).strftime('%Y%m%d')]
         if len(rows) != 1:
             raise ValueError('Exact maturity is missing or ambiguous')
-        price = _settlement_price(rows[0], contract.tick)
+        price = _settlement_price(rows[0], product.price_precision)
         return PriceObservation(contract_id=contract.id, date=day.isoformat(), price=price,
                                 kind='daily_settlement', source=source,
                                 observed_at=observed_at or datetime.now(timezone.utc).isoformat())

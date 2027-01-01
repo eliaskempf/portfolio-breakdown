@@ -32,7 +32,8 @@ def _basis_events(journal, position_id):
 
 
 def _fingerprint(events):
-    content = json.dumps([asdict(e) for e in events], default=str, sort_keys=True, separators=(',', ':'))
+    from portfolio_app.ledger.account_journal import event_fields
+    content = json.dumps([event_fields(asdict(e)) for e in events], default=str, sort_keys=True, separators=(',', ':'))
     return sha256(content.encode()).hexdigest()
 
 

@@ -338,3 +338,30 @@ def test_contract_alert_opens_the_selected_contract_account(tmp_path):
     alert.click().run()
     assert by_label(app.selectbox, 'Monitored account').value == 'second'
     assert not app.exception and load_journal(tmp_path)[0] == journal
+
+
+def test_ftaw_method_and_review_before_posting(tmp_path, monkeypatch):
+    from portfolio_app.derivatives.derivative_market import make_contract
+    from portfolio_app.interface.views.derivatives import contract_maturity_ui
+
+    monkeypatch.setattr(contract_maturity_ui, 'listed_contracts', lambda code: (make_contract(code, '2099-03-20'),))
+    invented(tmp_path)
+    app = launch_actual(tmp_path)
+    activate(app, 'Positions')
+    by_label(app.button, 'Add position').click().run()
+    by_label(app.get('button_group'), 'Position type').set_value('Future').run()
+    by_label(app.selectbox, 'Futures product').set_value('FTAW').run()
+    by_label(app.selectbox, 'Exact contract maturity').select_index(0).run()
+    assert any('TAWNT01U' in caption.value for caption in app.caption)
+    assert by_label(app.get('button_group'), 'Execution method').value == 'order_book'
+    by_label(app.text_input, 'Account name').set_value('Invented futures account').run()
+    by_label(app.text_input, 'Fill price').set_value('1000.01').run()
+    assert any('tick of 0.5' in message.value for message in app.info)
+    assert not any(b.label == 'Save reviewed changes' for b in app.button)
+    by_label(app.get('button_group'), 'Execution method').set_value('trade_entry').run()
+    by_label(app.button, 'Review changes').click().run()
+    assert any('T7 Trade Entry' in str(frame.value) for frame in app.dataframe)
+    by_label(app.button, 'Save reviewed changes').click().run()
+    assert not app.exception
+    saved, _ = load_journal(tmp_path)
+    assert [event.execution_method for event in saved.events if event.kind == 'trade'] == ['trade_entry']

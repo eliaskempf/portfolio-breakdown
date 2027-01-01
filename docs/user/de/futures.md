@@ -20,6 +20,8 @@ Bei entsprechender Konfiguration kann ein ETF die Zusammensetzung des Basiswerts
 
 Bei einer neuen Eröffnung geben Sie den tatsächlichen Ausführungskurs, die Gebühren und eine ganzzahlige Kontraktzahl mit Vorzeichen ein. Bei einem bereits offenen Kontrakt benötigen Sie den letzten Abrechnungskurs und das vorhandene Guthaben am Stichtag. Frühere Abrechnungen sind in diesem Guthaben bereits enthalten. Wählen Sie die genaue Fälligkeit anhand Ihrer Abrechnung. Ein Produktkürzel allein bezeichnet bei Futures keine eindeutige Laufzeit.
 
+Bei **FTAW** (FTSE All-World Net Total Return in USD, TAWNT01U) wählen Sie die Ausführungsart laut Abrechnung. Ein Punkt entspricht 10 USD pro Kontrakt. Für Einzelabschlüsse im **Orderbuch** beträgt die Schrittweite 0,5 Punkte (5 USD), bei **T7 Trade Entry** 0,01 Punkte (0,10 USD). Prüfen Sie beim Rollen mit zwei Einzelabschlüssen beide Ausführungen getrennt. Abrechnungskurse behalten ihre gemeldete Genauigkeit. Frühere Geschäfte behalten die gespeicherten Konditionen. Eine unbekannte Ausführungsart wird bei der Korrektur als **Nicht erfasst** angezeigt.
+
 Ein vorhandenes Konto beginnt mit seinem bekannten Saldo. Für ein tatsächlich neu finanziertes Konto können Sie den bestätigten Anfang bei null und die erste Einzahlung getrennt erfassen. Der Einzahlungstag muss spätestens auf den Handelstag fallen. Stammen die Mittel aus einem anderen mitgeführten Konto, verwenden Sie eine Umbuchung. Geben Sie den Geldbestand an. Der vom Broker ausgewiesene Nettoliquidationswert kann zusätzlich offene Positionen enthalten.
 
 ## Gebundenes Kapital und Rendite

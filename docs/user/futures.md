@@ -18,6 +18,14 @@ only later listed maturities. **Historical / manual maturity…** permits an exp
 or otherwise unlisted exact contract; verify that date from your trade records.
 If the listing source is unavailable, only the explicit manual option is offered.
 
+For **FTAW** (FTSE All-World Net Total Return in USD, TAWNT01U), check the
+execution method on your confirmation. Each point is worth USD 10 per contract.
+An outright **Order book** fill moves in steps of 0.5 points (USD 5).
+**T7 Trade Entry** allows steps of 0.01 points (USD 0.10). For a roll with
+two outright fills, check each leg separately. Settlement prices keep their
+reported precision. Older trades retain their recorded terms and can show
+**Not recorded** when the execution method is unknown.
+
 Select an account or create one. If its cash already appears in Holdings, choose
 **Adopt existing cash**: the account balance replaces that holding's contribution
 instead of creating another asset. Otherwise enter cash that is not already

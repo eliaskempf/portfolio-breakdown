@@ -21,6 +21,7 @@ import json
 from pathlib import Path
 from typing import Iterable, Sequence
 
+from portfolio_app.derivatives.eurex_catalog import execution_tick, same_listed_maturity
 from portfolio_app.derivatives.derivative_types import (
     ContractSpec, ZERO, currency, decimal, identifier, iso_date, money,
 )
@@ -95,14 +96,14 @@ class InvestmentSpec:
     allocated_capital: Decimal
 
     def __post_init__(self):
-        for field in ('id', 'name', 'account_id'):
-            identifier(getattr(self, field), field)
+        for attribute in ('id', 'name', 'account_id'):
+            identifier(getattr(self, attribute), attribute)
         currency(self.currency)
-        for field in ('reference_capital', 'allocated_capital'):
-            value = money(getattr(self, field))
+        for attribute in ('reference_capital', 'allocated_capital'):
+            value = money(getattr(self, attribute))
             if value < 0:
                 raise DataError('Allocated and reference capital must be nonnegative.')
-            object.__setattr__(self, field, value)
+            object.__setattr__(self, attribute, value)
 
 
 @dataclass(frozen=True)
@@ -179,8 +180,11 @@ class Event:
     collateral_id: str = ''
     holding_id: str = ''
     haircut: Decimal = ZERO
+    execution_method: str = ''
 
     def __post_init__(self):
+        if self.execution_method not in ('', 'order_book', 'trade_entry') or (self.execution_method and self.kind != 'trade'):
+            raise DataError('Invalid futures execution method.')
         identifier(self.id); iso_date(self.date)
         if self.date > date.today().isoformat():
             raise DataError('Actual journal events cannot be future dated.')
@@ -702,8 +706,10 @@ def _replay_states(journal, *, as_of=None, _security_postings=None, snapshots=Fa
                     raise DataError('A snapshot or trade needs nonzero signed contracts.')
                 if event.kind == 'trade' and event.date > (p.contract.last_trade_date or p.contract.expiry):
                     raise DataError('Cannot trade after the contract last trading date.')
-                if event.kind == 'trade' and event.price % p.contract.tick:
-                    raise DataError('Execution price must align with the contract tick.')
+                if event.kind == 'trade':
+                    tick = execution_tick(p.contract, event.execution_method)
+                    if event.price % tick:
+                        raise DataError(f'Execution price must align with the contract tick of {tick} points.')
                 if event.kind == 'snapshot':
                     if p.spec.id in started_positions:
                         raise DataError('A snapshot must be the first event for its position.')
@@ -916,6 +922,8 @@ def add_account(journal, account):
 
 
 def add_contract(journal, contract):
+    if any(same_listed_maturity(saved, contract) for saved in journal.contracts):
+        return journal
     return _add(journal, 'contracts', contract)
 
 
@@ -953,8 +961,17 @@ def roll(journal, *, close: Event, opening: Event, charges: Iterable[Event] = ()
     return append_events(journal, (close, opening, *charges))
 
 
+def event_fields(fields):
+    """Omit the optional method on legacy events, including in bound-mark fingerprints."""
+    if not fields['execution_method']:
+        del fields['execution_method']
+    return fields
+
+
 def journal_to_dict(journal):
     result = asdict(journal)
+    for fields in result['events']:
+        event_fields(fields)
     for account in result['accounts']:
         if not account['cash_type']:
             for field in ('cash_type', 'denomination', 'bucket_id', 'maturity'):
