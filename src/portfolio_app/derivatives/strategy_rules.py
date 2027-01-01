@@ -14,18 +14,29 @@ class Minimum:
     direction: str
     minimum: int
     rule: Rule
+    origins: dict[str, int] | None = None
 
     def accepts(self, quantities):
         return all(k in quantities for k in self.weights) and sum(
-            w * units(quantities[k], self.direction) for k, w in self.weights.items()
+            w * units(quantities[k] - (self.origins[k] if self.origins else 0), self.direction) for k, w in self.weights.items()
         ) >= self.minimum
 
 
-def active_limits(rules, trigger, notionals):
+def active_rules(rules, trigger):
     for rule in rules:
         if rule.condition == '>' and trigger <= cents(rule.threshold):
             continue
         if rule.condition == '>=' and trigger < cents(rule.threshold):
+            continue
+        yield rule
+
+
+def quantity_limits(rules, notionals, holdings):
+    for rule in rules:
+        if rule.kind == 'improvement':
+            continue  # Requires final funded leverage.
+        if rule.kind == 'turnover':
+            yield Minimum(dict.fromkeys(holdings, -1), 'gross', -rule.maximum, rule, holdings)
             continue
         if rule.kind == 'quantity':
             yield Minimum(dict.fromkeys(rule.products, 1), rule.direction, rule.minimum, rule)
@@ -35,24 +46,30 @@ def active_limits(rules, trigger, notionals):
             yield Minimum({primary: 1, **dict.fromkeys(others, -rule.minimum)}, 'long', 0, rule)
             continue
 
-        # A zero denominator cannot meet a positive share. Use integer cents
-        # and cross multiplication to preserve equality even at fractional %.
-        yield Minimum({primary: notionals.get(primary, 0)}, 'long', 1, rule)
-        numerator, denominator = Decimal(str(rule.minimum)).as_integer_ratio()
+        # Integer cross multiplication preserves equality at fractional percentages.
+        # An empty group meets a cap but cannot meet a positive minimum.
+        if rule.kind == 'share':
+            yield Minimum({primary: notionals.get(primary, 0)}, 'long', 1, rule)
+        percent = rule.minimum if rule.kind == 'share' else rule.maximum
+        numerator, denominator = Decimal(str(percent)).as_integer_ratio()
         weights = {k: -numerator * notionals.get(k, 0) for k in others}
         weights[primary] = (100 * denominator - numerator) * notionals.get(primary, 0)
+        if rule.kind == 'max_share':
+            weights = {k: -w for k, w in weights.items()}
         yield Minimum(weights, 'long', 0, rule)
 
 
 def _allowed(values, terms, slack):
     """Project the remaining requirements onto one ascending signed range."""
     start, stop, absolute = 0, len(values), 0
-    for i, weight, direction, best in terms:
+    for i, weight, direction, best, origin in terms:
         needed = best - slack[i]
         if weight < 0:
-            # Only long quantities on the other side of a relative rule
-            # carry negative weights. More contracts consume the surplus.
-            stop = bisect_right(values, needed // weight, start, stop)
+            # Turnover bounds the change in either direction around the holding.
+            cap = needed // weight
+            if direction == 'gross':
+                start = bisect_left(values, origin - cap, start, stop)
+            stop = bisect_right(values, origin + cap, start, stop)
             continue
         if needed <= 0:
             continue
@@ -83,9 +100,17 @@ def combinations(ranges, limits, expired):
             if key not in ranges:
                 return
             values = ranges[key]
-            best = max(weight * units(q, limit.direction) for q in (values[0], values[-1]))
+            origin = 0
+            if limit.origins:
+                # The closest allowed quantity can be inside the range or across
+                # a minimum-size gap. A fixed target may consume budget up front.
+                origin = limit.origins[key]
+                pos = bisect_left(values, origin)
+                best = -min(abs(q - origin) for q in values[max(0, pos-1):pos+1])
+            else:
+                best = max(weight * units(q, limit.direction) for q in (values[0], values[-1]))
             surplus += best
-            terms.setdefault(key, []).append((i, weight, limit.direction, best))
+            terms.setdefault(key, []).append((i, weight, limit.direction, best, origin))
         if surplus < 0:
             return
         slack.append(surplus)
@@ -112,10 +137,10 @@ def combinations(ranges, limits, expired):
             if expired():
                 return
             current[index] = q
-            for i, weight, direction, best in costs:
-                slack[i] -= best - weight * units(q, direction)
+            for i, weight, direction, best, origin in costs:
+                slack[i] -= best - weight * units(q - origin, direction)
             yield from visit(depth + 1)
-            for i, weight, direction, best in costs:
-                slack[i] += best - weight * units(q, direction)
+            for i, weight, direction, best, origin in costs:
+                slack[i] += best - weight * units(q - origin, direction)
 
     yield from visit(0)

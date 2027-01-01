@@ -92,6 +92,60 @@ def test_german_share_rule_and_return_to_contracts(futures_page):
     settle(page)
     assert load_policy(root)[0].rules == (Rule((pid, 'other'), 50, kind='share'),)
     page.get_by_text('50 % des Long-Exposures', exact=False).first.wait_for()
+    page.get_by_role('button', name='Regel hinzufügen', exact=True).click()
+    dialog.get_by_text('Maximaler Handelsumfang', exact=True).click()
+    dialog.get_by_role('spinbutton', name='Höchstzahl gehandelter Kontrakte').fill('0')
+    dialog.get_by_text('Regel speichern', exact=True).click()
+    playwright.expect(dialog).to_have_count(0)
+    settle(page)
+    assert load_policy(root)[0].rules[-1] == Rule((), kind='turnover', maximum=0)
+    page.get_by_text('Gehandelte Kontrakte ≤ 0', exact=True).first.wait_for()
     page.get_by_role('radio', name='Kontrakte', exact=True).click()
     playwright.expect(page.get_by_role('button', name='Kontrakt hinzufügen')).to_be_visible()
     playwright.expect(page.locator('[data-testid=stException]')).to_have_count(0)
+
+
+def test_limits_on_share_contracts_and_improvement(futures_page):
+    page, root, journal, _ = futures_page
+    pid = journal.investments[0].id
+    other = Product('other', product='FXXP', listed=True, margin=300, multiplier=50, bucket='one')
+    reserve = Reserve(pid, (Band('2026-01-01', .2, .25),), (Product(pid, margin=500), other))
+    save_policy(root, Policy((reserve,), sizing='dynamic'), None)
+    select_tab(page, 'Rebalance')
+    select_tab(page, 'Targets')
+    page.get_by_text('Futures targets', exact=True).click()
+    page.get_by_text('Advanced rules', exact=True).click()
+    dialog = page.get_by_role('dialog')
+    add = page.get_by_role('button', name='Add rule', exact=True)
+    expect = playwright.expect
+    page.set_viewport_size({'width': 390, 'height': 820})
+    for label, field, value, summary in (
+        ('Maximum exposure share', 'Maximum share (%)', '35', '35% of long exposure'),
+        ('Maximum turnover', 'Maximum contracts traded', '4', 'Contracts traded ≤ 4'),
+        ('Minimum improvement', 'Minimum improvement (percentage points)', '0.5', 'Leverage improvement ≥ 0.5 pp'),
+    ):
+        add.click()
+        dialog.get_by_text(label, exact=True).click()
+        amount = dialog.get_by_role('spinbutton', name=field, exact=True)
+        amount.wait_for()
+        settle(page)
+        if label == 'Maximum exposure share':
+            dialog.locator('[data-testid=stCheckbox]').filter(has_text='FXXP').click()
+            settle(page)
+        else:
+            expect(dialog.locator('[data-testid=stCheckbox]')).to_have_count(0)
+        amount.fill(value)
+        dialog.get_by_text('Save rule', exact=True).click()
+        expect(dialog).to_have_count(0)
+        settle(page)
+        expect(page.get_by_text(summary, exact=False).first).to_be_visible()
+    rules = (Rule((pid, 'other'), kind='max_share', maximum=35), Rule((), kind='turnover', maximum=4),
+             Rule((), .5, kind='improvement'))
+    assert load_policy(root)[0].rules == rules
+    page.get_by_text('Contracts traded ≤ 4', exact=True).first.click()
+    expect(dialog.get_by_role('spinbutton', name='Maximum contracts traded')).to_have_value('4')
+    dialog.get_by_text('Cancel', exact=True).click()
+    expect(dialog).to_have_count(0)
+    settle(page)
+    assert load_policy(root)[0].rules == rules
+    expect(page.locator('[data-testid=stException]')).to_have_count(0)

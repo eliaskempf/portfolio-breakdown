@@ -7,7 +7,7 @@ from time import monotonic
 
 from portfolio_app.derivatives.strategy_cash import cents, coverage, planned_releases
 from portfolio_app.derivatives.strategy_policy import validate
-from portfolio_app.derivatives.strategy_rules import active_limits, combinations
+from portfolio_app.derivatives.strategy_rules import active_rules, combinations, quantity_limits
 from portfolio_app.exposure.exposure_targets import leaf_composition
 from portfolio_app.exposure.mixed_exposure_targets import source_target_key
 from portfolio_app.portfolio.holdings import DataError
@@ -37,6 +37,8 @@ class Plan:
     reserve: int
     issues: tuple[str | CollateralShortfall, ...]
     score: tuple
+    # Carry the unchanged portfolio comparison through purchase/collateral edits.
+    maximum_gap: float | None = None
 
     @property
     def allocated(self):
@@ -125,6 +127,7 @@ class Planner:
                 self.ordinary_cells[pid] = key
                 self.factors[pid] = value / values[pid]
         self.notionals = {leg.spec.id: leg.unit for leg in self.legs}
+        self.current = {leg.spec.id: leg.quantity for leg in self.legs}
         self.trigger = 0
         self.held = {p.reserve.id: coverage(p, {}) for p in self.pools}
 
@@ -135,7 +138,11 @@ class Planner:
     @trigger.setter
     def trigger(self, value):
         self._trigger = value
-        self.limits = tuple(active_limits(self.policy.rules, value, self.notionals))
+        rules = tuple(active_rules(self.policy.rules, value))
+        self.limits = tuple(quantity_limits(rules, self.notionals, self.current))
+        self.improvement = max((r.minimum for r in rules if r.kind == 'improvement'), default=0)
+        self._unchanged = None
+        self.maximum_gap = None
 
     def _violations(self, quantities):
         for limit in self.limits:
@@ -148,10 +155,16 @@ class Planner:
     def _rule_issue(self, rule):
         if rule.kind == 'quantity':
             return 'The contract quantities do not meet the active rules.'
+        if rule.kind == 'turnover':
+            return PlanMessage('Advanced rules limit total contracts traded to {count}, counting buys and sells.',
+                               count=rule.maximum)
         names = {leg.spec.id: leg.name for leg in self.legs}
         if not names.keys() >= set(rule.products):
             return 'The contract quantities do not meet the active rules.'
         primary, *others = (names[k] for k in rule.products)
+        if rule.kind == 'max_share':
+            return PlanMessage('Advanced rules cap {product} at {share:g}% of long exposure across {group}.',
+                               product=primary, share=rule.maximum, group=', '.join([primary, *others]))
         if rule.kind == 'share':
             return PlanMessage('Advanced rules require {product} to hold at least {share:g}% of long exposure across {group}.',
                                product=primary, share=rule.minimum, group=', '.join([primary, *others]))
@@ -193,6 +206,8 @@ class Planner:
         return issues
 
     def evaluate(self, quantities, *, fixed=None, manual=None):
+        if fixed is None and manual is None and self._unchanged is not None and quantities == self.current:
+            return self._unchanged
         policy = self.policy
         levels = {p.reserve.id: coverage(p, quantities) for p in self.pools}
         released = planned_releases(self.pools, self.accounts, levels, policy.priority)
@@ -218,7 +233,10 @@ class Planner:
             buys = self.ordinary.buy(budget, investable, proportional, equity)
         if manual is not None:
             buys = self.ordinary.manual(budget, manual, equity)
-        return self._priced(quantities, levels, added, released, rejected, buys, budget, fees, equity, reserve)
+        # Advisory first ranks with estimated purchases. Apply the improvement
+        # test only when actual funding and its corresponding purchases are known.
+        return self._priced(quantities, levels, added, released, rejected, buys, budget, fees, equity, reserve,
+                            self.maximum_gap if fixed is None else None)
 
     def with_collateral(self, plan, overrides, *, draft=None):
         """Review one or more proposed top-ups in cents against the original funded plan."""
@@ -237,7 +255,7 @@ class Planner:
                                  self.policy.priority in ('minimum', 'proportional'), plan.equity,
                                  restrictions=restrictions)
         return self._priced(plan.quantities, plan.levels, additions, plan.released, plan.rejected,
-                            buys, budget, plan.fees, plan.equity, plan.reserve)
+                            buys, budget, plan.fees, plan.equity, plan.reserve, plan.maximum_gap)
 
     def with_purchase_draft(self, plan, draft, problems):
         """Reprice a reviewed split without rerouting its collateral or resizing contracts."""
@@ -245,9 +263,10 @@ class Planner:
         if draft.cents != budget or draft.root or draft.cents < sum(draft.purchases().values()):
             raise DataError('The plan changed. Calculate it again.')
         return self._priced(plan.quantities, plan.levels, plan.additions, plan.released, plan.rejected,
-                            Purchases.from_draft(draft, problems), budget, plan.fees, plan.equity, plan.reserve)
+                            Purchases.from_draft(draft, problems), budget, plan.fees, plan.equity, plan.reserve, plan.maximum_gap)
 
-    def _priced(self, quantities, levels, added, released, rejected, buys, budget, fees, equity, reserve):
+    def _priced(self, quantities, levels, added, released, rejected, buys, budget, fees, equity, reserve,
+                maximum_gap):
         policy = self.policy
         investable = max(0, equity - reserve)
         issues = self._checks(levels, added, released, quantities)
@@ -270,6 +289,9 @@ class Planner:
             preference += abs(q) * leg.spec.preference
         total = sum(cells.values())
         multiple = total / equity
+        if changes and maximum_gap is not None and abs(multiple - self.preferred) > maximum_gap + 1e-12:
+            issues.append(PlanMessage('Trading must reduce the distance to preferred leverage by at least {points:g} percentage points.',
+                                      points=self.improvement))
         if self.maximum is not None and multiple > self.maximum + 1e-10:
             issues.append('This plan exceeds the leverage ceiling.')
         if self.ordinary.options.get('buy_all') and set(self.ordinary.options['eligible_ids']) - buys.amounts.keys():
@@ -281,7 +303,7 @@ class Planner:
                  composition, sum(self.ordinary.deficits(investable, buys.amounts).values()),
                  changes, turnover, preference, tuple(quantities.values()))
         return Plan(quantities, levels, added, released, rejected, buys, budget - sum(buys.amounts.values()),
-                    fees, equity, total, reserve, tuple(dict.fromkeys(issues)), score)
+                    fees, equity, total, reserve, tuple(dict.fromkeys(issues)), score, maximum_gap)
 
     def _ranges(self):
         # An automatic limit must retain every fundable quantity. A strategy can
@@ -353,6 +375,8 @@ class Planner:
                 continue
             outside = above_cap or lower > self.policy.upper or upper < self.policy.lower
             distance = max(0., lower - self.preferred, self.preferred - upper)
+            if changed and self.maximum_gap is not None and distance > self.maximum_gap + 1e-12:
+                continue
             candidates.append(((outside, distance), values))
         return sorted(candidates)
 
@@ -418,6 +442,13 @@ class Planner:
         max_factor = max(0., max(self.factors.values(), default=0.))
         frozen = sum(leg.saved * leg.unit for leg in self.legs if not leg.spec.eligible)
         self.trigger = max(0, Decimal(str(self.preferred)) * self.equity - baseline - frozen)
+        if self.improvement:
+            # Compare against keeping actual holdings with the same contribution.
+            # A hard constraint failure must still allow a corrective trade.
+            self._unchanged = self.evaluate(self.current)
+            if not self._unchanged.issues:
+                self.maximum_gap = self._unchanged.score[1] - self.improvement / 100
+                self._unchanged = replace(self._unchanged, maximum_gap=self.maximum_gap)
         saved = self.evaluate(self.saved)
         def result(complete, ideal=None, best=None, fewest=None, lowest=None, *, alternatives_complete=True):
             return Comparison(saved, ideal, best, fewest, lowest, self.trigger, complete, baseline,
@@ -427,6 +458,10 @@ class Planner:
         if seconds <= 0:
             return result(False)
         ranges = self._ranges()
+        if self.maximum_gap is not None and self.maximum_gap < -1e-12:
+            # Even exact target leverage cannot improve enough.
+            ranges = {key: [self.current[key]] if self.current[key] in values else []
+                      for key, values in ranges.items()}
         if not self.limits and prod(map(len, ranges.values())) > limit:
             return result(False)
         deadline = monotonic() + seconds

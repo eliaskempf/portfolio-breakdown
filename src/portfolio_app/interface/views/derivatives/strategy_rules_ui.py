@@ -23,29 +23,44 @@ def _row(index, rule, labels, currency):
     elif rule.kind == 'share':
         requirement = format_message('{product} ≥ {share:g}% of long exposure',
                                      product=products[0], share=rule.minimum)
+    elif rule.kind == 'max_share':
+        requirement = format_message('{product} ≤ {share:g}% of long exposure',
+                                     product=products[0], share=rule.maximum)
+    elif rule.kind == 'turnover':
+        requirement = format_message('Contracts traded ≤ {count}', count=rule.maximum)
+    elif rule.kind == 'improvement':
+        requirement = format_message('Leverage improvement ≥ {points:g} pp', points=rule.minimum)
     else:
         requirement = format_message('{product} ≥ {count} × other long contracts',
                                      product=products[0], count=rule.minimum)
-    return dict(id=str(index), requirement=requirement, products=', '.join(products), condition=condition)
+    return dict(id=str(index), requirement=requirement, products=', '.join(products) or tr('All managed futures'),
+                condition=condition)
+
+
+def _products(rule, labels, kind, key):
+    if kind in ('turnover', 'improvement'):
+        return ()
+    primary = None
+    if kind != 'quantity':
+        index = list(labels).index(rule.products[0]) if rule.required_products == 2 else 0
+        primary = st.radio(tr('Primary product'), list(labels), format_func=labels.get,
+                           index=index, key=key+'primary')
+    selected = rule.products[1:] if rule.required_products == 2 else rule.products
+    st.markdown('**' + (tr('Other products') if primary else tr('Products')) + '**')
+    products = tuple(i for i, label in labels.items() if i != primary and
+                     st.checkbox(label, value=i in selected, key=key+'product_'+i))
+    return (primary, *products) if primary else products
 
 
 def _fields(rule, labels, currency, key):
     kinds = {'quantity': tr('Minimum contracts'), 'share': tr('Minimum exposure share'),
-             'ratio': tr('Contract ratio')}
+             'max_share': tr('Maximum exposure share'), 'ratio': tr('Contract ratio'),
+             'turnover': tr('Maximum turnover'), 'improvement': tr('Minimum improvement')}
     kind = st.segmented_control(tr('Rule type'), list(kinds), format_func=kinds.get,
                                 default=rule.kind, required=True, key=key+'kind')
     direction = 'long'
-    primary = None
-    if kind != 'quantity':
-        primary = st.radio(tr('Primary product'), list(labels), format_func=labels.get,
-                           index=list(labels).index(rule.products[0]) if rule.kind != 'quantity' else 0,
-                           key=key+'primary')
-    selected = rule.products if rule.kind == 'quantity' else rule.products[1:]
-    st.markdown('**' + (tr('Other products') if primary else tr('Products')) + '**')
-    products = tuple(i for i, label in labels.items() if i != primary and
-                     st.checkbox(label, value=i in selected, key=key+'product_'+i))
-    if primary:
-        products = (primary, *products)
+    products = _products(rule, labels, kind, key)
+    minimum = maximum = None
     if kind == 'quantity':
         directions = _directions()
         direction = st.segmented_control(tr('Count'), list(directions), format_func=directions.get,
@@ -56,6 +71,21 @@ def _fields(rule, labels, currency, key):
         minimum = st.number_input(tr('Minimum share (%)'), min_value=.01, max_value=100.,
                                   value=float(rule.minimum) if rule.kind == kind else 50., key=key+'share')
         st.caption(tr('Requires a long position in the primary product. Its share uses the combined long notional of the selected products.'))
+    elif kind == 'max_share':
+        maximum = st.number_input(tr('Maximum share (%)'), min_value=0., max_value=100.,
+                                  value=float(rule.maximum) if rule.kind == kind else 50., key=key+'max_share')
+        st.caption(tr('Caps the primary product’s share of combined long notional. The group may be empty.'))
+    elif kind == 'turnover':
+        maximum = st.number_input(tr('Maximum contracts traded'), min_value=0,
+                                  value=rule.maximum if rule.kind == kind else 1, key=key+'turnover')
+        st.caption(tr('Counts buys and sells across all managed futures. Selling one and buying three counts as four.'))
+    elif kind == 'improvement':
+        minimum = st.number_input(
+            tr('Minimum improvement (percentage points)'), min_value=.01,
+            value=float(rule.minimum) if rule.kind == kind else 1., key=key+'improvement',
+            help=tr('A change from 1.24× to 1.25× towards a 1.30× target improves the gap by one point. '
+                    'If keeping the contracts violates another hard constraint, corrective trades are allowed.'))
+        st.caption(tr('Compares final leverage with keeping current contracts after the same contribution.'))
     else:
         minimum = st.number_input(tr('Primary contracts per other long contract'), min_value=1,
                                   value=rule.minimum if rule.kind == kind else 2, key=key+'ratio')
@@ -67,7 +97,7 @@ def _fields(rule, labels, currency, key):
     if condition != 'always':
         threshold = st.number_input(tr('Threshold')+f' ({currency})', min_value=0.,
                                     value=float(rule.threshold), key=key+'threshold')
-    return Rule(products, minimum, condition, threshold, direction, kind)
+    return Rule(products, minimum, condition, threshold, direction, kind, maximum)
 
 
 def edit_rules(rules, labels, currency, key, commit):
@@ -114,7 +144,7 @@ def edit_rules(rules, labels, currency, key, commit):
                               on_click=st.session_state.__setitem__, args=(confirm, True))
             if not save:
                 return
-            if len(changed.products) < (1 if changed.kind == 'quantity' else 2):
+            if len(changed.products) < changed.required_products:
                 feedback.warning(tr('Select at least one product.') if changed.kind == 'quantity'
                                  else tr('Select at least one other product.'))
                 return
