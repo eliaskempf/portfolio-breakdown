@@ -161,6 +161,9 @@ time, sends and number of alternatives permit it. A provider delay or
 `Retry-After` takes precedence. Invalid data, insufficient coverage, identity
 conflicts, missing observations and refusals do not trigger immediate retries.
 Public HTTP 401, 403, 407 and 451 stop that authorization scope for the process.
+Apply the same rules to explicit refusals and throttling while opening an
+HTTPS proxy tunnel. When a proxy joins several retry delays, honor the
+longest valid wait across both dates and seconds.
 A 429, server delay or three transient failures can pause the entire scope.
 After a temporary stop, one request tests recovery. Other requests still
 observe the stop. A new refusal or delay stops that request too, including
@@ -199,7 +202,9 @@ also checks their order in that process. This order never changes the
 publisher's timestamp or the stored time of retrieval.
 
 Check both the monotonic timer and retrieval time before reuse, including
-for narrower windows. A suspended device may pause the timer. If the
+for narrower windows and callers waking after a shared request. A caller
+can share a live-only result within its wait budget. A suspended device
+may pause the timer. If the
 system clock moves behind a retained delivery, suppress replacement at
 an earlier time. Preserve saved evidence as stale until recovery.
 
@@ -364,6 +369,14 @@ requires fresh confirmation.
 Retrying at the interface still respects the gateway's cooldowns and
 provider stops. These caches hold no holdings, executions or broker data.
 
+For unchanged automatic price and FX observations, personal history can
+record a newer confirmation in `.cache/history-market-confirmations.json`
+without changing the financial document revision. The cache matches one
+exact revision. Keep the later of the embedded and cached confirmation for
+each automatic observation. A missing, mismatched or damaged cache leaves
+the original document usable. Never confirm a manual row this way. The
+reader retains two decoded snapshots, keyed by both inputs when applicable.
+
 History refresh keeps at most 32 completed requests per workspace and 256
 in total. Successful requests can cover a subset for one hour. Errors
 expire after five minutes. Running and queued jobs keep their own identity.
@@ -500,16 +513,23 @@ source fields. Revaluation replaces the map, including for manual prices.
   Compare the effective day in a saved margin reference with any overlapping
   futures history in the same workspace. Select deliveries before acquiring
   the workspace lock and recheck intervening changes before publication.
+  Recheck the €STR publication and revision times after the margin
+  download and any wait for the lock. Keep the existing pair if either
+  deadline has changed which release is due.
   An authoritative revision can supersede an earlier mirror. The older
   snapshot stays intact and cannot supply a conflicting starting rate.
 * [SONIA](https://www.bankofengland.co.uk/markets/sonia-benchmark/sonia-key-features-and-policies)
   first publishes at 09:00 London time on the next London business day.
   The free database is due by 10:00 on the following business day. When
   XML is eligible, both formats must contain all observations due in the
-  requested window. Check the London calendar, including exceptional
+  requested window. Validate metadata on the enclosing XML elements as
+  well as the series and observations. Check the London calendar, including exceptional
   holidays, and reject dates ahead of the first publication. A current
   window can refresh at the database deadline. Keep the original percent
   and effective day, with the delayed status visible to the reader.
+* A study's SOFR lookback can begin before April 2, 2018. Check the
+  New York Fed series from inception for every due effective date in
+  that interval. OFR requires the entire request to be within its coverage.
 * A document that lacks required dates can still establish a conflicting
   observation. Preserve every qualifying effective date seen in that
   request, including observations published ahead of their deadline.
@@ -517,6 +537,8 @@ source fields. Revaluation replaces the map, including for manual prices.
   reported yields. Only a complete alternative can supply a calculation.
   Compare the reported values within the same request even
   when the missing date is known only from a prior selection or saved file.
+  A concurrent correction on one rate date cannot excuse a second
+  disagreement on another date in the same request.
   Never publish a failed document into the shared comparison cache.
   Try an exact request when a wider cached response lacks coverage.
 * [ECB reference FX](https://www.ecb.europa.eu/stats/policy_and_exchange_rates/euro_reference_exchange_rates/html/index.en.html)
@@ -532,6 +554,9 @@ source fields. Revaluation replaces the map, including for manual prices.
   policy require the due fixing for each event, including the previous
   TARGET day for a weekend. An XML-only request preserves the original
   seven-day lookback and flags missing scheduled observations as incomplete.
+  In a partially covered year, EXR requires explicit event dates. Limit
+  both the returned rates and the comparison evidence to the verified
+  period, from February 1 for ISK in 2018 and through March 1 for RUB in 2022.
 * The US calendar also applies when only the Treasury CSV is available.
   Until noon in New York the app rejects same-day curves as premature.
   From 18:00 it requires all dates due that day. These local cutoffs
