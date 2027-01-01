@@ -8,7 +8,8 @@ import pandas as pd
 import plotly.graph_objects as go
 import streamlit as st
 
-from portfolio_app.derivatives.option_model import intrinsic, payoff, sensitivities, with_greeks
+from portfolio_app.derivatives.option_model import payoff, sensitivities, with_greeks
+from portfolio_app.interface.views.derivatives.option_detail_ui import strategy_greeks
 from portfolio_app.derivatives.option_scenarios import scenario
 from portfolio_app.interface.shared.currency_display import reporting_currency
 from portfolio_app.interface.shared.language import tr
@@ -110,88 +111,6 @@ def strategy_payoff(result):
 def analyse(result, quotes):
     strategy_payoff(result)
     strategy_greeks(result, quotes)
-
-
-def strategy_greeks(result, quotes, *, by_contract=False):
-    active = [x for x in result.legs if x.balance.quantity]
-    rows = []
-    for x in active:
-        c = x.balance.contract
-        q = quotes.get(c.id) if x.mark else None
-        scale = c.multiplier * x.balance.quantity
-        intrinsic_value = intrinsic(c, float(q.spot)) if q and q.spot else None
-        notional = scale * float(q.spot) if q and q.spot else None
-        delta = float(x.effective_shares) if x.effective_shares is not None else None
-        row = {
-            tr('Contract'): c.label,
-            tr('Days left'): (date.fromisoformat(c.expiry) - date.today()).days,
-            tr('Notional'): notional,
-            'Delta': delta,
-            tr('Leverage'): float(x.market_exposure / x.value)
-            if x.value and x.market_exposure is not None
-            else None,
-            tr('Intrinsic / unit'): intrinsic_value,
-            tr('Extrinsic / unit'): float(q.premium) - intrinsic_value
-            if intrinsic_value is not None and q.premium is not None
-            else None,
-        }
-        if q:
-            row.update(
-                {
-                    'IV': percent(q.iv),
-                    tr('Source'): q.source,
-                    tr('Date'): q.date,
-                    tr('Rate'): percent(q.rate),
-                    tr('Dividend yield'): percent(q.dividend),
-                    tr('Assumptions'): q.assumptions,
-                    'Spot': amount(q.spot),
-                    tr('Moneyness'): percent(
-                        (q.spot / c.strike - 1) * (1 if c.right == 'call' else -1) if q.spot else None
-                    ),
-                    tr('Bid–ask spread'): amount(q.ask - q.bid if q.ask and q.bid else None),
-                }
-            )
-            try:
-                g = sensitivities(c, q.date, q.spot, q.rate, q.dividend, q.iv, q.premium)
-                row.update(Gamma=g.gamma * scale, Theta=g.theta * scale, Vega=g.vega * scale, Rho=g.rho * scale)
-            except DataError:
-                pass
-            for field in ('gamma', 'theta', 'vega', 'rho'):
-                if getattr(q, field) is not None:
-                    row[field.title()] = float(getattr(q, field)) * scale
-        rows.append(row)
-    if rows:
-        if len({x.balance.contract.underlying_id for x in active}) == 1 and (not by_contract or len(rows) > 1):
-            rows.append(
-                {
-                    tr('Contract'): tr('Total'),
-                    **{
-                        k: sum(r[k] for r in rows)
-                        for k in ('Delta', 'Gamma', 'Theta', 'Vega', 'Rho')
-                        if all(r.get(k) is not None for r in rows)
-                    },
-                }
-            )
-        if by_contract:
-            # One column per leg keeps the signed sensitivities aligned across contracts.
-            def show_metric(value):
-                if pd.isna(value):
-                    return '—'
-                return f'{value:,.4f}'.rstrip('0').rstrip('.') if isinstance(value, float) else str(value)
-
-            table = pd.DataFrame(rows).set_index(tr('Contract')).T
-            primary = ['Delta', 'Gamma', 'Theta', 'Vega', 'Rho', 'IV', tr('Leverage')]
-            order = [label for label in primary if label in table.index]
-            table = table.reindex([*order, *table.index.difference(order, sort=False)])
-            table.rename(index={'Delta': 'Delta · ' + tr('Effective shares')}, inplace=True)
-            st.dataframe(table.map(show_metric))
-        else:
-            st.dataframe(pd.DataFrame(rows), hide_index=True)
-        st.caption(
-            tr(
-                'Signed totals. Delta in shares, gamma per price unit, theta per day, vega and rho per percentage point. Mixed dates are indicative.'
-            )
-        )
 
 
 def performance(directory, journal, strategy, key, result, marks, *, online=True):

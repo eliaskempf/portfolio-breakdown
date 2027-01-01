@@ -131,3 +131,30 @@ _charts(st.session_state.root, journal, strategy, result, {}, "USD", "synthetic_
     control.set_value("Payoff").run()
     assert not app.exception
     assert launch().get("button_group")[0].value == "Payoff"
+
+
+def test_single_day_snapshot_uses_current_reporting_values_only_today():
+    from datetime import date
+    from portfolio_app.interface.views.derivatives.option_position_ui import _current_endpoint
+
+    point = OptionHistory(opened(), ObservationStore(), SPREAD.id, "EUR").position_points(DAY)[0]
+    assert _current_endpoint([point], (950, 50)) == [point]
+    today = replace(point, day=date.today().isoformat())
+    current = _current_endpoint([today], (950, 50))
+    cost, value = holdings_figure(current, "EUR").data
+    assert cost.type == value.type == "bar"
+    assert cost.y == (900,) and value.y == (950,)
+    assert current[0].contribution == 50 and today.mark is None
+    # A missing execution rate never becomes zero cost.
+    missing = _current_endpoint([today], (-180, float("nan")))
+    assert missing[0].invested is None and missing[0].contribution is None
+    assert len(holdings_figure(missing, "EUR").data) == 1
+    assert holdings_figure(missing, "EUR").data[0].y == (-180,)
+
+
+def test_one_mark_across_multiple_dates_keeps_capital_history_and_gaps():
+    points = OptionHistory(opened(), ObservationStore(), SPREAD.id, "USD").position_points("2025-01-05")
+    points[-1] = replace(points[-1], mark=Decimal(2300), contribution=Decimal(300))
+    value, capital = holdings_figure(points, "USD").data
+    assert value.y == (None, None, 2300) and not value.connectgaps
+    assert capital.y == (2000, 2000, 2000)

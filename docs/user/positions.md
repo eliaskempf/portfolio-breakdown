@@ -643,12 +643,16 @@ In **Overview → Allocation** and **Positions**, select the arrow beside a spre
 
 **Charts** remembers the last chart you selected for this strategy. With no saved choice, the dialog opens on **Holdings** if it can plot at least two dated values in the past year. Otherwise it starts with **Underlying** for an open position.
 
-- **Holdings** compares the value of the contracts you held each day with invested capital in your portfolio currency. Invested capital is payments including charges less proceeds, so it can be negative. Hover to see the gain, including earlier trades and rolls. **Performance details** shows period returns and any separate broker funding.
+- **Holdings** compares the value of the contracts you held each day with invested capital in your portfolio currency. On the first day, bars show the two amounts side by side. Invested capital is payments including charges less proceeds, so it can be negative. Hover to see the gain, including earlier trades and rolls. **Performance details** shows period returns and any separate broker funding.
 - **Premium** shows market prices for the exact listed contracts, including before purchase. Choose an individual contract or **Strategy**. The combined premium uses one set of the current open legs in their current ratio, with a common multiplier. Only dates with a closing price for every leg appear. Closes may come from different times during the day.
 - **Underlying** shows the share price and the current strikes in the listing currency. The legend identifies long and short legs and shows expiries when they differ. Hover over the transaction markers along the bottom to inspect the recorded trades.
 - **Payoff** plots gain at expiry, including premiums and charges. It shows break-even prices, maximum profit and maximum loss for contracts with the same underlying and expiry.
 
-**Key metrics** compares Greeks, effective shares, implied volatility and leverage across contracts. **Transactions** lists trades and **Details** shows contracts and charges. Use **Edit position** to manage the trade or enter prices. The strategy quantity counts sets of the current contract ratio. A single remaining leg shows its actual contract count.
+**Key metrics** shows delta in effective shares, daily theta and vega per percentage point of implied volatility. The table compares five signed Greeks across the open legs. Monetary sensitivities use the contract currency. A strategy total requires the same underlying and a reading for every leg. Choose a contract to inspect its pricing, leverage and volatility.
+
+**Transactions** keeps the fills of each execution together. Net cash includes fees and taxes. An execution recorded at a net premium has no individual fill prices until you supply them. Choose **Edit** beside a trade to review a correction for the whole execution.
+
+**Details** shows contracts and charges. Use **Edit position** to manage the trade or enter prices. The strategy quantity counts sets of the current contract ratio. A single remaining leg shows its actual contract count.
 
 Strategy gain combines current value with all payments and proceeds, including realized results and charges. The percentage uses the opening debit in portfolio currency. Credit strategies and additional opening trades can leave that percentage unavailable. Leg gains cover the remaining open lots, so they can differ from lifetime gain after a partial close. A net fill can support a strategy gain even when the leg gains are unknown.
 

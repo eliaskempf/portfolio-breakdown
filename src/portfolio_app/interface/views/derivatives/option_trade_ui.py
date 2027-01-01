@@ -437,24 +437,32 @@ def _resolve(journal, holdings, legs, strategy, day, extra, key):
             )
 
 
-def _amend(journal, strategy):
+def can_correct(event):
+    return not event.delivery_id and event.cover_price is None and not event.fills[0].effect.startswith('replace_')
+
+
+def _amend(journal, strategy, selected=None):
     events = [
         e
         for e in effective_events(journal)
         if isinstance(e, OptionEvent)
         and e.strategy_id == strategy.id
-        and not e.delivery_id
-        and e.cover_price is None
-        and not e.fills[0].effect.startswith('replace_')
+        and can_correct(e)
+        and (selected is None or e.id == selected)
     ]
     if not events:
+        st.caption(tr('No editable executions.'))
         return
     contracts = {c.id: c for c in journal.option_series}
-    event = st.selectbox(
-        tr('Correct execution'),
-        events,
-        format_func=lambda e: f'{e.date} · {e.reference or e.id[:6]} · {execution_cash(e, contracts)}',
-    )
+    if selected:
+        event = events[0]
+        st.caption(f'{event.date} · {strategy.currency} {execution_cash(event, contracts)}')
+    else:
+        event = st.selectbox(
+            tr('Correct execution'),
+            events,
+            format_func=lambda e: f'{e.date} · {e.reference or e.id[:6]} · {execution_cash(e, contracts)}',
+        )
     allocate = event.net_premium is not None and st.toggle(
         tr('Supply individual fill prices'), key='split' + event.id
     )
@@ -491,7 +499,7 @@ def _amend(journal, strategy):
         return append_event(journal, corrected)
 
 
-def edit_trade(directory, journal, state, snapshot, allocation, strategy, result, action, key, offline):
+def edit_trade(directory, journal, state, snapshot, allocation, strategy, result, action, key, offline, *, selected=None):
     legs = [leg for leg in result.legs if leg.balance.quantity] if result else []
     if action == 'Transfer':
         from portfolio_app.ledger.option_commands import attribute_delivery
@@ -511,7 +519,7 @@ def edit_trade(directory, journal, state, snapshot, allocation, strategy, result
             return attribute_delivery(journal, event.id, price), strategy
         return None, None
     if action == 'Correct':
-        return _amend(journal, strategy), strategy
+        return _amend(journal, strategy, selected), strategy
     day = st.date_input(tr('Effective date'), date.today(), max_value=date.today(), key=key + 'day')
     stamp = day.isoformat()
     if action == 'Terms':

@@ -30,7 +30,7 @@ POSITION_VIEWS = ['History', 'Key metrics', 'Transactions', 'Details']
 def position_tabs(key, *, first='History'):
     views = [first, *POSITION_VIEWS[1:]]
     return st.segmented_control(tr('Position detail view'), views, format_func=option_labels(),
-                                default=first, required=True, key=key, label_visibility='collapsed') or first
+                                default=None if key in st.session_state else first, required=True, key=key, label_visibility='collapsed') or first
 
 
 def render_position_detail(row, data_dir, *, demo=False, allocation=None, on_edit=None, funds=(),

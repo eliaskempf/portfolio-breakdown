@@ -124,6 +124,38 @@ def sensitivities(c, stamp, spot, rate, dividend, volatility=None, premium=None)
     return Greeks(value, max(-1.0, min(1.0, delta)), gamma, theta, vega, rho, v)
 
 
+def position_greeks(legs, quotes):
+    """Signed sensitivities per open leg and, for one underlying, complete net values."""
+    rows = []
+    for leg in legs:
+        balance = leg.balance
+        c = balance.contract
+        scale = c.multiplier * balance.quantity
+        q = quotes.get(c.id) if leg.mark else None
+        row = {'Delta': float(leg.effective_shares) if leg.effective_shares is not None else None}
+        if q:
+            fields = ('gamma', 'theta', 'vega', 'rho')
+            model = None
+            if any(getattr(q, field) is None for field in fields):
+                try:
+                    model = sensitivities(c, q.date, q.spot, q.rate, q.dividend, q.iv, q.premium)
+                except DataError:
+                    pass
+            for field in fields:
+                value = getattr(q, field)
+                if value is None and model:
+                    value = getattr(model, field)
+                if value is not None:
+                    row[field.title()] = float(value) * scale
+        rows.append(row)
+    totals = {}
+    if len({leg.balance.contract.underlying_id for leg in legs}) == 1:
+        for name in ('Delta', 'Gamma', 'Theta', 'Vega', 'Rho'):
+            if all(row.get(name) is not None for row in rows):
+                totals[name] = math.fsum(row[name] for row in rows)
+    return rows, totals
+
+
 def with_greeks(c, quote):
     result = sensitivities(c, quote.date, quote.spot, quote.rate, quote.dividend, quote.iv, quote.premium)
     return replace(quote, delta=result.delta, iv=result.volatility)

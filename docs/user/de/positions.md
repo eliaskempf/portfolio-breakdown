@@ -126,12 +126,16 @@ Unter **Positionen** und in der **Übersicht** erscheint ein Spread einmal. Mit 
 
 **Diagramme** merkt sich die Auswahl für jede Strategie. Ohne gespeicherte Auswahl erscheint **Bestand**, sobald im letzten Jahr mindestens zwei Positionswerte vorliegen. Andernfalls sehen Sie bei einer offenen Position zuerst den **Basiswert**.
 
-- **Bestand** vergleicht den täglichen Wert der gehaltenen Kontrakte mit dem investierten Kapital in Portfoliowährung. Zahlungen inklusive Kosten abzüglich Erlösen ergeben das investierte Kapital. Es kann negativ sein. Der Gewinn beim Überfahren der Kurve berücksichtigt auch frühere Geschäfte und Rollen.
+- **Bestand** vergleicht den täglichen Wert der gehaltenen Kontrakte mit dem investierten Kapital in Portfoliowährung. Am ersten Tag zeigen Balken beide Beträge nebeneinander. Zahlungen inklusive Kosten abzüglich Erlösen ergeben das investierte Kapital. Es kann negativ sein. Der Gewinn beim Überfahren der Kurve berücksichtigt auch frühere Geschäfte und Rollen.
 - **Prämie** enthält auch Kurse vor dem Kauf. Wählen Sie einen einzelnen börsennotierten Kontrakt oder **Strategie**. Bei gleicher Kontraktgröße sehen Sie die Prämie je Einheit im aktuellen Verhältnis der offenen Beine. Dafür müssen alle Beine am selben Tag einen Schlusskurs haben. Diese Kurse können zu unterschiedlichen Uhrzeiten entstanden sein.
 - **Basiswert** zeigt den Kurs in der Handelswährung und die Basispreise der offenen Kontrakte. Die Markierungen am unteren Rand zeigen die Geschäfte. Bei unterschiedlichen Laufzeiten steht der Verfall in der Legende.
 - **Auszahlung** zeigt den Gewinn bei Verfall, die Gewinnschwellen sowie den maximalen Gewinn und Verlust bei gleichem Basiswert und Verfallsdatum.
 
-**Kennzahlen** vergleicht die Griechen, die effektive Aktienanzahl, die implizite Volatilität und den Hebel der Kontrakte. **Transaktionen** zeigt die Geschäfte und **Details** die Kontrakte und Kosten. Über **Position bearbeiten** verwalten Sie die Strategie oder erfassen Kurse. Negative Stückzahlen kennzeichnen Short-Positionen. Die Menge zählt Einheiten im aktuellen Kontraktverhältnis. Bei einem verbleibenden Bein sehen Sie die tatsächliche Kontraktzahl.
+**Kennzahlen** zeigt Delta als effektive Aktienanzahl, Theta pro Tag und Vega je Prozentpunkt impliziter Volatilität. Die Tabelle vergleicht die fünf Greeks für die offenen Beine mit Vorzeichen. Geldbeträge stehen in Kontraktwährung. Eine Summe setzt denselben Basiswert und einen Wert für jedes Bein voraus. Wählen Sie einen Kontrakt für Kursdetails, Hebel und Volatilität.
+
+**Transaktionen** fasst die Beine jeder Ausführung zusammen. Der Nettobetrag enthält Gebühren und Steuern. Bei einer Nettoprämie bleiben die Einzelpreise unbekannt, bis Sie sie ergänzen. Über **Bearbeiten** prüfen Sie eine Korrektur der gesamten Ausführung.
+
+**Details** zeigt die Kontrakte und Kosten. Über **Position bearbeiten** verwalten Sie die Strategie oder erfassen Kurse. Negative Stückzahlen kennzeichnen Short-Positionen. Die Menge zählt Einheiten im aktuellen Kontraktverhältnis. Bei einem verbleibenden Bein sehen Sie die tatsächliche Kontraktzahl.
 
 Der Strategiegewinn umfasst den aktuellen Wert und alle Zahlungen einschließlich Kosten. Die Prozentangabe bezieht sich auf die Anfangsbelastung in Portfoliowährung. Bei einer Gutschrift oder weiteren Eröffnungen kann sie entfallen. Die Gewinne der einzelnen Beine beziehen sich auf die offenen Lose. Nach Teilverkäufen können sie vom Gesamtergebnis abweichen. Bei einer Nettoprämie kann der Gesamtgewinn auch ohne Einzelpreise bekannt sein.
 

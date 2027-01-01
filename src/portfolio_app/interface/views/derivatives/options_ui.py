@@ -123,6 +123,7 @@ def _render(directory, snapshot, allocation, demo, exposure, valued, funds, deta
         action,
         key + action + strategy.id,
         demo,
+        selected=st.session_state.get(key + "execution") if detail_id else None,
     )
     if candidate is not None:
         st.session_state[review_key] = (context, candidate, owner)

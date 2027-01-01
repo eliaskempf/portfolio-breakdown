@@ -171,3 +171,15 @@ def test_strike_overlay_groups_shared_levels_and_identifies_calendar_legs():
     assert 'Long call × 2' in low.name and 'Short call' in low.name
     assert '2025' in low.name and '2026' in low.name
     assert 'Short call' in high.name and low.line.dash != high.line.dash
+
+
+def test_execution_rows_preserve_combined_fills_net_only_and_charges():
+    from portfolio_app.interface.views.derivatives.option_detail_ui import execution_rows
+
+    fills = tuple(replace(f, price=None, fee=1, tax=2) for f in ENTRY.fills)
+    net = replace(ENTRY, fills=fills, net_premium=-2000)
+    row, close = execution_rows([net, EXIT], {LOW.id: LOW, HIGH.id: HIGH}, "USD")
+    assert row["editable"] and not row["removable"]
+    assert row["cells"][1].count("Open") == 2 and "-1 × SYN 450" in row["cells"][1]
+    assert row["cells"][2:] == ["Net premium -$2,000.00", "$2.00", "$4.00", "-$2,006.00"]
+    assert close["cells"][-1] == "+$3,200.00"

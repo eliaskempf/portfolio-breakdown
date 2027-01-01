@@ -98,3 +98,29 @@ def test_scenario_equity_and_exposure_do_not_double_count_the_premium():
     assert end.gain == 2000 and end.shares is end.gross_multiple is None
     short = scenario([(CALL, -1)], -1000, DAY, 100, 0, 0, 0.2)
     assert short.shares < 0
+
+
+def test_signed_greeks_keep_missing_legs_unknown_and_skip_unneeded_model(monkeypatch):
+    from test_options import DAY, SPREAD
+    from portfolio_app.derivatives import option_model
+    from portfolio_app.derivatives.option_valuation import strategy_results
+    from portfolio_app.ledger.account_journal import replay
+    from portfolio_app.market.option_market import Quote
+
+    def unexpected(*args):
+        pytest.fail("A complete quote already has all sensitivities")
+
+    quotes = {c.id: Quote(c.id, DAY, 25, 420, "Synthetic", DAY + "T12:00:00+00:00",
+                          delta=d, gamma=.01, theta=-.02, vega=.5, rho=.3)
+              for c, d in ((LOW, .8), (HIGH, .45))}
+    marks = {c.id: quotes[c.id].mark(c) for c in (LOW, HIGH)}
+    legs = strategy_results(replay(opened()), DAY, marks)[SPREAD.id].legs
+    monkeypatch.setattr(option_model, "sensitivities", unexpected)
+    rows, totals = option_model.position_greeks(legs, quotes)
+    assert sorted(row["Theta"] for row in rows) == [-2, 2]
+    assert totals == {"Delta": 35, "Theta": 0, "Rho": 0, "Gamma": 0, "Vega": 0}
+    partial = strategy_results(replay(opened()), DAY, {LOW.id: marks[LOW.id]})[SPREAD.id]
+    assert option_model.position_greeks(partial.legs, quotes)[1] == {}
+    other = replace(legs[0].balance.contract, underlying_id="another")
+    mixed = [replace(legs[0], balance=replace(legs[0].balance, contract=other)), legs[1]]
+    assert option_model.position_greeks(mixed, quotes)[1] == {}

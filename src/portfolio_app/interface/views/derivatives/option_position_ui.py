@@ -1,6 +1,8 @@
 """One option position in the standard position dialog."""
 
+from dataclasses import replace
 from datetime import date
+from decimal import Decimal
 from functools import partial
 from html import escape
 
@@ -15,9 +17,7 @@ from portfolio_app.interface.shared.language import display_date, option_labels,
 from portfolio_app.interface.shared.number_format import return_metric
 from portfolio_app.interface.views.derivatives.option_analysis_ui import (
     legs_table,
-    strategy_greeks,
     strategy_payoff,
-    transactions,
 )
 from portfolio_app.interface.views.derivatives.option_charts import (
     add_trade_markers,
@@ -32,7 +32,7 @@ from portfolio_app.interface.views.positions.position_detail import (
     position_header,
     position_tabs,
 )
-from portfolio_app.ledger.account_journal import OptionEvent, effective_events
+from portfolio_app.interface.views.derivatives.option_detail_ui import strategy_greeks, strategy_transactions
 from portfolio_app.performance.history_view import PERIODS, period_start
 from portfolio_app.performance.option_performance import OptionHistory
 from portfolio_app.performance.position_summary import position_metrics
@@ -67,7 +67,7 @@ def _summary(valued, strategy, result):
         )
         second.metric(tr("Opening debit"), money(debit, currency=currency))
         third.metric(tr("Return on opening debit"), return_metric(pct))
-    return currency
+    return currency, value, gain
 
 
 def strike_overlay(figure, *, listing, legs, trades=None):
@@ -123,7 +123,21 @@ def _has_history(points):
     return sum(point.mark is not None for point in points) >= 2
 
 
-def _charts(directory, journal, strategy, result, marks, currency, key, *, online):
+def _current_endpoint(points, current):
+    """Today can have live FX and trade-date rates before the history store does."""
+    if not points or current is None or points[-1].day != date.today().isoformat():
+        return points
+    value, gain = current
+    if pd.isna(value):
+        return points
+    last = points[-1]
+    value = Decimal(str(value))
+    invested = value - Decimal(str(gain)) if pd.notna(gain) else last.invested
+    contribution = value - invested if invested is not None else None
+    return [*points[:-1], replace(last, mark=value, invested=invested, contribution=contribution)]
+
+
+def _charts(directory, journal, strategy, result, marks, currency, key, *, online, current=None):
     groups = {}
     open_legs = [leg for leg in result.legs if leg.balance.quantity]
     if online:
@@ -150,7 +164,7 @@ def _charts(directory, journal, strategy, result, marks, currency, key, *, onlin
         if saved in modes:
             initial = saved
         elif groups:
-            points = _position_points(directory, journal, strategy, marks, currency, "1Y")
+            points = _current_endpoint(_position_points(directory, journal, strategy, marks, currency, "1Y"), current)
             initial = "Holdings" if _has_history(points) else "Underlying"
         else:
             initial = "Holdings"
@@ -237,7 +251,7 @@ def _charts(directory, journal, strategy, result, marks, currency, key, *, onlin
     else:
         period = st.session_state.get(key + "period", "1Y")
         if points is None or period != "1Y":
-            points = _position_points(directory, journal, strategy, marks, currency, period)
+            points = _current_endpoint(_position_points(directory, journal, strategy, marks, currency, period), current)
         if len(points) > 1 or period != "1Y":
             st.segmented_control(
                 tr("Period"),
@@ -247,10 +261,15 @@ def _charts(directory, journal, strategy, result, marks, currency, key, *, onlin
                 key=key + "period",
                 label_visibility="collapsed",
             )
-        if not _has_history(points):
-            st.caption(tr("A history chart needs at least two dated position values."))
+        if not any(p.mark is not None or p.invested is not None for p in points):
+            st.caption(tr("No position values or invested capital available for this period."))
             return
         st.plotly_chart(holdings_figure(points, currency), width="stretch", config=chart_config())
+        if len(points) == 1:
+            point = points[0]
+            day = display_date(date.fromisoformat(point.day))
+            gain = money(point.contribution, currency=currency, signed=True)
+            st.caption(f"{day} · {tr('Gain')} {gain}")
         if any(p.mark is None or p.invested is None for p in points):
             st.caption(tr("Gaps indicate missing prices or exchange rates."))
 
@@ -295,20 +314,20 @@ def position_view(directory, title, strategy, result, valued, journal, marks, qu
             on_click=st.session_state.__setitem__,
             args=(key + "action", "Evidence"),
         )
+    st.session_state.pop(key + "execution", None)
+    if st.session_state.pop(key + "from_transactions", False):
+        st.session_state[key + "tab"] = "Transactions"
     view = position_tabs(key + "tab", first="Charts")
-    currency = _summary(valued, strategy, result)
+    currency, value, gain = _summary(valued, strategy, result)
     if view == "Charts":
-        _charts(directory, journal, strategy, result, marks, currency, key, online=online)
+        _charts(directory, journal, strategy, result, marks, currency, key, online=online, current=(value, gain))
     elif view == "Key metrics":
         if not any(x.balance.quantity for x in result.legs):
             st.caption(tr("Closed"))
             return
-        strategy_greeks(result, quotes, by_contract=True)
+        strategy_greeks(result, quotes)
     elif view == "Transactions":
-        events = (
-            e for e in effective_events(journal) if isinstance(e, OptionEvent) and e.strategy_id == strategy.id
-        )
-        transactions(journal, strategy, events)
+        strategy_transactions(journal, strategy, views, key)
     else:
         account = next((a.name for a in journal.accounts if a.id == strategy.account_id), tr("Not tracked"))
         st.caption(f"{tr('Cash account')} · {account} · {result.currency}")

@@ -16028,3 +16028,45 @@ msgstr "Auszahlung"
 
 msgid "Choose an available chart."
 msgstr "Wählen Sie ein verfügbares Diagramm."
+
+msgid "Shares per price unit"
+msgstr "Aktien je Kurseinheit"
+
+msgid "Per day"
+msgstr "Pro Tag"
+
+msgid "Per volatility point"
+msgstr "Je Volatilitätspunkt"
+
+msgid "Per rate point"
+msgstr "Je Zinspunkt"
+
+msgid "Equivalent shares for a small move in the underlying."
+msgstr "Entsprechende Aktienanzahl bei einer kleinen Kursbewegung des Basiswerts."
+
+msgid "Estimated value change after one calendar day, all else equal."
+msgstr "Geschätzte Wertänderung nach einem Kalendertag bei sonst gleichen Bedingungen."
+
+msgid "Per point"
+msgstr "Pro Punkt"
+
+msgid "Estimated value change if implied volatility rises by one percentage point."
+msgstr "Geschätzte Wertänderung bei einem Anstieg der impliziten Volatilität um einen Prozentpunkt."
+
+msgid "{value:+,.4f}"
+msgstr "{value:+,.4f}"
+
+msgid "Implied volatility"
+msgstr "Implizite Volatilität"
+
+msgid "Mixed quote dates"
+msgstr "Unterschiedliche Kursdaten"
+
+msgid "No position values or invested capital available for this period."
+msgstr "Für diesen Zeitraum sind weder Positionswerte noch investiertes Kapital verfügbar."
+
+msgid "No editable executions."
+msgstr "Keine bearbeitbaren Ausführungen."
+
+msgid "Gamma measures the change in delta for a one-unit price rise. Rho estimates the value change for a one percentage point rise in rates. Signs include long and short quantities."
+msgstr "Gamma zeigt die Änderung des Deltas bei einem Kursanstieg um eine Einheit. Rho schätzt die Wertänderung bei einem Zinsanstieg um einen Prozentpunkt. Die Vorzeichen berücksichtigen Long- und Short-Positionen."

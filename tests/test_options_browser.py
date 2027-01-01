@@ -282,7 +282,9 @@ def exercise_options(page, root):
     assert plot.evaluate("p => p.layout.shapes.map(s => s.y0)") == [400, 450]
     dialog.get_by_role('radio', name='Holdings', exact=True).click()
     settle(page)
-    playwright.expect(plot).to_have_count(0)
+    playwright.expect(plot).to_have_count(1)
+    assert plot.evaluate("p => p.data.map(t => [t.type,t.name,t.y[0]])") == [
+        ['bar', 'Invested capital', 1800], ['bar', 'Position value', 2880]]
     playwright.expect(dialog).not_to_contain_text('Max profit')
     playwright.expect(dialog).not_to_contain_text('Realized')
     dialog.get_by_role('radio', name='Payoff', exact=True).click()
@@ -295,7 +297,22 @@ def exercise_options(page, root):
         settle(page)
         if expected is None:
             playwright.expect(dialog).not_to_contain_text('Max profit')
-            playwright.expect(dialog.get_by_test_id('stDataFrame')).to_have_count(1)
+            if tab == 'Key metrics':
+                playwright.expect(dialog).to_contain_text('Delta · Effective shares')
+                playwright.expect(dialog).to_contain_text('+35.00')
+                playwright.expect(dialog.get_by_test_id('stDataFrame')).to_have_count(3)
+            else:
+                execution = dialog.locator('tr[data-transaction-id]').first
+                playwright.expect(execution).to_contain_text('400 Call')
+                playwright.expect(execution).to_contain_text('450 Call')
+                playwright.expect(execution).to_contain_text('-$2,000.00')
+                playwright.expect(dialog.get_by_role('checkbox')).to_have_count(0)
+                execution.get_by_role('button').click()
+                settle(page)
+                playwright.expect(dialog).to_contain_text('Review correction')
+                dialog.get_by_role('button', name='Back', exact=True).click()
+                settle(page)
+                playwright.expect(execution).to_be_visible()
         else:
             playwright.expect(dialog).to_contain_text(expected)
     dialog.get_by_role('button', name='Close', exact=True).first.click()
