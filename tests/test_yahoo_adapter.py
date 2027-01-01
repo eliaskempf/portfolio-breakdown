@@ -354,3 +354,23 @@ def test_unusable_spot_fields_never_enter_a_chain_as_a_pair(bad):
     fields = provider.chain('SYN', '2027-01-15').underlying
     assert fields['symbol'] == 'SYN'
     assert not {'regularMarketTime', 'regularMarketPrice'} <= fields.keys()
+
+
+@pytest.mark.parametrize('basis', [Basis.FX, Basis.FX_ADJUSTED])
+@pytest.mark.parametrize('pair,symbol', [
+    (FXPair('USD', 'EUR'), 'EUR=X'),
+    (FXPair('EUR', 'USD'), 'EURUSD=X'),
+    (FXPair('GBP', 'EUR'), 'GBPEUR=X'),
+])
+def test_yahoo_fx_symbol_preserves_ordered_pair_and_public_key(basis, pair, symbol):
+    requested = []
+
+    def factory(ticker):
+        requested.append(ticker)
+        return SimpleNamespace(history=lambda **_: table(),
+                               history_metadata={'symbol': symbol, 'currency': pair.target})
+
+    bars = YahooAdapter(factory).daily(DailyRequest(pair, basis, period='6mo'))
+    assert requested == [symbol]
+    assert bars.instrument == pair and bars.currency == pair.target
+    assert bars.instrument.key == f'{pair.base}{pair.target}=X'

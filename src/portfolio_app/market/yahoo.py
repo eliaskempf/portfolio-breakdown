@@ -233,6 +233,10 @@ def _open(factory, *args, **kwargs):
 
 
 def fx_symbol(pair: FXPair) -> str:
+    # Yahoo publishes USD/EUR as EUR=X, even when queried with the longer alias.
+    # Keep the ordered pair in requests and caches. Match the response symbol exactly.
+    if pair == FXPair('USD', 'EUR'):
+        return 'EUR=X'
     return f'{pair.base}{pair.target}=X'
 
 
