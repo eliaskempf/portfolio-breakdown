@@ -43,13 +43,14 @@ def _products(rule, labels, kind, key):
     primary = None
     if kind != 'quantity':
         index = list(labels).index(rule.products[0]) if rule.required_products == 2 else 0
-        primary = st.radio(tr('Primary product'), list(labels), format_func=labels.get,
-                           index=index, key=key+'primary')
+        primary = st.selectbox(tr('Primary product'), list(labels), format_func=labels.get,
+                               index=index, key=key+'primary')
     selected = rule.products[1:] if rule.required_products == 2 else rule.products
-    st.markdown('**' + (tr('Other products') if primary else tr('Products')) + '**')
-    products = tuple(i for i, label in labels.items() if i != primary and
-                     st.checkbox(label, value=i in selected, key=key+'product_'+i))
-    return (primary, *products) if primary else products
+    options = [i for i in labels if i != primary]
+    products = st.multiselect(tr('Other products') if primary else tr('Products'), options,
+                              default=[i for i in selected if i != primary],
+                              format_func=labels.get, key=key+'products')
+    return (primary, *products) if primary else tuple(products)
 
 
 def _fields(rule, labels, currency, key):

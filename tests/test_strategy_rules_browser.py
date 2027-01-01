@@ -4,6 +4,18 @@ from portfolio_app.derivatives.strategy_policy import Band, Policy, Product, Res
 from test_futures_freshness_browser import futures_page, playwright
 
 
+def select_region(page, dialog):
+    picker = dialog.get_by_test_id('stMultiSelect').get_by_role('combobox')
+    picker.fill('FXXP')
+    page.get_by_role('option', name='FXXP · STOXX Europe 600', exact=True).click()
+    playwright.expect(dialog.get_by_test_id('stMultiSelect')).to_contain_text('FXXP')
+    settle(page)
+    options = page.get_by_role('listbox')
+    if options.is_visible():
+        picker.press('Escape')
+        playwright.expect(options).to_have_count(0)
+
+
 def test_product_labels_and_rule_lifecycle(futures_page):
     page, root, journal, _ = futures_page
     pid = journal.investments[0].id
@@ -24,21 +36,27 @@ def test_product_labels_and_rule_lifecycle(futures_page):
     page.keyboard.press('Enter')
     dialog.wait_for()
     expect = playwright.expect
-    expect(dialog).not_to_contain_text('Next quarterly expiry')
-    expect(dialog).not_to_contain_text('2034-03-17')
+    expect(dialog.get_by_test_id('stCheckbox')).to_have_count(0)
+    picker = dialog.get_by_role('combobox', name='Products', exact=True)
+    picker.click()
+    options = page.get_by_role('listbox')
+    expect(options).to_contain_text('FMEU')
+    expect(options).not_to_contain_text('Next quarterly expiry')
+    expect(options).not_to_contain_text('2034-03-17')
+    picker.press('Escape')
+    expect(options).to_have_count(0)
     expect(dialog).not_to_contain_text('Remove rule')
     expect(dialog).not_to_contain_text('Delete rule')
-    expect(dialog).to_contain_text('FMEU')
     page.keyboard.press('Escape')
     expect(dialog).to_have_count(0)
     settle(page)
     assert load_policy(root)[0] == policy
     add.click()
     dialog.get_by_text('Minimum exposure share', exact=True).click()
-    dialog.get_by_text('Primary product', exact=True).wait_for()
+    dialog.get_by_role('combobox', name='Primary product', exact=True).wait_for()
     dialog.get_by_text('Save rule', exact=True).click()
     expect(dialog).to_contain_text('Select at least one other product.')
-    dialog.locator('[data-testid=stCheckbox]').filter(has_text='FXXP').click()
+    select_region(page, dialog)
     dialog.get_by_text('Save rule', exact=True).click()
     expect(dialog).to_have_count(0)
     settle(page)
@@ -85,8 +103,7 @@ def test_german_share_rule_and_return_to_contracts(futures_page):
     dialog = page.get_by_role('dialog')
     dialog.get_by_text('Mindestanteil am Exposure', exact=True).click()
     dialog.get_by_text('Hauptprodukt', exact=True).wait_for()
-    dialog.locator('[data-testid=stCheckbox]').filter(has_text='FXXP').click()
-    settle(page)
+    select_region(page, dialog)
     dialog.get_by_text('Regel speichern', exact=True).click()
     playwright.expect(dialog).to_have_count(0)
     settle(page)
@@ -130,10 +147,9 @@ def test_limits_on_share_contracts_and_improvement(futures_page):
         amount.wait_for()
         settle(page)
         if label == 'Maximum exposure share':
-            dialog.locator('[data-testid=stCheckbox]').filter(has_text='FXXP').click()
-            settle(page)
+            select_region(page, dialog)
         else:
-            expect(dialog.locator('[data-testid=stCheckbox]')).to_have_count(0)
+            expect(dialog.get_by_role('combobox')).to_have_count(0)
         amount.fill(value)
         dialog.get_by_text('Save rule', exact=True).click()
         expect(dialog).to_have_count(0)

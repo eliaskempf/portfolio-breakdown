@@ -405,7 +405,7 @@ def test_conditional_rule_save_keeps_pending_sizing_and_cancel_discards_draft(tm
     assert not any('Threshold' in n.label for n in app.number_input)
     groups('Desired futures notional').set_value('>=').run()
     by_label(app.number_input, 'Threshold (EUR)').set_value(100000.).run()
-    next(c for c in app.checkbox if 'FMEU' in c.label).check().run()
+    by_label(app.multiselect, 'Products').set_value([AUTO.id]).run()
     by_label(app.button, 'Save rule').click().run()
     assert not app.exception
     saved, revision = load_policy(tmp_path)
@@ -413,9 +413,14 @@ def test_conditional_rule_save_keeps_pending_sizing_and_cancel_discards_draft(tm
     assert by_label(app.radio, 'Position sizing').value == 'advisory'
     by_label(app.button, 'Add rule').click().run()
     groups('Rule type').set_value('share').run()
+    assert by_label(app.selectbox, 'Primary product').value == pid
+    by_label(app.multiselect, 'Other products').set_value([AUTO.id]).run()
+    by_label(app.selectbox, 'Primary product').set_value(AUTO.id).run()
+    assert not by_label(app.multiselect, 'Other products').value
+    assert len(by_label(app.multiselect, 'Other products').options) == 1
     by_label(app.button, 'Cancel').click().run()
     assert load_policy(tmp_path)[1] == revision
     by_label(app.button, 'Add rule').click().run()
     assert groups('Rule type').value == 'quantity'
-    assert not any(c.value for c in app.checkbox if 'FMEU' in c.label)
+    assert not by_label(app.multiselect, 'Products').value
     assert not app.exception
