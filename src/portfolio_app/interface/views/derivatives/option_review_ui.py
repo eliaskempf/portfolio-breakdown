@@ -48,7 +48,7 @@ def _date(stamp):
 def review_summary(strategy, account, previous, prior, state, events, contracts):
     currency = strategy.currency
     key = strategy.account_id, currency
-    identity = [_field(tr('Review transaction'), strategy.name), _field(tr('Broker'), account.name)]
+    identity = [_field(tr('Review transaction'), strategy.name), _field(tr('Cash account'), account.name if account else tr('Not tracked'))]
     balances, details = [], []
     for event in events:
         if isinstance(event, OptionEvent):
@@ -67,11 +67,12 @@ def review_summary(strategy, account, previous, prior, state, events, contracts)
             label = f'{tr("Actual opening cash")} · {_date(event.date)}'
             details.append(_field(label, format_money(event.amount, currency)))
     identity.append(_field(tr('Currency'), currency))
-    balances.append(_field(tr('Posted cash before'), format_money(prior.cash.get(key, 0), currency)))
-    balances.append(_field(tr('Posted cash after'), format_money(state.cash.get(key, 0), currency)))
-    pending = [p.amount for p in state.pending.values() if (p.account_id, p.currency) == key]
-    if pending:
-        balances.append(_field(tr('Pending cash'), format_money(sum(pending), currency, signed=True)))
+    if strategy.account_id:
+        balances.append(_field(tr('Posted cash before'), format_money(prior.cash.get(key, 0), currency)))
+        balances.append(_field(tr('Posted cash after'), format_money(state.cash.get(key, 0), currency)))
+        pending = [p.amount for p in state.pending.values() if (p.account_id, p.currency) == key]
+        if pending:
+            balances.append(_field(tr('Pending cash'), format_money(sum(pending), currency, signed=True)))
     if strategy.funding:
         for change in strategy.funding:
             if not previous or change not in previous.funding:

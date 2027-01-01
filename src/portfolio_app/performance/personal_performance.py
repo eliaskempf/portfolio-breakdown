@@ -12,6 +12,7 @@ from functools import cached_property
 import math
 
 from portfolio_app.ledger.account_journal import effective_events, replay
+from portfolio_app.ledger.options import execution_cash
 from portfolio_app.performance.history_observations import HistoryScope, Observation, index_observations, lookup, rate
 from portfolio_app.ledger.security_history import cash_postings, history_fingerprint, replay_securities, selected_events
 
@@ -138,6 +139,8 @@ class HistoryCalculation:
     def __init__(self, journal, observations):
         self.journal, self.observations = journal, index_observations(observations)
         self._account_events = effective_events(journal)
+        self._standalone = journal.standalone_options
+        self._option_series = {c.id: c for c in journal.option_series}
         self._last_cash_openings = last_cash_openings(self._account_events)
         self._books = {book.position_id: book for book in journal.securities}
         self._position_starts = account_position_starts(self._account_events)
@@ -246,7 +249,7 @@ class HistoryCalculation:
             # Futures P&L can change sign between ledger entries. Closing FX
             # can also conflict on a price-only date even when balances are positive.
             if (any(position.account_id in selected for position in self.journal.positions)
-                    or any(s.account_id in selected for s in self.journal.option_strategies)):
+                    or any(s.scope_id in selected for s in self.journal.option_strategies)):
                 return True
             reciprocal = {source for source, other in self.observations.reciprocal_closing_pairs if other == target}
             timeline = self._account_timeline
@@ -382,7 +385,7 @@ class HistoryCalculation:
             members.update(self._linked_positions(scope))
             # An ordinary cash flow changes contributions. Its conversion is
             # checked separately on its payment date by external_flows.
-            dates.update(e.date for e in self._account_events if e.account_id in accounts and e.kind != 'cash_flow')
+            dates.update(e.date for e in self._account_events if e.scope_id in accounts and e.kind != 'cash_flow')
         for identity in members:
             dates.update(self._receipt_dates_by_position.get(identity, ()))
         return sorted(dates)
@@ -744,12 +747,13 @@ def _resolve_close(journal, scope, observations, stamp, target, *, calculation=N
     position_starts = calculation._position_starts if calculation else account_position_starts(events)
     bank_starts = _portfolio_bank_starts(journal, scope, calculation)
     openings = calculation._last_cash_openings if calculation else last_cash_openings(events)
+    standalone = calculation._standalone if calculation else journal.standalone_options
     for account in scope.accounts:
         if member_amounts is not None:
             member_amounts.append(ZERO)
         if stamp < bank_starts.get(account, '') or (account in inceptions and stamp < inceptions[account]):
             continue
-        if account not in openings or stamp < openings[account]:
+        if account not in standalone and (account not in openings or stamp < openings[account]):
             reasons.append(Issue(f'{account}: missing opening cash coverage on {stamp}', 'transaction'))
         for (owner, currency), amount in accounts.cash.items():
             if owner == account:
@@ -773,7 +777,7 @@ def _resolve_close(journal, scope, observations, stamp, target, *, calculation=N
                 quotes.append(price)
                 add(balance.unsettled_pnl(price.amount), balance.contract.currency, identity)
         for leg in accounts.options.values():
-            if leg.strategy.account_id != account or not leg.quantity:
+            if leg.strategy.scope_id != account or not leg.quantity:
                 continue
             series = leg.contract
             if stamp > series.expiry:
@@ -980,11 +984,18 @@ def external_flows(journal, scope, observations, start, end, target, *, security
     if account_events is None:
         account_events = calculation._account_events if calculation else effective_events(journal)
     starts = calculation._account_starts if calculation else account_start_dates(journal, account_events, inceptions=inceptions)
+    option_series = calculation._option_series if calculation else {c.id: c for c in journal.option_series}
     for e in account_events:
-        inside, other = e.account_id in accounts, e.other_account_id in accounts
-        initial = include_account_start and (inside and starts.get(e.account_id) == start
+        inside, other = e.scope_id in accounts, e.other_account_id in accounts
+        initial = include_account_start and (inside and starts.get(e.scope_id) == start
                    or other and starts.get(e.other_account_id) == start)
-        if e.kind == 'cash_open' and inside and bank_starts.get(e.account_id) == e.date:
+        if e.kind == 'option_trade' and inside and not e.account_id:
+            if e.fills[0].effect != 'replace_out':
+                amount = -execution_cash(e, option_series)
+                if amount:
+                    add(e.id, e.date, e.sequence, amount, e.currency, include_start=initial,
+                        expense=sum(f.fee + f.tax for f in e.fills))
+        elif e.kind == 'cash_open' and inside and bank_starts.get(e.account_id) == e.date:
             # An opening on the range's first day is already in opening equity.
             if e.amount:
                 add(e.id, e.date, e.sequence, e.amount, e.currency)
@@ -1164,10 +1175,17 @@ def _calculate_history(journal, scope, observations, start, end, target='EUR', *
         if negative_dates is None:
             negative_dates = known_negative_equity_dates(journal, scope, observations, start, end, target, calculation=calculation)
         negative = any(start <= stamp <= end for stamp in negative_dates)
-        if negative or opening.amount < 0 or ending.amount < 0:
+        flows, _ = calculation.flows(scope, start, end, target)
+        # A writer can receive premium before any debit. Even with no intervening
+        # marks, solving the reversed cash stream as an investment would be misleading.
+        unfunded_credit = (not opening.amount and flows and flows[0].amount < 0
+                           and not scope.positions and scope.accounts
+                           and all(key in calculation._standalone for key in scope.accounts))
+        if unfunded_credit:
+            mwr_reasons = twr_reasons = (Issue('A net credit does not establish invested capital.', 'funding'),)
+        elif negative or opening.amount < 0 or ending.amount < 0:
             mwr_reasons = twr_reasons = (Issue('Percentage return is unavailable across negative equity', 'negative_equity'),)
         else:
-            flows, _ = calculation.flows(scope, start, end, target)
             if annualized:
                 mwr, reason = xirr(opening.amount, ending.amount, flows, start, end)
                 mwr_reasons = (reason,) if reason else ()

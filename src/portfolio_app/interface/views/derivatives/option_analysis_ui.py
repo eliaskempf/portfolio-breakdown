@@ -156,10 +156,27 @@ def analyse(result, quotes):
         )
 
 
-def performance(directory, journal, strategy, key, result, marks):
-    store, _ = load_observations(directory)
+def performance(directory, journal, strategy, key, result, marks, *, online=True):
+    store, revision = load_observations(directory)
     options = list(dict.fromkeys([strategy.currency, reporting_currency()]))
     currency = st.selectbox(tr('Currency'), options) if len(options) > 1 else options[0]
+    if online and currency != strategy.currency:
+        # A strategy can be opened directly, before Overview requests portfolio history.
+        from portfolio_app.interface.shared.background_ui import status_fragment
+        from portfolio_app.performance.history_observations import HistoryScope
+        from portfolio_app.performance.personal_history_refresh import refresher
+
+        scope = HistoryScope(accounts=(strategy.scope_id,))
+        if refresher.request(directory, journal, scope, currency).pending:
+            @status_fragment()
+            def refresh_fx(poll):
+                if refresher.pending(directory) or refresher.request(directory, journal, scope, currency).pending:
+                    st.caption(tr('Loading exchange rates…'))
+                    poll(2)
+                elif load_observations(directory)[1] != revision:
+                    st.rerun()
+
+            refresh_fx()
     options = {'': tr('Strategy'), **{x.balance.contract.id: x.balance.contract.label for x in result.legs}}
     contract_id = st.selectbox(tr('Contract'), list(options), format_func=options.get, key=key + 'leg')
     history = OptionHistory(journal, store, strategy.id, currency, contract_id=contract_id, current=marks)
@@ -195,13 +212,12 @@ def performance(directory, journal, strategy, key, result, marks):
             ('XIRR', percent(result.xirr)),
         ]
     )
-    _metrics(
-        [
-            (tr('Allocated capital'), amount(last.capital)),
-            (tr('Funded equity'), amount(last.equity)),
-            (tr('Lifetime contribution'), amount(last.contribution)),
-        ]
-    )
+    details = [(tr('Lifetime contribution'), amount(last.contribution))]
+    if history.funded:
+        details[:0] = [(tr('Allocated capital'), amount(last.capital)), (tr('Funded equity'), amount(last.equity))]
+    else:
+        details.insert(0, (tr('Value'), amount(last.mark)))
+    _metrics(details)
     if result.reasons:
         st.caption(' · '.join(map(tr, result.reasons[:4])))
     values = [float(p.gain) if p.gain is not None else None for p in result.points]

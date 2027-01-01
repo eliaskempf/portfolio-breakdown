@@ -46,6 +46,8 @@ def render_portfolio_analytics(valued, data_dir, funds, *, demo=False, scope='Po
                     format_func=lambda value: 'Futures position · no account assigned' if value == future_account else value)
                 benchmark, years = risk_settings(key)
             selected = valued.loc[valued.account.isin(selected_accounts) & valued.shares.gt(0)].copy()
+            from portfolio_app.derivatives.option_presentation import strategy_positions
+            selected = strategy_positions(selected)
             scope_active = scoped or set(selected_accounts) != set(accounts)
             risk_future = future if future_account in selected_accounts else None
             if selected.empty and risk_future is None:

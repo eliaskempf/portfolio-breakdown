@@ -196,13 +196,13 @@ def render_app(data_dir: Path, *, demo: bool = False, demo_dir: Path | None = No
         from portfolio_app.interface.shared.input_cache import current_account_state
         leverage_context = load_leverage_context(data_dir, reporting_currency)
         journal = leverage_context.journal
-        account_state = current_account_state(data_dir, journal, leverage_context.journal_revision) if journal and journal.accounts else None
+        account_state = current_account_state(data_dir, journal, leverage_context.journal_revision) if journal and journal.has_account_positions else None
     except DataError as exc:
         workspace_error(exc, data_dir, can_restore=can_restore)
         mark_view_ready()
         return
     sandbox, leverage = leverage_context.sandbox, leverage_context.settings
-    actual_active = bool(journal and journal.accounts)
+    actual_active = bool(journal and journal.has_account_positions)
     broker_workspace = journal.has_broker_workspace if journal else False
     security_active = bool(journal and any(b.active for b in journal.securities))
     from portfolio_app.interface.views.derivatives.settlement_archive_ui import watch_settlements

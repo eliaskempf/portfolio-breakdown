@@ -27,8 +27,9 @@ def render_history_status_list(path, snapshot, holdings, *, demo=False):
     owners = {p.id: p.account_id for p in (*journal.positions, *journal.investments)}
     owners.update({p.position_id: p.account_id for p in journal.cash_links})
     accounts = {owners[p] for p in selected if p in owners}
+    performance_ids = set(journal.performance_ids)
     accounts.update(getattr(row, 'account_id', '') for row in holdings.itertuples()
-                    if getattr(row, 'account_id', '') in {a.id for a in journal.accounts})
+                    if getattr(row, 'account_id', '') in performance_ids)
     scope = HistoryScope(tuple(b.position_id for b in journal.securities if b.active and b.position_id in selected), tuple(accounts))
     target = reporting_currency()
     refresh = RefreshStatus() if demo else refresher.request(path.parent, journal, scope, target)
@@ -86,6 +87,7 @@ def _render_history_status_list(path, snapshot, holdings, journal, observations,
         help=tr('Checks use saved evidence and the recorded interval. Matching balances cannot prove that no transactions are missing.'))
     st.caption(tr('Select a position to review its history.'))
     names = position_names(holdings)
+    options = set(holdings.loc[holdings.instrument_type.eq('option'), 'position_id']) if 'instrument_type' in holdings else set()
     formatter = HistoryReasonFormatter(journal, lambda: names)
     details = {item.position_id: item for item in statuses}
     rows = []
@@ -94,7 +96,7 @@ def _render_history_status_list(path, snapshot, holdings, journal, observations,
             continue
         explanations = formatter.format(item.reasons, limit=4)
         rows.append(dict(id=item.position_id, name=names[item.position_id], transactions=item.transactions,
-                         market=item.market, money_weighted=item.money_weighted, time_weighted=item.time_weighted, freshness=item.freshness, action=item.action, explanation=((f'Checked {item.start} – {item.end}. ' if item.start else '')+' '.join(explanations))))
+                         market=item.market, money_weighted=item.money_weighted, time_weighted=item.time_weighted, freshness=item.freshness, action=tr('Strategy details') if item.position_id in options else item.action, explanation=((f'Checked {item.start} – {item.end}. ' if item.start else '')+' '.join(explanations))))
     if not rows:
         st.info(tr('No missing history inputs detected for these positions.') if statuses else tr('No positions to check.'))
         return

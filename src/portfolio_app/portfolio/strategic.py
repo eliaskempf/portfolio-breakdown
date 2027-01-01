@@ -5,6 +5,7 @@ from collections import Counter
 
 import pandas as pd
 
+from portfolio_app.derivatives.option_presentation import allocation_positions, option_combinations
 from portfolio_app.exposure.aggregation import ALLOCATION_COLUMNS, build_tree
 from portfolio_app.portfolio.allocation import Allocation
 from portfolio_app.interface.shared.display_names import instrument_name, position_names
@@ -40,26 +41,6 @@ def category_labels(config, *, qualify=None):
         used.add(candidate)
     return result
 
-
-
-def allocation_positions(positions, combinations, *, known_only=False):
-    """Net option legs for display after valuation or exposure projection.
-
-    The first leg links to the strategy. Keep the underlying ledger positions
-    intact for coverage, history, target editing and exposure attribution.
-    """
-    if not combinations:
-        return positions
-    result = positions.set_index('position_id', drop=False)
-    omitted = []
-    for first, members in combinations.items():
-        legs = result.loc[list(members)]
-        result.at[first, 'name'] = legs.option_strategy_name.iloc[0]
-        result.at[first, 'current_value_reporting'] = legs.current_value_reporting.sum(
-            min_count=1 if known_only else len(legs))
-        result.at[first, 'within_bucket_target'] = legs.within_bucket_target.sum(min_count=len(legs))
-        omitted.extend(members[1:])
-    return result.drop(index=omitted).reset_index(drop=True)
 
 
 def bucket_positions(valued: pd.DataFrame, config: Allocation, bucket: str = "") -> pd.DataFrame:
@@ -232,8 +213,13 @@ def strategic_performance(valued, config, bucket="", *, evaluate=None):
         choices.append(("Unassigned", bucket_positions(selected, config, "unassigned"), 'unassigned'))
     direct = selected if bucket == 'unassigned' else selected.loc[selected.bucket_id.eq(bucket)] if bucket else selected.iloc[:0]
     if not direct.empty:
-        labels = position_names(direct)
-        choices += [(labels[pid], selected.loc[selected.position_id.eq(pid)], None) for pid in direct.position_id]
+        combinations = option_combinations(direct)
+        labels = position_names(allocation_positions(direct, combinations))
+        # Keep every component in the calculation and its freshness disclosure.
+        for pid, label in labels.items():
+            members = combinations.get(pid)
+            mask = direct.position_id.isin(members) if members else direct.position_id.eq(pid)
+            choices.append((label, direct.loc[mask], None))
     # Plotly uses category labels as coordinates. Never place distinct positions
     # or same-named sibling categories on top of each other.
     counts = Counter(name for name, _, _ in choices)

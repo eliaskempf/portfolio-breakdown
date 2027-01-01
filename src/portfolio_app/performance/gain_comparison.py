@@ -30,6 +30,7 @@ def known_category_performance(displayed, holdings, config, journal, observation
     scopes = CategoryHistoryScopes(journal, holdings, config, displayed)
     visible = set(displayed.position_id)
     accounts = {account.id for account in journal.accounts}
+    standalone = journal.standalone_options
     securities = {book.position_id for book in journal.securities}
     investments = set(displayed.attrs.get('investment_members', {})) | {'future:overlay'}
     observations = calculation.observations
@@ -52,7 +53,10 @@ def known_category_performance(displayed, holdings, config, journal, observation
             if 'journal_managed' in rows and 'account_id' in rows:
                 managed = rows.journal_managed.fillna(False).eq(True)
                 account_rows = accounts.intersection(rows.loc[managed, 'account_id'])
-            if len(identities) == 1 and identities[0] in banks:
+            if (standalone and 'strategy_id' in rows and rows.instrument_type.eq('option').all()
+                    and set(rows.account_id) <= standalone.keys()):
+                scope = HistoryScope(accounts=tuple(rows.account_id.unique()))
+            elif len(identities) == 1 and identities[0] in banks:
                 scope = HistoryScope(accounts=(banks[identities[0]].id,))
             elif any(identity in scopes.linked or identity.startswith('account-') or identity in investments for identity in identities) or (account_rows and not set(identities) <= securities):
                 # A single cash/funded display row is not its whole account.

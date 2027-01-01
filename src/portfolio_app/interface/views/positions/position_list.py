@@ -10,7 +10,7 @@ import math
 import streamlit as st
 from portfolio_app.interface.shared.display_names import ambiguous_position_labels, instrument_name, position_names
 from portfolio_app.interface.shared.list_ui import ListColumn, render_list
-from portfolio_app.derivatives.option_presentation import option_groups
+from portfolio_app.derivatives.option_presentation import option_groups, strategy_positions
 from portfolio_app.derivatives.futures_presentation import future_summary, future_name
 
 
@@ -83,7 +83,7 @@ def strategy_rows(holdings, rows):
         first['exposure'] = float(legs.delta_exposure_reporting.sum()) if legs.delta_exposure_reporting.notna().all() else None
         if len(items) == 1:
             continue
-        first.update(name=legs.option_strategy_name.iloc[0], fullName=' · '.join(legs.name), quantity=None)
+        first.update(name=legs.option_strategy_name.iloc[0], fullName=' · '.join(legs.name), quantity=None, optionCombination=True)
         for field in ('value','allocation','gain','gainReporting'):
             values = [item[field] for item in items]
             first[field] = sum(values) if None not in values else None
@@ -118,18 +118,20 @@ def render_position_list(path, snapshot, allocation=None, *, valued=None, accoun
     all_holdings = snapshot.holdings if valued is None else valued
     held = all_holdings.shares.ne(0) if hide_empty else None
     holdings = all_holdings.loc[held] if hide_empty else all_holdings
-    view, metric_columns, metrics, detail = position_metric_toolbar(holdings, path.parent, demo=demo, account_valued=account_valued)
+    displayed = strategy_positions(holdings)
+    view, metric_columns, metrics, detail = position_metric_toolbar(displayed, path.parent, demo=demo, account_valued=account_valued)
     if view in ('Holdings', 'History') and len(holdings) < len(all_holdings):
         _sold_position_lookup(path, snapshot.revision, all_holdings.loc[~held])
     if view == 'History':
         from portfolio_app.interface.views.history.history_status_ui import render_history_status_list
-        render_history_status_list(path, snapshot, holdings, demo=demo)
+        render_history_status_list(path, snapshot, displayed, demo=demo)
         return
-    rows = position_rows(holdings, allocation, percent=percent)
-    if view == 'Holdings':
-        rows = strategy_rows(holdings, rows)
+    rows = strategy_rows(holdings, position_rows(holdings, allocation, percent=percent))
     instruments = holdings.set_index('position_id').id.to_dict()
     for row in rows:
+        # A representative leg is a navigation link, never a strategy metric.
+        if row.get('optionCombination'):
+            continue
         row.update(metrics.get(instruments[row['id']], {}))
     context = list_context(path)
     def open_position(event):

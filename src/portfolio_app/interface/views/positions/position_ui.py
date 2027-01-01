@@ -244,7 +244,7 @@ def _reload_dialog_values(directory, *, demo, prices=None, inputs=None, journal_
     historical = ObservationFX(load_observations(directory)[0], historical_for(directory, demo=demo))
     valued = prepare_application(inputs, prices, reporting_currency=reporting_currency(), historical=historical).valued
     journal, revision = journal_snapshot if journal_snapshot is not None else load_journal(directory)
-    if journal.accounts:
+    if journal.has_account_positions:
         from portfolio_app.portfolio.actual_portfolio import journal_positions
         from portfolio_app.derivatives.futures_valuation import load_valuations
         from portfolio_app.interface.shared.input_cache import current_account_state

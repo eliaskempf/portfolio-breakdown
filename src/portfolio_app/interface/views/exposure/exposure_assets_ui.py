@@ -18,6 +18,7 @@ from portfolio_app.interface.shared.charts import chart_config
 from portfolio_app.interface.shared.charts import style_figure
 from portfolio_app.funds.etf import matching_fund
 from portfolio_app.interface.views.funds.etf_ui import render_fund_details
+from portfolio_app.derivatives.option_presentation import strategy_sources, strategy_positions
 from portfolio_app.exposure.exposure_tables import asset_exposure_table, asset_search_mask, asset_source_values, exposure_sources
 from portfolio_app.exposure.label_presentation import taxonomy_colors
 from portfolio_app.interface.shared.list_ui import BOUNDED_LIST_HEIGHT, ListColumn, frame_rows, packed_frame_rows, render_list
@@ -128,9 +129,15 @@ def render_assets(exposures, selected, holdings, funds, classifications, *, quer
             labels.setdefault(asset, {}).update(entry)
         return labels
 
+    from functools import cache
+
+    @cache
+    def summary_sources():
+        return strategy_sources(exposures, selected)
+
     def prepare_table():
         labels = geographic_labels(load_geography()) if taxonomy == 'geography' else classifications
-        table = asset_exposure_table(exposures, classifications=labels, taxonomy=taxonomy, complete=complete, equity=equity)
+        table = asset_exposure_table(summary_sources(), classifications=labels, taxonomy=taxonomy, complete=complete, equity=equity)
         colors = taxonomy_colors(labels, taxonomy)
         if language != 'en':
             _display_asset_labels(table, colors, labels, taxonomy)
@@ -180,7 +187,7 @@ def render_assets(exposures, selected, holdings, funds, classifications, *, quer
                         lambda: packed_frame_rows(table[fields], id_column='asset_id'), immutable=True)
     revision = sha256(repr(list_key).encode()).hexdigest()
     facts = cached_input('exposure_preview_facts', (contribution_key, language),
-                        lambda: preview_facts(exposures, selected), immutable=True)
+                        lambda: preview_facts(summary_sources(), strategy_positions(selected)), immutable=True)
     if query.strip():
         facts = dict(facts, assets={asset: facts['assets'][asset] for asset in table.asset_id})
     render_list(rows, columns, revision=revision, key=key, context=key, title=tr('Exposure assets'),

@@ -77,3 +77,37 @@ def test_strategy_exposure_target_includes_both_source_positions():
     assert position['Target exposure'] == 200
     assert position['Target (%)'] == 100
     assert position['Gap (pp)'] == 0
+
+
+def test_strategy_filter_funded_asset_and_preview_preserve_signed_details():
+    from portfolio_app.derivatives.option_presentation import option_filter_members, strategy_positions, strategy_sources
+    from portfolio_app.exposure.exposure_tables import asset_exposure_table, asset_source_values
+
+    positions = spread().assign(id=['long', 'short'])
+    assert option_filter_members(positions) == {'long': ('long', 'short')}
+    assert strategy_positions(positions).current_value_reporting.tolist() == [200]
+    rows = pd.DataFrame(dict(asset_id=['long', 'short'], asset_name=positions.name,
+                            value=[500., -300.], ticker='', direct_or_indirect='option',
+                            source_position_id=positions.position_id))
+    funded = strategy_sources(rows, positions, funded=True)
+    assert funded.asset_id.nunique() == 1
+    assert funded.asset_name.unique().tolist() == ['Synthetic spread']
+    assert funded.source_position_id.tolist() == positions.position_id.tolist()
+    preview = strategy_sources(funded, positions)
+    assert asset_exposure_table(preview).Sources.tolist() == ['1 position']
+    assert asset_source_values(preview).Value.tolist() == [200]
+    assert rows.asset_id.tolist() == ['long', 'short']
+
+
+def test_strategy_comparison_keeps_both_legs_in_history_scope():
+    from types import SimpleNamespace
+    from portfolio_app.portfolio.strategic import strategic_performance
+    calls = []
+
+    def evaluate(rows, category):
+        calls.append(tuple(rows.position_id))
+        return SimpleNamespace(capital=200, amount=20, coverage=1, status='Complete'), .1
+
+    table = strategic_performance(spread(), CONFIG, 'options', evaluate=evaluate)
+    assert calls == [('spread-0', 'spread-1')]
+    assert table.Category.tolist() == ['Synthetic spread']

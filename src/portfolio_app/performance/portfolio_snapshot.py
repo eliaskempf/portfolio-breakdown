@@ -105,8 +105,8 @@ def _account_components(state, accounts):
             name = f'{contract.name or contract.product} · {contract.expiry}'
             components[account].append(AccountComponent(name, position.quantity, 'contracts'))
     for leg in state.options.values():
-        if leg.strategy.account_id in accounts and leg.quantity:
-            components[leg.strategy.account_id].append(AccountComponent(leg.contract.label, leg.quantity, 'contracts'))
+        if leg.strategy.scope_id in accounts and leg.quantity:
+            components[leg.strategy.scope_id].append(AccountComponent(leg.contract.label, leg.quantity, 'contracts'))
     return components
 
 
@@ -129,11 +129,13 @@ def _statement(calculation, scope, stamp, currency):
     bank_starts = _portfolio_bank_starts(journal, scope, calculation)
     accounts = set(scope.accounts)
     components = _account_components(calculation.accounts(stamp), accounts) if accounts else {}
+    standalone = journal.standalone_options
     for identity in scope.accounts:
         if stamp < bank_starts.get(identity, '') or stamp < calculation._account_inceptions.get(identity, ''):
             continue
         value = calculation.value(HistoryScope(accounts=(identity,)), stamp, currency)
-        rows.append(HistoricalHolding(identity, 'Account equity', None, value, tuple(components.get(identity, ()))))
+        kind = 'Option' if identity in standalone else 'Account equity'
+        rows.append(HistoricalHolding(identity, kind, None, value, tuple(components.get(identity, ()))))
 
     value = calculation.value(scope, stamp, currency)
     gain = summarize_known_gain(journal, scope, calculation.observations, stamp, currency, calculation=calculation)

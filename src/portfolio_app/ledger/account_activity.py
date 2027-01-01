@@ -5,6 +5,7 @@ from datetime import date
 from uuid import uuid4
 
 from portfolio_app.ledger import account_journal as ledger
+from portfolio_app.ledger.options import execution_cash
 from portfolio_app.portfolio.holdings import DataError
 
 
@@ -77,6 +78,7 @@ def activity_rows(journal):
         if event and event.kind == 'receive':
             receipts_by_root[roots.get(event.reference, event.reference)].append(movement)
     names = {a.id: a.name for a in journal.accounts}
+    series = {c.id: c for c in journal.option_series}
     rows = []
     for _, event in sorted(enumerate(journal.events), key=lambda pair: (pair[1].date, pair[1].sequence, pair[0]), reverse=True):
         account, position, denomination, name = _context(event, *indices)
@@ -97,6 +99,8 @@ def activity_rows(journal):
             claim = state.pending.get(roots[event.id])
             if claim is not None:
                 amount = str(claim.amount)
+            elif event.kind == 'option_trade' and not event.account_id:
+                amount = str(execution_cash(event, series))
             elif postings:
                 amount = str(sum(postings))
             elif deferred and receipts:

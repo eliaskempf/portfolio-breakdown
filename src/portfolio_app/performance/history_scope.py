@@ -50,7 +50,7 @@ class CategoryHistoryScopes:
 
     @cached_property
     def _accounts(self):
-        components = {account.id: set() for account in self.journal.accounts}
+        components = {identity: set() for identity in self.journal.performance_ids}
         cash = {(link.account_id, link.currency): self.assignments.get(link.position_id, '')
                 for link in self.journal.cash_links}
         for account in self.journal.accounts:
@@ -62,7 +62,9 @@ class CategoryHistoryScopes:
             elif event.kind in ('debt_open', 'borrow'):
                 components[event.account_id].add('')
         configured = {b.id for b in self.config.buckets}
-        for position in (*self.journal.positions, *self.journal.option_strategies):
+        for strategy in self.journal.option_strategies:
+            components[strategy.scope_id].add(strategy.bucket_id if strategy.bucket_id in configured else '')
+        for position in self.journal.positions:
             components[position.account_id].add(position.bucket_id if position.bucket_id in configured else '')
         # A category containing the whole broker history can use account
         # equity directly. Include prior capital assignments as well as today's
@@ -89,10 +91,12 @@ class CategoryHistoryScopes:
         if not bucket:
             positions = set(self.holdings.position_id) - self.linked
             positions.update(b.position_id for b in self.journal.securities)
-            return HistoryScope(tuple(positions), tuple(a.id for a in self.journal.accounts))
+            return HistoryScope(tuple(positions), self.journal.performance_ids)
         included = {''} if bucket == 'unassigned' else self.config.descendants(bucket)
         positions = set().union(*(self._positions.get(category, ()) for category in included))
         accounts, unresolved = [], []
+        accounts.extend(key for key in self.journal.standalone_options
+                        if self._accounts[key].intersection(included))
         for account in self.journal.accounts:
             categories = self._accounts[account.id]
             if categories.intersection(included):

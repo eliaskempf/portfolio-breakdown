@@ -1,4 +1,5 @@
 """Streamlit controls and presentation; calculations live in pure modules."""
+from portfolio_app.derivatives.option_presentation import option_filter_members, strategy_positions, strategy_sources
 from portfolio_app.interface.shared.language import guide_link, control_labels, format_message, option_labels, tr
 from portfolio_app.interface.shared.number_format import percentage, change_columns
 from portfolio_app.interface.shared.chart_hover import chart_hover
@@ -212,8 +213,10 @@ def render_analysis(data_dir, holdings, classifications, funds, *, demo, price_s
                 )
                 if len(metadata[dimension]) < len(choices):
                     source_filters.append(_dimension_title(dimension))
-            ids = list(holdings["id"].unique())
-            labels = {row.id: (f"{instrument_name(row)} ({row.ticker or row.id.upper()})" if show_tickers else instrument_name(row)) for row in holdings.itertuples()}
+            choices = strategy_positions(holdings)
+            members = option_filter_members(holdings)
+            ids = list(choices["id"].unique())
+            labels = {row.id: (f"{instrument_name(row)} ({row.ticker or row.id.upper()})" if show_tickers and row.id not in members else instrument_name(row)) for row in choices.itertuples()}
             counts = Counter(labels.values())
             labels = {asset: f"{label} [{index + 1}]" if counts[label] > 1 else label for index, (asset, label) in enumerate(labels.items())}
             # Streamlit serializes multiselect options by their formatted text.
@@ -286,6 +289,8 @@ def render_analysis(data_dir, holdings, classifications, funds, *, demo, price_s
     valued = named_holdings(valued)
     if price_service.cache_warning:
         st.warning(price_service.cache_warning)
+    if members:
+        selected_ids = [identity for choice in selected_ids for identity in members.get(choice, (choice,))]
     selection = select_sources(valued, classifications, metadata=metadata, asset_ids=selected_ids,
                                taxonomy_branches=taxonomy_filters, scope=scope, allocation=allocation)
     selected = selection.positions
@@ -325,6 +330,8 @@ def render_analysis(data_dir, holdings, classifications, funds, *, demo, price_s
             st.info(tr('No holdings match the selected filters.'))
         return valued
     def named_contributions(exposures):
+        if unified and measure == 'Funded value':
+            exposures = strategy_sources(exposures, selected, funded=True)
         names = {name: display_name(name) for name in exposures.asset_name.unique()}
         exposures['asset_name'] = exposures.asset_name.map(names)
         residual = exposures.source_type.eq('etf_other')
@@ -471,8 +478,9 @@ def render_analysis(data_dir, holdings, classifications, funds, *, demo, price_s
                 if unified:
                     totals = exposures.groupby('source_position_id').value
                     amounts = totals.sum().mask(totals.count() < totals.size())
-                    sources = selected[['position_id', 'name', 'account']].copy()
-                    sources[measure] = sources.position_id.map(amounts)
+                    projected = strategy_positions(selected.assign(current_value_reporting=selected.position_id.map(amounts)))
+                    sources = projected[['position_id', 'name', 'account']].copy()
+                    sources[measure] = projected.current_value_reporting
                     if measure == 'Market exposure':
                         sources['% of portfolio equity'] = sources[measure] * 100 / equity if complete and equity else float('nan')
                     st.dataframe(sources.drop(columns='position_id'), hide_index=True, width='stretch')

@@ -53,6 +53,7 @@ def test_spread_popup_back_review_and_save(tmp_path):
     assert by_label(app.selectbox, 'Side 2').value == 'Sell'
     assert by_label(app.number_input, 'Contracts 2').value == 1
     click(app, 'Continue to trade details')
+    by_label(app.selectbox, 'Cash account').set_value('new').run()
     by_label(app.text_input, 'Account name').set_value('Test broker')
     by_label(app.number_input, 'Actual opening cash (USD)').set_value(2000.0)
     by_label(app.number_input, 'Premium per unit 1 (USD)').set_value(8.0)
@@ -121,6 +122,7 @@ def test_new_trade_posts_cash_without_settlement_or_reference_fields(tmp_path):
     assert not any(w.label in ('Broker trade ID', 'Deferred cash date') for w in [*app.text_input, *app.date_input])
     assert not any('Capital for returns' in w.label for w in app.number_input)
     assert not any('settlement' in w.label.lower() for w in app.button)
+    by_label(app.selectbox, 'Cash account').set_value('new').run()
     by_label(app.text_input, 'Account name').set_value('Synthetic broker')
     by_label(app.number_input, 'Actual opening cash (USD)').set_value(1000.0)
     by_label(app.number_input, 'Fees').set_value(2.0)
@@ -153,9 +155,9 @@ def test_trade_selectors_preserve_broker_and_category_through_review(tmp_path):
     by_label(app.number_input, 'Strike 1').set_value(100.0)
     click(app, 'Continue to trade details')
     assert not any(w.label in ('Category', 'Broker') for w in app.radio)
-    broker = by_label(app.selectbox, 'Broker')
-    assert broker.value == 'a'
-    assert len(set(broker.options)) == len(broker.options) == 4
+    broker = by_label(app.selectbox, 'Cash account')
+    assert broker.value == ''
+    assert len(set(broker.options)) == len(broker.options) == 5
     assert by_label(app.selectbox, 'Category (optional)').value == ''
     by_label(app.number_input, 'Premium per unit 1 (USD)').set_value(1.25)
     by_label(app.selectbox, 'Category (optional)').set_value('b7')
@@ -165,7 +167,7 @@ def test_trade_selectors_preserve_broker_and_category_through_review(tmp_path):
     click(app, 'Review transaction')
     click(app, 'Edit trade')
     assert by_label(app.selectbox, 'Category (optional)').value == 'b7'
-    assert by_label(app.selectbox, 'Broker').value == 'second'
+    assert by_label(app.selectbox, 'Cash account').value == 'second'
     click(app, 'Review transaction')
     click(app, 'Save transaction')
     journal, _ = load_journal(tmp_path)
@@ -185,6 +187,7 @@ def test_combined_credit_with_fees_and_custom_name(tmp_path):
     by_label(app.get('button_group'), 'Premium entry').set_value('net').run()
     by_label(app.get('button_group'), 'Payment').set_value('Credit').run()
     by_label(app.number_input, 'Total premium (USD)').set_value(450.0)
+    by_label(app.selectbox, 'Cash account').set_value('new').run()
     by_label(app.text_input, 'Account name').set_value('Test broker')
     by_label(app.number_input, 'Actual opening cash (USD)').set_value(1000.0)
     by_label(app.number_input, 'Fees').set_value(2.0)
@@ -358,6 +361,7 @@ def test_calendar_preserves_both_listed_series_through_review_and_save(tmp_path,
     assert by_label(app.selectbox, 'Strike 2').value.expiry == dates[1]
     assert calls == [('SYN', day) for day in dates]
     click(app, 'Continue to trade details')
+    by_label(app.selectbox, 'Cash account').set_value('new').run()
     by_label(app.text_input, 'Account name').set_value('Synthetic broker')
     by_label(app.number_input, 'Actual opening cash (USD)').set_value(1000.0)
     by_label(app.number_input, 'Premium per unit 1 (USD)').set_value(4.0)
@@ -495,3 +499,27 @@ def test_preview_reverses_all_sides_and_preserves_strike_groups():
     ]
     assert [leg.strike_rank for leg in template_legs('iron_fly')] == [0, 1, 1, 2]
     assert [leg.strike_rank for leg in template_legs('iron_condor')] == [0, 1, 2, 3]
+
+
+def test_standalone_default_saves_without_broker_cash_or_deposit(tmp_path):
+    app = entry(tmp_path)
+    by_label(app.get('button_group'), 'Contract entry').set_value('manual').run()
+    by_label(app.text_input, 'Listing ticker').set_value('SYN')
+    by_label(app.number_input, 'Strike 1').set_value(100.0)
+    click(app, 'Continue to trade details')
+    assert by_label(app.selectbox, 'Cash account').value == ''
+    assert not any(w.label == 'Account name' for w in app.text_input)
+    assert not any('opening cash' in w.label for w in app.number_input)
+    by_label(app.number_input, 'Premium per unit 1 (USD)').set_value(1.25)
+    by_label(app.number_input, 'Fees').set_value(2.0)
+    click(app, 'Review transaction')
+    summary = next(item.proto.body for item in app.get('html') if 'class="option-review"' in item.proto.body)
+    assert 'Not tracked' in summary and '-$127.00' in summary
+    assert 'Posted cash' not in summary
+    click(app, 'Save transaction')
+    journal, _ = load_journal(tmp_path)
+    assert not journal.accounts and len(journal.events) == 1
+    assert not journal.option_strategies[0].account_id
+    assert not replay(journal).cash
+    assert 'Capital' not in by_label(app.selectbox, 'Strategy details').options
+    assert not app.exception

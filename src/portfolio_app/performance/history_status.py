@@ -35,9 +35,10 @@ def position_history_statuses(holdings, journal, observations, *, target='EUR', 
     calculation = HistoryCalculation(journal, observations)
     books = {book.position_id: book for book in journal.securities}
     owners = {item.position_id: item.account_id for item in journal.cash_links}
-    owners.update({item.id: item.account_id for item in (*journal.positions, *journal.investments, *journal.option_strategies)})
+    owners.update({item.id: item.account_id for item in (*journal.positions, *journal.investments)})
+    owners.update({s.id: s.scope_id for s in journal.option_strategies})
     owners.update({pool.id: owners[pool.members[0]] for pool in journal.active_strategies})
-    account_ids = {a.id for a in journal.accounts}
+    account_ids = set(journal.performance_ids)
     latest_prices, latest_values = {}, {}
     for observation in active_observations(calculation.observations):
         if observation.date <= end and observation.side == 'close':

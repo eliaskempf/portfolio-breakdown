@@ -48,7 +48,7 @@ class LeverageContext:
         future = self.future
         liabilities = tuple(item for item in self.settings.liabilities
                             if not self.journal or item.id not in self.journal.adopted_liability_ids)
-        use_display_currency = (future is None and not self.settings.liabilities) or bool(self.journal and self.journal.accounts)
+        use_display_currency = (future is None and not self.settings.liabilities) or bool(self.journal and self.journal.has_account_positions)
         return dict(future=future, liabilities=liabilities, fund_factors=self.settings.fund_factors,
                     reporting_currency=valued.attrs.get('reporting_currency', 'EUR') if use_display_currency else None)
 
@@ -59,7 +59,7 @@ def load_leverage_context(directory, reporting_currency):
     settings, _ = load_leverage_settings(directory, future=future)
     from portfolio_app.ledger.account_journal import load_journal
     journal, journal_revision = load_journal(directory)
-    actual = bool(journal.accounts)
+    actual = journal.has_account_positions
     legacy_debt = tuple(x for x in settings.liabilities if x.id not in journal.adopted_liability_ids)
     legacy_required = bool(legacy_debt or (sandbox is not None and not journal.has_broker_workspace))
     supported = reporting_currency == 'EUR' or not legacy_required

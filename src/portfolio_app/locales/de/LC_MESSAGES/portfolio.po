@@ -15962,3 +15962,18 @@ msgstr "2 von 2 · Geben Sie für die historische Rendite das ursprüngliche Han
 
 msgid "Import transaction CSV"
 msgstr "Transaktionen aus CSV importieren"
+
+msgid "Not tracked"
+msgstr "Nicht erfasst"
+
+msgid "Leave cash untracked to record payments and proceeds without changing a balance."
+msgstr "Wählen Sie „Nicht erfasst“, um Zahlungen und Erlöse ohne Änderung eines Kontostands zu buchen."
+
+msgid "Broker reference (optional)"
+msgstr "Broker-Referenz (optional)"
+
+msgid "A net credit does not establish invested capital."
+msgstr "Eine Nettogutschrift bildet keine Renditebasis."
+
+msgid "Choose a settlement date after the trade date."
+msgstr "Wählen Sie ein Abrechnungsdatum nach dem Handelstag."

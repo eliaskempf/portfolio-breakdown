@@ -13,9 +13,14 @@ def account_inceptions(journal, events=None):
     from portfolio_app.ledger.security_history import selected_events
     events = effective_events(journal) if events is None else events
     marked = [e for e in events if e.source == 'confirmed_zero_start']
-    if not marked:
-        return {}
+    # A standalone option starts empty before its first effective fill.
     dates = {}
+    if journal.option_strategies:
+        for event in events:
+            if event.kind == 'option_trade' and not event.account_id:
+                dates[event.scope_id] = min(dates.get(event.scope_id, event.date), event.date)
+    if not marked:
+        return dates
     owners = {p.id: p.account_id for p in journal.positions}
     for event in marked:
         if event.kind != 'cash_open' or event.amount != 0 or not event.account_id:

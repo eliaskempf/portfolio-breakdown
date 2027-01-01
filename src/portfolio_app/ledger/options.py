@@ -73,6 +73,10 @@ class OptionSeries:
         return f'{self.listing} {self.expiry} {self.strike} {self.right}'
 
 
+def option_scope_id(strategy_id):
+    return 'option-strategy:' + strategy_id
+
+
 @dataclass(frozen=True)
 class OptionStrategy:
     id: str
@@ -82,10 +86,18 @@ class OptionStrategy:
     bucket_id: str = ''
     funding: tuple[FundingChange, ...] = ()
 
+    @property
+    def scope_id(self):
+        """A standalone strategy has its own performance boundary, never a cash balance."""
+        return self.account_id or option_scope_id(self.id)
+
     def __post_init__(self):
         identifier(self.id, 'Option strategy ID')
         identifier(self.name, 'Option strategy name')
-        identifier(self.account_id, 'Broker account')
+        if self.account_id != '':
+            identifier(self.account_id, 'Broker account')
+        elif self.funding:
+            raise DataError('Allocating existing cash requires a linked broker account.')
         currency(self.currency)
         if self.bucket_id != '':
             identifier(self.bucket_id, 'Category')
@@ -302,7 +314,7 @@ class OptionReplay:
             updated = prior.apply(event, fill)
             if event.transfer_pending:
                 updated = replace(updated, realized=None)
-            broker_key = strategy.account_id, fill.contract_id
+            broker_key = strategy.scope_id, fill.contract_id
             others = self.net.get(broker_key, 0) - prior.quantity
             if others * updated.quantity < 0:
                 raise DataError('Close the offsetting contracts in the other strategy first.')
@@ -339,7 +351,7 @@ class OptionReplay:
         ):
             raise DataError('Review the replacement terms and date.')
         current = self.balances.get(target) or OptionBalance(strategy, new)
-        broker = strategy.account_id, new.id
+        broker = strategy.scope_id, new.id
         if current.quantity or self.net.get(broker, 0) * incoming.quantity < 0:
             raise DataError('The replacement series conflicts with existing lots.')
         lots = []
@@ -350,7 +362,7 @@ class OptionReplay:
             lots.append(replace(lot, quantity=quantity, date=event.date))
         self.balances[source] = replace(previous, quantity=0, lots=())
         self.balances[target] = replace(current, quantity=incoming.quantity, lots=tuple(lots))
-        self.net[strategy.account_id, old.id] += out.quantity
+        self.net[strategy.scope_id, old.id] += out.quantity
         self.net[broker] = self.net.get(broker, 0) + incoming.quantity
         self.expired.add(source)
         return ZERO

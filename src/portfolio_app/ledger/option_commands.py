@@ -41,7 +41,7 @@ def validate_deliveries(journal, events, contracts):
         if not isinstance(event, OptionEvent):
             continue
         if event.reference:
-            key = event.account_id, event.reference
+            key = event.scope_id, event.reference
             if key in seen:
                 raise DataError('Duplicate option execution reference.')
             seen.add(key)
@@ -143,7 +143,7 @@ def deliver(
         ),
         None,
     )
-    if not opening or day < opening.date or day == opening.date and opening.source != 'confirmed_zero_start':
+    if strategy.account_id and (not opening or day < opening.date or day == opening.date and opening.source != 'confirmed_zero_start'):
         raise DataError('Delivery needs a prior linked cash opening.')
     if money(price * units) != price * units or money(contract.strike * units) != contract.strike * units:
         raise DataError('Use transfer and strike totals in whole cents.')

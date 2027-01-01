@@ -166,7 +166,12 @@ def exercise_options(page, root):
     header = dialog.get_by_text('Premium per unit · USD').bounding_box()
     mode = dialog.get_by_role('radio', name='Per leg').bounding_box()
     assert abs(header['y'] - mode['y']) < 12
+    playwright.expect(dialog.get_by_label('Account name')).to_have_count(0)
+    dialog.get_by_role('combobox', name='Cash account', exact=True).click()
+    page.get_by_role('option', name='New broker account', exact=True).click()
+    settle(page)
     fill('Account name', 'Example broker')
+    details = dialog.bounding_box()
     fill('Actual opening cash (USD)', 10000)
     fill('Strategy name (optional)', 'Synthetic spread')
     playwright.expect(dialog.get_by_label('Capital for returns (USD)')).to_have_count(0)

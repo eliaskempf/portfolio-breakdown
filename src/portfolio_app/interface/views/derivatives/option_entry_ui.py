@@ -225,17 +225,24 @@ def _trade_details(journal, contracts, allocation):
         rows, net, total = _fills(contracts)
         day, fee, tax = _costs(rows, net, total, currency)
     brokers = _broker_labels(journal.accounts)
-    fields = st.columns([2] + [1] * (bool(allocation) + bool(brokers)), vertical_alignment='bottom')
+    fields = st.columns([2] + [1] * (bool(allocation) + 1), vertical_alignment='bottom')
     with fields[0]:
         title = _trade_name(contracts)
     category = ''
     if allocation:
         choices = control_labels({'': tr('Unassigned')}, category_labels(allocation))
         category = fields[1].selectbox(tr('Category (optional)'), list(choices), format_func=choices.get, key=FIELDS + 'category')
-    account = ''
-    if brokers:
-        labels = control_labels({'': tr('New broker account')}, brokers)
-        account = fields[-1].selectbox(tr('Broker'), [*brokers, ''], format_func=labels.get, key=FIELDS + 'broker')
+    new = 'new'
+    while new in brokers:
+        new += '_'
+    labels = control_labels({'': tr('Not tracked'), new: tr('New broker account')}, brokers)
+    account = fields[-1].selectbox(
+        tr('Cash account'), ['', *brokers, new], format_func=labels.get, key=FIELDS + 'broker',
+        help=tr('Leave cash untracked to record payments and proceeds without changing a balance.'),
+    )
+    linked = bool(account)
+    if account == new:
+        account = ''
     cash = next(
         (
             e
@@ -245,7 +252,7 @@ def _trade_details(journal, contracts, allocation):
         None,
     )
     name = None
-    if cash is None:
+    if linked and cash is None:
         if account:
             a, b = st.columns(2)
         else:
@@ -276,12 +283,12 @@ def _trade_details(journal, contracts, allocation):
         raise DataError(tr('Enter a trade date.'))
     if (net and total is None) or (not net and any(not price for _, _, price, _ in rows)):
         raise DataError(tr('Enter the premium from your trade confirmation.'))
-    if not account:
+    if linked and not account:
         if not name:
             raise DataError(tr('Enter the broker account name.'))
         account = uid()
         journal = add_account(journal, Account(account, name))
-    if cash is None:
+    if linked and cash is None:
         if opening is None:
             raise DataError(tr('Confirm the opening cash before trading.'))
         journal = append_event(
@@ -290,7 +297,7 @@ def _trade_details(journal, contracts, allocation):
                 uid(), stamp.isoformat(), 'cash_open', account_id=account, currency=currency, amount=opening
             ),
         )
-    elif cash.date > day.isoformat():
+    elif linked and cash.date > day.isoformat():
         raise DataError(tr('Confirm the opening cash before trading.'))
     strategy = OptionStrategy(uid(), title, account, currency, category)
     return trade_candidate(journal, strategy, rows, day.isoformat(), total, fee, tax, {}, new=True)

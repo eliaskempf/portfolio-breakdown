@@ -89,6 +89,7 @@ def journal_positions(valued, journal, prices, *, reporting_currency='EUR', mark
             if balance and observation.contract_id == balance.contract.id:
                 valuations[identity] = freshness(observation, now=now, contract=balance.contract, closed=not balance.quantity)
     accounts = {a.id: a.name for a in journal.accounts}
+    accounts.update(dict.fromkeys(journal.standalone_options, ''))
     banks = {a.id: a for a in journal.accounts if a.cash_type}
     linked = {(x.account_id, x.currency): x.position_id for x in journal.cash_links}
     original = valued.set_index('position_id')
@@ -172,7 +173,7 @@ def journal_positions(valued, journal, prices, *, reporting_currency='EUR', mark
             contract, strategy = leg.contract, leg.strategy
             result_leg = value_leg(leg, option_marks or {}, today)
             mark = result_leg.mark
-            row(leg.id, strategy.account_id, contract.currency, result_leg.value,
+            row(leg.id, strategy.scope_id, contract.currency, result_leg.value,
                 f'{strategy.name} · {contract.label}', 'option',
                 contracts=leg.quantity, strategy_id=strategy.id, option_strategy_name=strategy.name, bucket_id=strategy.bucket_id,
                 exposure_kind='equity', contract_id=contract.id, underlying_id=contract.underlying_id,
@@ -182,7 +183,7 @@ def journal_positions(valued, journal, prices, *, reporting_currency='EUR', mark
                               else 'manual' if mark.source == 'Manual' else 'fresh'),
                 price_source=mark.source if mark else '',
                 quote_date=mark.date if mark else '',
-                valuation_note='Signed option value. Premium cash is in the account balance.')
+                valuation_note=('Signed option value. Premium cash is in the account balance.' if strategy.account_id else 'Signed option value. Cash not tracked.'))
     for identity, balance in state.positions.items():
         contract, spec = balance.contract, balance.spec
         valuation = valuations[identity]

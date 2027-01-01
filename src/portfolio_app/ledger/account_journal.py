@@ -26,7 +26,7 @@ from portfolio_app.derivatives.derivative_types import (
 )
 from portfolio_app.portfolio.holdings import DataError
 from portfolio_app.workspace.storage import save_document
-from portfolio_app.ledger.options import OptionBalance, OptionFill, OptionReplay, OptionSeries, OptionStrategy, StrategyCash
+from portfolio_app.ledger.options import OptionBalance, OptionFill, OptionReplay, OptionSeries, OptionStrategy, StrategyCash, option_scope_id
 from portfolio_app.ledger.futures_strategy import FundingChange, FuturesStrategy, validate_strategies
 from portfolio_app.ledger.security_history import SecurityBook, CapitalAllocation, validate_books
 from portfolio_app.ingestion.transaction_csv import ImportReceipt
@@ -147,6 +147,11 @@ class MarginRequirement:
 
 @dataclass(frozen=True)
 class Event:
+    @property
+    def scope_id(self):
+        """Owner of the event for historical valuation and external payments."""
+        return self.account_id
+
     _kinds = KINDS
 
     id: str
@@ -213,6 +218,10 @@ class Event:
 @dataclass(frozen=True, kw_only=True)
 class OptionEvent(Event):
     """One indivisible execution, corrected and settled as a single unit."""
+    @property
+    def scope_id(self):
+        return self.account_id or option_scope_id(self.strategy_id)
+
     _kinds = frozenset({'option_trade'})
     strategy_id: str
     fills: tuple[OptionFill, ...]
@@ -225,7 +234,10 @@ class OptionEvent(Event):
     def __post_init__(self):
         super().__post_init__()
         identifier(self.strategy_id, 'Option strategy')
-        identifier(self.account_id, 'Broker account')
+        if self.account_id != '':
+            identifier(self.account_id, 'Broker account')
+        elif self.value_date:
+            raise DataError('Deferred settlement requires a linked cash account.')
         currency(self.currency)
         if any((self.position_id, self.quantity, self.price is not None, self.amount,
                 self.other_account_id, self.other_currency, self.other_amount is not None,
@@ -284,6 +296,18 @@ class Journal:
     @property
     def future_ids(self):
         return {p.id for p in (*self.positions, *self.investments, *self.active_strategies)}
+
+    @property
+    def standalone_options(self):
+        return {s.scope_id: s for s in self.option_strategies if not s.account_id}
+
+    @property
+    def performance_ids(self):
+        return (*[a.id for a in self.accounts], *self.standalone_options)
+
+    @property
+    def has_account_positions(self):
+        return bool(self.accounts or self.option_strategies)
 
     @property
     def has_broker_workspace(self):
@@ -411,8 +435,10 @@ class Journal:
             occupied = positions.keys() | investments.keys() | {s.id for s in self.strategies}
             occupied.update(b.position_id for b in self.securities)
             for strategy in self.option_strategies:
-                if strategy.account_id not in brokers or strategy.id in occupied:
-                    raise DataError('An option strategy requires a broker account and a distinct ID.')
+                if not strategy.account_id and strategy.scope_id in accounts:
+                    raise DataError('Option performance identity conflicts with an account.')
+                if (strategy.account_id and strategy.account_id not in brokers) or strategy.id in occupied:
+                    raise DataError('Use a distinct option strategy ID and a valid broker account if linked.')
         if set(investments).intersection(positions):
             raise DataError('Investment and contract position IDs must be distinct.')
         for item in self.investments:
@@ -709,7 +735,7 @@ def _replay_states(journal, *, as_of=None, _security_postings=None, snapshots=Fa
             continue
         if isinstance(event, OptionEvent):
             cash_amount = options.execute(event)
-            if event.fills[0].effect != 'replace_out':
+            if event.account_id and event.fills[0].effect != 'replace_out':
                 pay_or_pending(event, event.account_id, event.currency, cash_amount)
             continue
         if event.kind == 'security_unknown':

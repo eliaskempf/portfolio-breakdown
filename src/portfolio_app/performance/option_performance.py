@@ -12,7 +12,7 @@ from portfolio_app.ledger.options import execution_cash
 from portfolio_app.performance.history_irr import solve_xirr
 from portfolio_app.performance.history_twr import daily_time_weighted
 from portfolio_app.performance.history_valuation import price_at, valuation_fx_quotes
-from portfolio_app.performance.personal_performance import AmountResult, ExternalFlow, HistoryCalculation
+from portfolio_app.performance.personal_performance import AmountResult, ExternalFlow, HistoryCalculation, convert
 from portfolio_app.portfolio.holdings import DataError
 
 
@@ -107,6 +107,7 @@ class OptionHistory:
         if not self.events:
             raise DataError('No effective option trades.')
         self.series = {c.id: c for c in journal.option_series}
+        self.standalone = not self.strategy.account_id and not contract_id
         self.start = self.events[0].date
         self.flows = tuple(
             ExternalFlow(f'capital-{i}', f.date, i, self.convert(f.amount, f.date))
@@ -136,6 +137,7 @@ class OptionHistory:
             raise DataError('The period ends before the strategy starts.')
         self.points.clear()
         trades, funding = defaultdict(list), defaultdict(list)
+        executions = []
         for event in self.events:
             trades[event.date].append(event)
         for f, source in zip(self.flows, self.strategy.funding):
@@ -163,7 +165,9 @@ class OptionHistory:
                 ):
                     unallocated = True
                     continue
-                amount = self.convert(execution_cash(event, self.series), stamp)
+                amount = convert(execution_cash(event, self.series), event.currency, self.target, stamp, self.observations)
+                if self.standalone and amount != ZERO:
+                    executions.append(ExternalFlow(event.id, stamp, event.sequence, -amount if amount is not None else None))
                 payments = payments + amount if amount is not None and payments is not None else None
             day += timedelta(days=1)
             if stamp < boundary:
@@ -194,6 +198,8 @@ class OptionHistory:
             pnl = mark + (cash.net if cash else ZERO)
             value = None if missing else self.convert(mark, stamp)
             equity = None if missing or not self.funded else self.convert(native + pnl, stamp)
+            if self.standalone:
+                equity = value
             if not missing and (value is None or self.funded and equity is None):
                 missing.append(f'{self.strategy.currency}/{self.target} · {stamp}')
             contribution = None if value is None or payments is None else value + payments
@@ -229,15 +235,18 @@ class OptionHistory:
             reasons.append('Latest mark used for the current endpoint.')
         if self.contract_id:
             reasons.append('Capital belongs to the whole strategy.')
-        elif not self.funded:
+        elif self.standalone and execution_cash(self.events[0], self.series) >= ZERO:
+            reasons.append('A net credit does not establish invested capital.')
+        elif not self.funded and not self.standalone:
             reasons.append('Allocate capital to calculate funded returns.')
         elif any(p.equity is not None and p.equity < 0 for p in self.points.values()):
             reasons.append('Negative strategy equity.')
         else:
             opening = ZERO if start == self.start else first.equity
-            flows = [f for f in self.flows if start <= f.date <= end]
+            source_flows = executions if self.standalone else self.flows
+            flows = [f for f in source_flows if start <= f.date <= end]
             if any(f.amount is None for f in flows):
-                reasons.append('Missing funding FX.')
+                reasons.append('Missing execution FX.' if self.standalone else 'Missing funding FX.')
             elif opening is not None and last.equity is not None:
                 twr, reason = daily_time_weighted(
                     self, self.strategy.id, start, end, self.target, opening, last.equity, flows

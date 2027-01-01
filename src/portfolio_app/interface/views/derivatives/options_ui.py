@@ -101,13 +101,16 @@ def _render(directory, snapshot, allocation, demo, exposure, valued, funds):
     for identity, item in results.items():
         owner = item.legs[0].balance.strategy
         status = '' if any(x.balance.quantity for x in item.legs) else ' · ' + tr('Closed')
-        label = f'{owner.name} · {accounts[owner.account_id]}{status} · {tr("Value")} {amount(item.value)} · {tr("Gain")} {amount(item.gain)} {item.currency}'
+        location = ' · ' + accounts[owner.account_id] if owner.account_id else ''
+        label = f'{owner.name}{location}{status} · {tr("Value")} {amount(item.value)} · {tr("Gain")} {amount(item.gain)} {item.currency}'
         st.button(label, key=key + 'row' + identity, on_click=_select, args=(identity,), width='stretch')
     identity = st.session_state.get(key + 'selection')
     identity = identity if identity in results else next(iter(results))
     result = results[identity]
     strategy = result.legs[0].balance.strategy
     st.markdown('**' + strategy.name + ' · ' + strategy.currency + '**')
+    if not strategy.account_id:
+        st.caption(tr('Cash account') + ' · ' + tr('Not tracked'))
     st.caption(
         ' · '.join(
             [
@@ -127,7 +130,9 @@ def _render(directory, snapshot, allocation, demo, exposure, valued, funds):
     }
     if any(x.balance.quantity for x in result.legs):
         views.update(Close=tr('Close'), Roll=tr('Roll'), Resolve=tr('Resolve'), Terms=tr('Replace terms'))
-    views.update(Capital=tr('Capital'), Correct=tr('Correct'))
+    if strategy.account_id:
+        views['Capital'] = tr('Capital')
+    views['Correct'] = tr('Correct')
     if result.transfer_pending:
         views['Transfer'] = tr('Share transfer price')
     if any(x.strategy_id == identity for x in state.pending.values()):
@@ -140,7 +145,7 @@ def _render(directory, snapshot, allocation, demo, exposure, valued, funds):
         analyse(result, quotes)
         return
     if action == 'Performance':
-        performance(directory, journal, strategy, key + identity, result, marks)
+        performance(directory, journal, strategy, key + identity, result, marks, online=not demo)
         return
     if action == 'Evidence':
         evidence(directory, journal, result, quotes, quote_rev)

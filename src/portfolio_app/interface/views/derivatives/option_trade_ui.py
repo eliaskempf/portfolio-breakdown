@@ -271,7 +271,7 @@ def _charges(key):
 
 def review(directory, snapshot, revision, before, journal, strategy, *, adding=False):
     prior, state = replay(before), replay(journal)
-    account = next(a for a in journal.accounts if a.id == strategy.account_id)
+    account = next((a for a in journal.accounts if a.id == strategy.account_id), None)
     previous = next((s for s in before.option_strategies if s.id == strategy.id), None)
     events = journal.events[len(before.events) :]
     contracts = {c.id: c for c in journal.option_series}
@@ -566,10 +566,17 @@ def edit_trade(directory, journal, state, snapshot, allocation, strategy, result
                 ),
             ), strategy
         return None, None
-    with st.expander(tr('Settlement date and reference')):
-        due = st.date_input(tr('Deferred cash date'), None, min_value=day, key=key + 'due')
-        reference = st.text_input(tr('Broker reference'), key=key + 'ref').strip()
-    extra = dict(value_date=due.isoformat() if due else '', reference=reference)
+    extra = {}
+    if strategy.account_id:
+        deferred, reference = st.columns(2)
+        with deferred:
+            if st.checkbox(tr('Cash settles later'), key=key + 'deferred'):
+                due = st.date_input(tr('Deferred cash date'), value=None, min_value=day, key=key + 'due')
+                if due is None or due <= day:
+                    st.caption(tr('Choose a settlement date after the trade date.'))
+                    return None, None
+                extra['value_date'] = due.isoformat()
+        extra['reference'] = reference.text_input(tr('Broker reference (optional)'), key=key + 'ref').strip()
     if action == 'Resolve':
         return _resolve(journal, snapshot.holdings, legs, strategy, stamp, extra, key), strategy
     currency = strategy.currency
