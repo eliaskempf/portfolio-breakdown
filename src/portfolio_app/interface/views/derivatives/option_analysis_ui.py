@@ -56,22 +56,37 @@ def legs_table(result):
         st.warning(tr('Confirm the outcome of expired legs.'))
 
 
-def _payoff(legs, cash, *, shares=0, cost=0.0):
+def _payoff(legs, cash, *, shares=0, cost=0.0, currency=None):
     if not legs:
         return
     if len({(c.expiry, c.underlying_id) for c, n in legs}) > 1:
         st.caption(tr('A single payoff requires one underlying and maturity.'))
         return
     result = payoff(legs, cash)
+
+    def label(value):
+        if currency and math.isfinite(value):
+            from portfolio_app.interface.shared.currency_display import money
+            return money(value, currency=currency)
+        return amount(value)
+
     _metrics(
         [
-            (tr('Max profit'), amount(result.max_profit)),
-            (tr('Max loss'), amount(result.max_loss)),
-            (tr('Break-even'), ', '.join(map(amount, result.breakevens)) or '—'),
+            (tr('Max profit'), label(result.max_profit)),
+            (tr('Max loss'), label(result.max_loss)),
+            (tr('Break-even'), ', '.join(map(label, result.breakevens)) or '—'),
         ]
     )
     x, y = zip(*result.points)
     plot = go.Figure(go.Scatter(x=x, y=y, mode='lines', name=tr('Options')))
+    if currency:
+        from portfolio_app.interface.shared.currency_display import currency_symbol
+        plot.update_xaxes(tickprefix=currency_symbol(currency))
+        plot.update_yaxes(tickprefix=currency_symbol(currency))
+        plot.add_hline(y=0, line_width=1, line_color='#87919f')
+        if result.breakevens:
+            plot.add_scatter(x=result.breakevens, y=[0] * len(result.breakevens), mode='markers',
+                             name=tr('Break-even'), marker_size=9)
     if shares:
         plot.add_scatter(x=x, y=[shares * (v - cost) for v in x], name=tr('Shares'), mode='lines')
     plot.update_layout(
@@ -89,7 +104,7 @@ def strategy_payoff(result):
     if result.transfer_pending:
         st.warning(tr('Missing share transfer price.'))
     else:
-        _payoff([(x.balance.contract, x.balance.quantity) for x in active], result.net_cash)
+        _payoff([(x.balance.contract, x.balance.quantity) for x in active], result.net_cash, currency=result.currency)
 
 
 def analyse(result, quotes):
@@ -97,7 +112,7 @@ def analyse(result, quotes):
     strategy_greeks(result, quotes)
 
 
-def strategy_greeks(result, quotes):
+def strategy_greeks(result, quotes, *, by_contract=False):
     active = [x for x in result.legs if x.balance.quantity]
     rows = []
     for x in active:
@@ -146,7 +161,7 @@ def strategy_greeks(result, quotes):
                     row[field.title()] = float(getattr(q, field)) * scale
         rows.append(row)
     if rows:
-        if len({x.balance.contract.underlying_id for x in active}) == 1:
+        if len({x.balance.contract.underlying_id for x in active}) == 1 and (not by_contract or len(rows) > 1):
             rows.append(
                 {
                     tr('Contract'): tr('Total'),
@@ -157,7 +172,21 @@ def strategy_greeks(result, quotes):
                     },
                 }
             )
-        st.dataframe(pd.DataFrame(rows), hide_index=True)
+        if by_contract:
+            # One column per leg keeps the signed sensitivities aligned across contracts.
+            def show_metric(value):
+                if pd.isna(value):
+                    return '—'
+                return f'{value:,.4f}'.rstrip('0').rstrip('.') if isinstance(value, float) else str(value)
+
+            table = pd.DataFrame(rows).set_index(tr('Contract')).T
+            primary = ['Delta', 'Gamma', 'Theta', 'Vega', 'Rho', 'IV', tr('Leverage')]
+            order = [label for label in primary if label in table.index]
+            table = table.reindex([*order, *table.index.difference(order, sort=False)])
+            table.rename(index={'Delta': 'Delta · ' + tr('Effective shares')}, inplace=True)
+            st.dataframe(table.map(show_metric))
+        else:
+            st.dataframe(pd.DataFrame(rows), hide_index=True)
         st.caption(
             tr(
                 'Signed totals. Delta in shares, gamma per price unit, theta per day, vega and rho per percentage point. Mixed dates are indicative.'

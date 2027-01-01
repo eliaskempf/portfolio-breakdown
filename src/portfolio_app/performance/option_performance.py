@@ -72,6 +72,7 @@ class Point:
     equity: Decimal | None
     capital: Decimal | None
     missing: tuple[str, ...]
+    invested: Decimal | None = None
 
 
 @dataclass(frozen=True)
@@ -131,8 +132,7 @@ class OptionHistory:
         point = self.points[day]
         return AmountResult(point.equity, point.missing)
 
-    def report(self, end, start=None):
-        start = max(start or self.start, self.start)
+    def _timeline(self, end, start):
         if end < start:
             raise DataError('The period ends before the strategy starts.')
         self.points.clear()
@@ -219,11 +219,22 @@ class OptionHistory:
             if payments is None:
                 missing.append('Missing execution FX.')
             point = Point(
-                stamp, value, gain, contribution, equity, capital if self.funded else None, tuple(missing)
+                stamp, value, gain, contribution, equity, capital if self.funded else None, tuple(missing),
+                -payments if payments is not None and not unallocated and not transfer_pending else None,
             )
             self.points[stamp] = point
             if stamp >= start:
                 selected.append(point)
+        return selected, boundary, executions, provisional
+
+    def position_points(self, end, start=None):
+        """Show net execution outlay alongside signed marks, independent of allocated broker cash."""
+        selected, *_ = self._timeline(end, max(start or self.events[0].date, self.events[0].date))
+        return selected
+
+    def report(self, end, start=None):
+        start = max(start or self.start, self.start)
+        selected, boundary, executions, provisional = self._timeline(end, start)
         first, last = self.points[boundary], selected[-1]
         opening_gain = ZERO if start == self.start else first.gain
         period = last.gain - opening_gain if last.gain is not None and opening_gain is not None else None

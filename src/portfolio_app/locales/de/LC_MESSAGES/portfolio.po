@@ -16019,3 +16019,12 @@ msgstr "Gespeicherte Kontraktpreise werden angezeigt."
 
 msgid "Loading market prices…"
 msgstr "Marktpreise werden geladen…"
+
+msgid "Charts"
+msgstr "Diagramme"
+
+msgid "Payoff"
+msgstr "Auszahlung"
+
+msgid "Choose an available chart."
+msgstr "Wählen Sie ein verfügbares Diagramm."

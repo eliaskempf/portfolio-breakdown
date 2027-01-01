@@ -270,7 +270,7 @@ def exercise_options(page, root):
     settle(page)
     playwright.expect(dialog).to_be_visible()
     playwright.expect(dialog).to_contain_text('Synthetic spread')
-    playwright.expect(dialog.get_by_role('radio', name='History', exact=True)).to_be_checked()
+    playwright.expect(dialog.get_by_role('radio', name='Charts', exact=True)).to_be_checked()
     summary = dialog.locator('.st-key-position_summary')
     playwright.expect(summary).to_contain_text('€2,880.00')
     playwright.expect(summary).to_contain_text('Opening debit')
@@ -285,10 +285,16 @@ def exercise_options(page, root):
     playwright.expect(plot).to_have_count(0)
     playwright.expect(dialog).not_to_contain_text('Max profit')
     playwright.expect(dialog).not_to_contain_text('Realized')
-    for tab, expected in [('Key metrics', 'Max profit'), ('Transactions', 'Contract'), ('Details', 'Realized')]:
+    dialog.get_by_role('radio', name='Payoff', exact=True).click()
+    settle(page)
+    playwright.expect(dialog).to_contain_text('Max profit')
+    playwright.expect(dialog).to_contain_text('Break-even')
+    playwright.expect(plot).to_have_count(1)
+    for tab, expected in [('Key metrics', None), ('Transactions', None), ('Details', 'Realized')]:
         dialog.get_by_role('radio', name=tab, exact=True).click()
         settle(page)
-        if tab == 'Transactions':
+        if expected is None:
+            playwright.expect(dialog).not_to_contain_text('Max profit')
             playwright.expect(dialog.get_by_test_id('stDataFrame')).to_have_count(1)
         else:
             playwright.expect(dialog).to_contain_text(expected)
@@ -312,7 +318,8 @@ def exercise_options(page, root):
     }''')
     overview.click()
     settle(page)
-    playwright.expect(dialog.get_by_role('radio', name='History', exact=True)).to_be_checked()
+    playwright.expect(dialog.get_by_role('radio', name='Payoff', exact=True)).to_be_checked()
+    playwright.expect(dialog.get_by_role('radio', name='Charts', exact=True)).to_be_checked()
     dialog.get_by_role('button', name='Close', exact=True).first.click()
     settle(page)
     click('Exposure')

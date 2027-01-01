@@ -176,8 +176,8 @@ def _draw_prices(result, index_points, *, overlay=None):
     figure = style_figure(go.Figure(go.Scatter(x=result.dates, y=result.prices, mode='lines',
         name='Price', line=dict(color=PALETTE[0], width=2.5), hovertemplate='Price: %{y:,.2f} '+units+'<extra></extra>')))
     figure.update_layout(height=340, yaxis_title=units, margin=dict(l=0, r=0, t=12, b=0))
-    if overlay:
-        overlay(figure)
     if not index_points:
         money_history_axes(figure, result.currency)
+    if overlay:
+        overlay(figure)
     st.plotly_chart(chart_hover(figure), width='stretch', config=chart_config())

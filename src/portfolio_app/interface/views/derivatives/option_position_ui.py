@@ -5,10 +5,9 @@ from functools import partial
 from html import escape
 
 import pandas as pd
-import plotly.graph_objects as go
 import streamlit as st
 
-from portfolio_app.interface.shared.charts import PALETTE
+from portfolio_app.interface.shared.charts import PALETTE, chart_config
 from portfolio_app.interface.shared.command_menu import command_menu
 from portfolio_app.interface.shared.currency_display import money, reporting_currency
 from portfolio_app.interface.shared.input_cache import observation_snapshot
@@ -20,6 +19,11 @@ from portfolio_app.interface.views.derivatives.option_analysis_ui import (
     strategy_payoff,
     transactions,
 )
+from portfolio_app.interface.views.derivatives.option_charts import (
+    add_trade_markers,
+    holdings_figure,
+    transaction_labels,
+)
 from portfolio_app.interface.views.history.market_history_ui import (
     render_market_history,
 )
@@ -29,10 +33,14 @@ from portfolio_app.interface.views.positions.position_detail import (
     position_tabs,
 )
 from portfolio_app.ledger.account_journal import OptionEvent, effective_events
-from portfolio_app.performance.history_observations import index_observations
 from portfolio_app.performance.history_view import PERIODS, period_start
 from portfolio_app.performance.option_performance import OptionHistory
 from portfolio_app.performance.position_summary import position_metrics
+from portfolio_app.portfolio.holdings import DataError
+from portfolio_app.workspace.display_preferences import (
+    load_preferences,
+    save_option_chart,
+)
 
 
 def _summary(valued, strategy, result):
@@ -62,7 +70,7 @@ def _summary(valued, strategy, result):
     return currency
 
 
-def strike_overlay(figure, *, listing, legs):
+def strike_overlay(figure, *, listing, legs, trades=None):
     """Keep a single line per strike even when multiple expiries share it."""
     mixed = len({c.expiry for c, _ in legs}) > 1
     levels = {}
@@ -76,6 +84,7 @@ def strike_overlay(figure, *, listing, legs):
             label += " · " + display_date(date.fromisoformat(contract.expiry))
         levels.setdefault(contract.strike, []).append(label)
     figure.data[0].name = escape(listing)
+    add_trade_markers(figure, trades)
     figure.update_layout(showlegend=True, legend=dict(orientation="h", yanchor="top", y=-0.14, x=0))
     for i, (strike, labels) in enumerate(sorted(levels.items())):
         number = f"{strike.normalize():f}"
@@ -88,46 +97,85 @@ def strike_overlay(figure, *, listing, legs):
         )
 
 
-def _history(directory, journal, strategy, result, marks, currency, key, *, online):
+def _remember_chart(directory, strategy_id, mode_key, modes):
+    selected = st.session_state.get(mode_key)
+    if selected in modes:
+        try:
+            save_option_chart(directory, strategy_id, selected)
+        except (DataError, OSError) as exc:
+            st.warning(tr(str(exc)))
+
+
+def _position_points(directory, journal, strategy, marks, currency, period):
+    from portfolio_app.interface.views.history.history_ui import (
+        prepared_history_calculation,
+    )
+
+    today = date.today()
+    store, revision = observation_snapshot(directory)
+    calculation = prepared_history_calculation(directory, journal, store, revision, target=currency)
+    history = OptionHistory(journal, store, strategy.id, currency, current=marks, calculation=calculation)
+    start = period_start(period, today, date.fromisoformat(history.events[0].date))
+    return history.position_points(today.isoformat(), start.isoformat())
+
+
+def _has_history(points):
+    return sum(point.mark is not None for point in points) >= 2
+
+
+def _charts(directory, journal, strategy, result, marks, currency, key, *, online):
     groups = {}
+    open_legs = [leg for leg in result.legs if leg.balance.quantity]
     if online:
-        for leg in result.legs:
+        for leg in open_legs:
             contract = leg.balance.contract
-            if leg.balance.quantity:
-                groups.setdefault(contract.listing, []).append((contract, leg.balance.quantity))
+            groups.setdefault(contract.listing, []).append((contract, leg.balance.quantity))
+    listed = [(c, n) for legs in groups.values() for c, n in legs if c.provider_symbol]
+    modes = ["Holdings"]
+    if listed:
+        modes.append("Premium")
+    if groups:
+        modes.append("Underlying")
+    if open_legs:
+        modes.append("Payoff")
+
+    mode_key = key + "mode"
+    points = None
+    if st.session_state.get(mode_key) not in modes:
+        try:
+            saved = load_preferences(directory).option_charts.get(strategy.id)
+        except (DataError, OSError) as exc:
+            st.warning(tr(str(exc)))
+            saved = None
+        if saved in modes:
+            initial = saved
+        elif groups:
+            points = _position_points(directory, journal, strategy, marks, currency, "1Y")
+            initial = "Holdings" if _has_history(points) else "Underlying"
+        else:
+            initial = "Holdings"
+        st.session_state[mode_key] = initial
 
     controls = st.container(horizontal=True, horizontal_alignment="distribute", vertical_alignment="center")
-    listed = [(c, n) for legs in groups.values() for c, n in legs if c.provider_symbol]
-    if groups:
-        modes = ["Holdings", "Price", "Underlying"] if listed else ["Holdings", "Underlying"]
-        mode_key = key + "mode"
-        if mode_key not in st.session_state:
-            closes = index_observations(observation_snapshot(directory)[0]).price_dates
-            today = date.today().isoformat()
-            # A daily chart needs evidence after the opening trade and before today.
-            dated = all(
-                any(leg.balance.lots[0].date <= day < today for day in closes.get(leg.balance.contract.id, ()))
-                for leg in result.legs
-                if leg.balance.quantity
-            )
-            st.session_state[mode_key] = "Holdings" if dated else "Underlying"
-        mode = controls.segmented_control(
-            tr("History type"),
-            modes,
-            format_func=option_labels(),
-            required=True,
-            key=mode_key,
-            label_visibility="collapsed",
-        )
-    else:
-        mode = "Holdings"
+    mode = controls.segmented_control(
+        tr("Chart"),
+        modes,
+        format_func=option_labels(),
+        required=True,
+        key=mode_key,
+        on_change=_remember_chart,
+        args=(directory, strategy.id, mode_key, modes),
+        label_visibility="collapsed",
+    )
     controls.button(
         tr("Performance details"),
         key=key + "more",
         on_click=st.session_state.__setitem__,
         args=(key + "action", "Performance"),
     )
-    if mode == "Price":
+    if mode == "Payoff":
+        strategy_payoff(result)
+    elif mode == "Premium":
         from portfolio_app.derivatives.option_price_history import OptionPriceHistory
         from portfolio_app.market.market_data import history_for
 
@@ -155,7 +203,7 @@ def _history(directory, journal, strategy, result, marks, currency, key, *, onli
             native_only=True,
             service=OptionPriceHistory(history_for(directory), legs),
             overlay=lambda fig: fig.update_traces(mode="lines+markers", marker_size=4),
-            is_active=lambda: active() and st.session_state.get(mode_key) == "Price",
+            is_active=lambda: active() and st.session_state.get(mode_key) == "Premium",
         )
         if not selected:
             st.caption(
@@ -179,50 +227,32 @@ def _history(directory, journal, strategy, result, marks, currency, key, *, onli
             expected_currency=strategy.currency,
             native_only=True,
             is_active=lambda: active() and st.session_state.get(mode_key) == "Underlying",
-            overlay=partial(strike_overlay, listing=listing, legs=groups[listing]),
+            overlay=partial(
+                strike_overlay,
+                listing=listing,
+                legs=groups[listing],
+                trades=transaction_labels(journal, strategy.id, listing),
+            ),
         )
     else:
-        _holdings(directory, journal, strategy, marks, currency, key)
-
-
-def _holdings(directory, journal, strategy, marks, currency, key):
-    from portfolio_app.interface.views.history.history_ui import (
-        prepared_history_calculation,
-    )
-
-    today = date.today()
-    store, revision = observation_snapshot(directory)
-    calculation = prepared_history_calculation(directory, journal, store, revision, target=currency)
-    history = OptionHistory(journal, store, strategy.id, currency, current=marks, calculation=calculation)
-    first = date.fromisoformat(history.start)
-    if first >= today:
-        st.caption(tr("A history chart needs at least two dated position values."))
-        return
-    period = (
-        st.segmented_control(
-            tr("Period"), PERIODS, default="1Y", required=True, key=key + "period", label_visibility="collapsed"
-        )
-        or "1Y"
-    )
-    start = period_start(period, today, first)
-    report = history.report(today.isoformat(), start.isoformat())
-    points = report.points
-    if sum(p.mark is not None for p in points) < 2:
-        st.caption(tr("A history chart needs at least two dated position values."))
-        return
-    plot = go.Figure(
-        go.Scatter(
-            x=[p.day for p in points],
-            y=[float(p.mark) if p.mark is not None else None for p in points],
-            mode="lines+markers",
-            marker_size=3,
-            connectgaps=False,
-        )
-    )
-    plot.update_layout(height=280, margin=dict(t=10, b=10), yaxis_title=f"{tr('Position value')} · {currency}")
-    st.plotly_chart(plot, width="stretch")
-    if any(p.mark is None for p in points):
-        st.caption(tr("Gaps indicate missing prices or exchange rates."))
+        period = st.session_state.get(key + "period", "1Y")
+        if points is None or period != "1Y":
+            points = _position_points(directory, journal, strategy, marks, currency, period)
+        if len(points) > 1 or period != "1Y":
+            st.segmented_control(
+                tr("Period"),
+                PERIODS,
+                default="1Y",
+                required=True,
+                key=key + "period",
+                label_visibility="collapsed",
+            )
+        if not _has_history(points):
+            st.caption(tr("A history chart needs at least two dated position values."))
+            return
+        st.plotly_chart(holdings_figure(points, currency), width="stretch", config=chart_config())
+        if any(p.mark is None or p.invested is None for p in points):
+            st.caption(tr("Gaps indicate missing prices or exchange rates."))
 
 
 def position_view(directory, title, strategy, result, valued, journal, marks, quotes, views, key, *, online):
@@ -265,28 +295,15 @@ def position_view(directory, title, strategy, result, valued, journal, marks, qu
             on_click=st.session_state.__setitem__,
             args=(key + "action", "Evidence"),
         )
-    view = position_tabs(key + "tab")
+    view = position_tabs(key + "tab", first="Charts")
     currency = _summary(valued, strategy, result)
-    if view == "History":
-        _history(directory, journal, strategy, result, marks, currency, key, online=online)
+    if view == "Charts":
+        _charts(directory, journal, strategy, result, marks, currency, key, online=online)
     elif view == "Key metrics":
         if not any(x.balance.quantity for x in result.legs):
             st.caption(tr("Closed"))
             return
-        mode = st.segmented_control(
-            tr("Key metrics"),
-            ["Expiration payoff", "Greeks"],
-            format_func=option_labels(),
-            default="Expiration payoff",
-            required=True,
-            key=key + "metric",
-            label_visibility="collapsed",
-        )
-        if mode == "Greeks":
-            strategy_greeks(result, quotes)
-        else:
-            st.caption(result.currency)
-            strategy_payoff(result)
+        strategy_greeks(result, quotes, by_contract=True)
     elif view == "Transactions":
         events = (
             e for e in effective_events(journal) if isinstance(e, OptionEvent) and e.strategy_id == strategy.id

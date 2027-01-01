@@ -27,9 +27,10 @@ def position_header(title):
 POSITION_VIEWS = ['History', 'Key metrics', 'Transactions', 'Details']
 
 
-def position_tabs(key):
-    return st.segmented_control(tr('Position detail view'), POSITION_VIEWS, format_func=option_labels(),
-                                default='History', required=True, key=key, label_visibility='collapsed') or 'History'
+def position_tabs(key, *, first='History'):
+    views = [first, *POSITION_VIEWS[1:]]
+    return st.segmented_control(tr('Position detail view'), views, format_func=option_labels(),
+                                default=first, required=True, key=key, label_visibility='collapsed') or first
 
 
 def render_position_detail(row, data_dir, *, demo=False, allocation=None, on_edit=None, funds=(),
