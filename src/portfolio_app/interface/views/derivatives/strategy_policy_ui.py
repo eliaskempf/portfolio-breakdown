@@ -1,4 +1,5 @@
 """Task-specific editors for the shared planning policy."""
+from collections import Counter
 from dataclasses import replace
 from datetime import date
 from hashlib import sha256
@@ -9,13 +10,14 @@ from portfolio_app.derivatives.planning_contracts import bind_recorded, strategy
 from portfolio_app.derivatives.strategy_cash import strategy_members
 from portfolio_app.derivatives.derivative_market import contract_product_label, product_label
 from portfolio_app.derivatives.strategy_policy import (
-    FILE, Band, Product, Reserve, Rule, load_policy, save_policy, validate,
+    FILE, Band, Product, Reserve, load_policy, save_policy, validate,
 )
 from portfolio_app.exposure.exposure_targets import load_exposure_targets
 from portfolio_app.interface.shared.currency_display import reporting_currency
 from portfolio_app.interface.shared.language import format_message, option_labels, tr
 from portfolio_app.interface.shared.list_ui import ListColumn, render_list
 from portfolio_app.interface.views.derivatives.contract_dialog_ui import contract_dialog
+from portfolio_app.interface.views.derivatives.strategy_rules_ui import edit_rules
 from portfolio_app.portfolio.holdings import DataError
 from portfolio_app.workspace.storage import revision
 
@@ -99,15 +101,35 @@ def _quantity_limits(product: Product) -> str:
     return (' ' + tr('or') + ' ').join(choices)
 
 
-def _planning_label(p):
-    return product_label(p.product, listed=p.listed) + ' · ' + (p.expiry or tr('Next quarterly expiry'))
+def _product_name(p, names):
+    return product_label(p.product, listed=p.listed) if p.product else names[p.id]
+
+
+def _rule_labels(reserves, labels, names):
+    products = {}
+    pinned = {}
+    for reserve in reserves:
+        if reserve.id not in labels:
+            raise DataError('Strategy membership changed. Review the futures targets.')
+        for p in reserve.products:
+            if not p.product and p.id not in names:
+                raise DataError('Strategy membership changed. Review the futures targets.')
+            scope = ' · ' + labels[reserve.id] if len(reserves) > 1 else ''
+            products[p.id] = _product_name(p, names) + scope
+            if p.expiry:
+                pinned[p.id] = p.expiry
+    # Distinguish two explicitly pinned series only when their names collide.
+    counts = Counter(products.values())
+    for key, expiry in pinned.items():
+        if counts[products[key]] > 1:
+            products[key] += ' · ' + expiry
+    return products
 
 
 def _contracts(reserve, names, state, key, *, manual):
     held = {p.id: [i for i, v in state.positions.items() if v.spec.investment_id == p.id and v.quantity]
             for p in reserve.products}
-    labels = {p.id: product_label(p.product, listed=p.listed) if p.product else names[p.id]
-              for p in reserve.products}
+    labels = {p.id: _product_name(p, names) for p in reserve.products}
 
     def current(p):
         if len(held[p.id]) > 1:
@@ -130,33 +152,6 @@ def _contracts(reserve, names, state, key, *, manual):
     st.button(tr('Add contract') if manual else tr('Add eligible contract'), key=key+'add', icon=':material/add:',
               on_click=st.session_state.__setitem__, args=(select, None))
     return select
-
-
-def _rules(saved, labels, key, unit):
-    st.markdown('**'+tr('Quantity rules')+'**', help=tr('Apply a group minimum to the positive long exposure gap before rounding.'))
-    count = st.session_state.get(key+'count', len(saved))
-    st.button(tr('Add rule'), key=key+'add_rule', icon=':material/add:',
-              on_click=st.session_state.__setitem__, args=(key+'count', count+1))
-    result = []
-    for index in range(count):
-        rule = saved[index] if index < len(saved) else Rule((), 1)
-        prefix = key+'rule'+str(index)
-        with st.container(border=True):
-            if st.checkbox(tr('Remove rule'), key=prefix+'remove'):
-                continue
-            ids = st.multiselect(tr('Products'), list(labels), format_func=labels.get,
-                                 default=[i for i in rule.products if i in labels], key=prefix+'ids')
-            a, b = st.columns(2)
-            with a:
-                condition = _select(tr('Desired futures notional'), {'always': tr('Always'), '>': '>', '>=': '≥'},
-                                    rule.condition, prefix+'when')
-                direction = _select(tr('Count'), {'long': tr('Long'), 'short': tr('Short'), 'gross': tr('Absolute')},
-                                    rule.direction, prefix+'direction')
-            threshold = b.number_input(tr('Threshold')+f' ({unit})', min_value=0., value=float(rule.threshold),
-                                       disabled=condition == 'always', key=prefix+'trigger')
-            minimum = b.number_input(tr('Required contracts'), min_value=1, value=rule.minimum, key=prefix+'minimum')
-            result.append(Rule(tuple(ids), minimum, condition, threshold, direction))
-    return tuple(result)
 
 
 def _leverage(targets, policy, key, *, first_setup):
@@ -242,9 +237,9 @@ def edit_contract(directory, journal, journal_revision, state, allocation, polic
         save_policy(directory, candidate, rev)
         if parent_key:
             # The new revision resets widget keys. Restore the page's pending choices once.
-            st.session_state['contract_editor_return'] = (
+            st.session_state['futures_editor_return'] = (
                 directory, journal_revision, candidate, st.session_state[parent_key+'managed'],
-                sizing, reserve.id,
+                sizing, reserve.id, 'Contracts',
             )
 
     contract_dialog(reserve, state, allocation, first.currency, select, scope, commit,
@@ -305,22 +300,24 @@ def _editor(directory, journal, journal_revision, state, allocation, initial, re
     else:
         managed = [r.id for r in policy.reserves if r.id in labels]
         sizing = policy.sizing
-        resume = st.session_state.pop('contract_editor_return', None)
+        default_view = 'Contracts'
+        resume = st.session_state.pop('futures_editor_return', None)
         if resume and resume[:3] == (directory, journal_revision, policy):
-            managed, sizing, active = resume[3:]
-        left, right = st.columns([2, 1])
+            managed, sizing, active, default_view = resume[3:]
+        left, right = st.columns([3, 2])
         selected = left.multiselect(tr('Managed strategies'), list(labels), format_func=labels.get,
                                     default=managed, key=key+'managed')
-        with right:
-            sizing = _select(tr('Position sizing'), {'manual': tr('Manual'), 'advisory': tr('Advisory'),
-                              'dynamic': tr('Dynamic')}, sizing, key+'sizing')
+        modes = {'manual': tr('Manual'), 'advisory': tr('Advisory'), 'dynamic': tr('Dynamic')}
+        sizing = right.radio(tr('Position sizing'), list(modes), format_func=modes.get, horizontal=True,
+                             index=list(modes).index(sizing), key=key+'sizing')
         policy = replace(policy, sizing=sizing)
         if sizing != 'manual':
             if st.button(tr('Portfolio leverage'), key=key+'leverage', icon=':material/arrow_forward:',
                          on_click=st.session_state.update, kwargs={'exposure_target_mode': 'Portfolio leverage'}):
                 return policy
         view = st.segmented_control(tr('Strategy settings'), ['Contracts', 'Collateral', 'Advanced rules'],
-                                    required=True, default='Contracts', format_func=tr, key=key+'view') if selected else None
+                                    required=True, default=default_view,
+                                    format_func=tr, key=key+'view') if selected else None
     reserves = []
     for identity in selected:
         previous = policy.history(identity)
@@ -331,9 +328,23 @@ def _editor(directory, journal, journal_revision, state, allocation, initial, re
             current = replace(current, products=members+tuple(p for p in current.products if p.product))
         reserves.append(current)
     if view == 'Advanced rules':
-        products = {p.id: labels[r.id] + ' · ' + (_planning_label(p) if p.product else names[p.id])
-                    for r in reserves for p in r.products}
-        policy = replace(policy, rules=_rules(policy.rules, products, key, policy.currency))
+        # Rule saves, like contract saves, leave pending page edits alone.
+        if set(selected) != {r.id for r in initial.reserves}:
+            st.caption(tr('Rules use saved strategies. Save futures targets to update the available products.'))
+        if initial.reserves:
+            products = _rule_labels(initial.reserves, labels, names)
+
+            def commit(rules):
+                candidate = replace(initial, rules=rules)
+                _validate_targets(candidate, journal, state)
+                if revision(directory/'account-journal.json') != journal_revision:
+                    raise DataError('Account records changed. Reopen this review.')
+                save_policy(directory, candidate, rev)
+                st.session_state['futures_editor_return'] = (
+                    directory, journal_revision, candidate, selected, sizing, None, 'Advanced rules',
+                )
+
+            edit_rules(initial.rules, products, policy.currency, key, commit)
     elif selected:
         identity = selected[0] if len(selected) == 1 else st.selectbox(
             tr('Strategy'), selected, format_func=labels.get, key=key+'strategy',

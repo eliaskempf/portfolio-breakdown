@@ -276,7 +276,6 @@ def _show_breakdown(planner, draft, issues, key, undo_child, collateral):
     show_all = bool(unfunded) and st.checkbox(format_message('Show unfunded ({unfunded_count})', unfunded_count=len(unfunded)), key=key+'_unfunded')
     children, expanded = {}, []
     positions = planner.rows.set_index('position_id')
-    skipped_owners = {planner.owner[pid] for pid in draft.skipped_positions}
 
     def note_for(group):
         issue = issues.get(group)
@@ -286,7 +285,7 @@ def _show_breakdown(planner, draft, issues, key, undo_child, collateral):
             return tr('No qualifying purchase')
         return plan_message(issue) if issue else ''
 
-    def visit(group, name, funded_groups):
+    def visit(group, name, *, top=False):
         identity = 'category:'+group
         rows, orders = [], []
         spent = 0
@@ -301,25 +300,22 @@ def _show_breakdown(planner, draft, issues, key, undo_child, collateral):
                 orders.append(dict(id='position:'+pid, name=planner.names[pid], note=member.get('account', ''),
                                    purchase=cents/100, share=cents/total, unassigned=None, actions=actions))
                 spent += cents
-        count = len(orders)
         branches = config.children(group)
         reveal_priority = False
         for child in branches:
             if child.id in budgets or child.id in skipped or show_all:
-                row, subtotal, child_held, child_count, needs_priority = visit(child.id, child.name, funded_groups)
+                row, subtotal, child_held, needs_priority = visit(child.id, child.name)
                 reveal_priority |= needs_priority
-                count += child_count
                 rows.append(row)
                 spent += subtotal
                 held += child_held
         rows.extend(orders)
         if rows:
             children[identity] = rows
-            # A sibling purchase must not hide an actionable priority issue.
-            if reveal_priority:
+            # Reveal every proposed purchase through all of its ancestors.
+            # Also keep priority fixes and unassigned top-level splits visible.
+            if spent or reveal_priority or (top and group in budgets and branches and not orders):
                 expanded.append(identity)
-            if count:
-                funded_groups.append(identity)
         budget = budgets.get(group, 0)
         actions = {}
         if group in budgets and group != root:
@@ -337,17 +333,10 @@ def _show_breakdown(planner, draft, issues, key, undo_child, collateral):
             actions['undo'] = tr('Undo')
         left = budget-spent-held
         return dict(id=identity, name=name, purchase=spent/100 if spent or (not budget and show_all) else None,
-                    unassigned=left/100 if left else None, kept=held/100 or None, note=note, share=spent/total, actions=actions), spent, held, count, reveal_priority
+                    unassigned=left/100 if left else None, kept=held/100 or None, note=note, share=spent/total, actions=actions), spent, held, reveal_priority
 
     def top_row(group, name):
-        funded_groups = []
-        row, _, _, count, _ = visit(group, name, funded_groups)
-        if count > 1 or (count and skipped_owners and not skipped_owners.isdisjoint(config.descendants(group))):
-            expanded.extend(funded_groups)
-        elif row['id'] in children and group in budgets and config.children(group) and not any(
-                entry['id'].startswith('position:') for entry in children.get(row['id'], ())):
-            expanded.append(row['id'])
-        return row
+        return visit(group, name, top=True)[0]
 
     # Whole-portfolio rows start at the first category. Cash held at the root
     # is disjoint from all child subtotals and needs its own row.
@@ -365,7 +354,7 @@ def _show_breakdown(planner, draft, issues, key, undo_child, collateral):
                             kept=draft.held_cash.get('', 0)/100,
                             note=note_for(''),
                             actions={'targets': tr('Set targets')} if isinstance(issue, TargetSplitError) else {}))
-    render_contribution_table(top, key, collateral, total, children=children, expanded=list(dict.fromkeys(expanded)),
+    render_contribution_table(top, key, collateral, total, children=children, expanded=expanded,
                               show_kept=bool(draft.held_cash))
 
 

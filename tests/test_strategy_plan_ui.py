@@ -27,7 +27,7 @@ def test_review_targets_and_preview_does_not_post(tmp_path):
     from hashlib import sha256
     key = 'futures_editor_'+sha256(repr((tmp_path, None, rev, None, 'Futures targets')).encode()).hexdigest()[:16]
     app.session_state[key+journal.investments[0].id+'selection'] = journal.investments[0].id
-    by_label(app.selectbox, 'Position sizing').set_value('advisory').run()
+    by_label(app.radio, 'Position sizing').set_value('advisory').run()
     by_label(app.number_input, 'Initial margin per contract').set_value(500.).run()
     by_label(app.radio, 'Quantity management').set_value('Optimizer managed').run()
     by_label(app.number_input, 'Target contracts').set_value(1).run()
@@ -135,7 +135,7 @@ def test_manual_sizing_preserves_optimizer_settings_without_offering_management(
     by_label(app.get('button_group'), 'Targets to edit').set_value('Futures targets').run()
     key = 'futures_editor_'+sha256(repr((tmp_path, policy_rev, rev, None, 'Futures targets')).encode()).hexdigest()[:16]
     app.session_state[key+product.id+'selection'] = product.id
-    by_label(app.selectbox, 'Position sizing').set_value('manual').run()
+    by_label(app.radio, 'Position sizing').set_value('manual').run()
     assert by_label(app.number_input, 'Target contracts').value == 1
     assert by_label(app.number_input, 'Highest quantity').value == 4
     assert not any(w.label in ('Quantity management', 'Preference rank') for w in [*app.radio, *app.number_input])
@@ -152,7 +152,7 @@ def test_manual_sizing_preserves_optimizer_settings_without_offering_management(
     assert not app.exception
     policy, _ = load_policy(tmp_path)
     assert policy.sizing == 'advisory'
-    assert by_label(app.selectbox, 'Position sizing').value == 'manual'
+    assert by_label(app.radio, 'Position sizing').value == 'manual'
     from dataclasses import replace
     product = replace(product, target=2)
     assert policy.reserves[0].products[0] == product
@@ -377,7 +377,9 @@ def test_dynamic_cash_and_ordinary_purchases_share_one_budget(tmp_path):
     assert not app.exception
     assert any(m.label == 'Final leverage' for m in app.metric), [i.value for i in app.info]
     from list_helpers import list_data
-    leaf, = list_data(app, 'Contribution breakdown')['children']['category:core']
+    tree = list_data(app, 'Contribution breakdown')
+    assert tree['initialExpanded'] == ['category:core']
+    leaf, = tree['children']['category:core']
     assert (leaf['name'], leaf['note']) == ('Invented stock', 'Example')
     assert by_label(app.metric, 'Allocated').value == '€2,000.00'
     assert leaf['actions'] == {'edit': 'Edit purchase', 'skip': 'Skip purchase'}
