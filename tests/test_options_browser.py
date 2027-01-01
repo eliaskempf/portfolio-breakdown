@@ -327,20 +327,26 @@ def exercise_options(page, root):
     summary = dialog.locator('.st-key-position_summary')
     playwright.expect(summary).to_contain_text('€2,880.00')
     playwright.expect(summary).to_contain_text('Opening debit')
-    playwright.expect(dialog.get_by_role('radio', name='Underlying', exact=True)).to_be_checked()
+    playwright.expect(dialog.get_by_role('radio', name='Holdings', exact=True)).to_be_checked()
+    playwright.expect(dialog.get_by_role('button', name='Performance details')).to_have_count(0)
     plot = dialog.locator('.js-plotly-plot')
-    playwright.expect(plot).to_contain_text('400 · Long call', timeout=12000)
-    playwright.expect(plot).to_contain_text('450 · Short call')
-    assert plot.evaluate("p => [p.data[0].name, p._fullLayout.yaxis.tickprefix]") == ['SYN', '$']
-    assert plot.evaluate("p => p.layout.shapes.map(s => s.y0)") == [400, 450]
-    dialog.get_by_role('radio', name='Holdings', exact=True).click()
-    settle(page)
     playwright.expect(plot).to_have_count(1)
     assert plot.evaluate("p => p.data.map(t => [t.type,t.name,t.y[0]])") == [
         ['scatter', 'Position value', 2880], ['scatter', 'Invested capital', 1800]]
     assert plot.evaluate('p => p.layout.shapes[0].x0 === p.data[0].x[0]')
     playwright.expect(dialog).not_to_contain_text('Max profit')
     playwright.expect(dialog).not_to_contain_text('Realized')
+    period = dialog.get_by_role('radio', name='3M', exact=True)
+    period.click()
+    settle(page)
+    dialog.get_by_role('radio', name='Underlying', exact=True).click()
+    settle(page)
+    playwright.expect(period).to_be_checked()
+    playwright.expect(plot).to_contain_text('400 · Long call', timeout=12000)
+    playwright.expect(plot).to_contain_text('450 · Short call')
+    assert plot.evaluate("p => [p.data[0].name, p._fullLayout.yaxis.tickprefix]") == ['SYN', '$']
+    assert plot.evaluate("p => p.layout.shapes.map(s => s.y0)") == [400, 450]
+    assert plot.evaluate("p => Array.from(p.data[0].y)") == [410, 420]
     dialog.get_by_role('radio', name='Payoff', exact=True).click()
     settle(page)
     playwright.expect(dialog).to_contain_text('Max profit')
@@ -369,6 +375,13 @@ def exercise_options(page, root):
                 playwright.expect(execution).to_be_visible()
         else:
             playwright.expect(dialog).to_contain_text(expected)
+    dialog.get_by_role('button', name='Returns by period', exact=True).click()
+    settle(page)
+    playwright.expect(dialog).to_contain_text('Performance period')
+    playwright.expect(dialog).to_contain_text('60.00%')
+    dialog.get_by_role('button', name='Back', exact=True).click()
+    settle(page)
+    playwright.expect(dialog.get_by_role('radio', name='Details', exact=True)).to_be_checked()
     dialog.get_by_role('button', name='Close', exact=True).first.click()
     playwright.expect(dialog).to_be_hidden()
     settle(page)
@@ -389,7 +402,7 @@ def exercise_options(page, root):
     }''')
     overview.click()
     settle(page)
-    playwright.expect(dialog.get_by_role('radio', name='Payoff', exact=True)).to_be_checked()
+    playwright.expect(dialog.get_by_role('radio', name='Holdings', exact=True)).to_be_checked()
     playwright.expect(dialog.get_by_role('radio', name='Charts', exact=True)).to_be_checked()
     dialog.get_by_role('button', name='Close', exact=True).first.click()
     settle(page)
@@ -452,8 +465,10 @@ def test_option_review_mark_close_reload(tmp_path):
         'from pathlib import Path\nfrom portfolio_app.interface.ui import render_app\n'
         'from portfolio_app.market.prices import PriceService, StaticProvider\n'
         'from portfolio_app.market.history import HistoryResult, YahooHistoryProvider\n'
+        'from datetime import date, timedelta\n'
+        'closes = tuple((date.today() - timedelta(days=n)).isoformat() for n in (120, 4, 1))\n'
         'YahooHistoryProvider.history = lambda self, ticker, period: HistoryResult('
-        '("2025-01-03", "2025-01-06"), (410., 420.), "USD", "fresh")\n'
+        'closes, (390., 410., 420.), "USD", "fresh")\n'
         'from portfolio_app.market.fx import HistoricalFX, DatedRate\n'
         'HistoricalFX.cached = lambda self, source, target, day: (DatedRate(.90, day, "Synthetic"), False)\n'
         'from portfolio_app.market.instruments import Instrument, InstrumentSearch\n'
@@ -461,7 +476,7 @@ def test_option_review_mark_close_reload(tmp_path):
         f'{inspect.getsource(listed_chain)}\n'
         'InstrumentSearch.search = lambda self, q: [Instrument("AMZN", "Example issuer")] if q == "amzn" else []\n'
         'InstrumentSearch.details = lambda self, item: Instrument(item.ticker, item.name, currency="USD")\n'
-        'from datetime import datetime, timedelta\n'
+        'from datetime import datetime\n'
         'today = datetime.now(NY).date()\n'
         'dates = tuple((today + timedelta(days=n)).isoformat() for n in (0, 7, 45, 200, 400))\n'
         'YahooOptions.expiries = lambda self, ticker: dates if ticker == "AMZN" else ()\n'
