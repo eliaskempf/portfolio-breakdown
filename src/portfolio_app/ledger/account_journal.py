@@ -437,8 +437,10 @@ class Journal:
             for strategy in self.option_strategies:
                 if not strategy.account_id and strategy.scope_id in accounts:
                     raise DataError('Option performance identity conflicts with an account.')
-                if (strategy.account_id and strategy.account_id not in brokers) or strategy.id in occupied:
-                    raise DataError('Use a distinct option strategy ID and a valid broker account if linked.')
+                if strategy.id in occupied:
+                    raise DataError('An option strategy requires a distinct ID.')
+                if strategy.account_id and strategy.account_id not in brokers:
+                    raise DataError('Link the option strategy to a valid broker account.')
         if set(investments).intersection(positions):
             raise DataError('Investment and contract position IDs must be distinct.')
         for item in self.investments:
