@@ -184,7 +184,7 @@ def test_select_limits_total_attempts_and_never_charges_missing_coverage_to_othe
     assert len(set(requests)) == 3
 
 
-@pytest.mark.parametrize('code,year', [('ARS', 2025), ('RUB', 2021), ('HRK', 2021), ('BGN', 2025),
+@pytest.mark.parametrize('code,year', [('ARS', 2025), ('RUB', 2017), ('HRK', 2017), ('BGN', 2017), ('RUB', 2022),
                                        ('RUB', 2023), ('HRK', 2023), ('BGN', 2026), ('ISK', 2018), ('USD', 2017)])
 def test_exr_does_not_extend_unqualified_histories(monkeypatch, code, year):
     monkeypatch.setattr('portfolio_app.market.transport._open', lambda *a, **k: pytest.fail('Unqualified'))
@@ -193,7 +193,7 @@ def test_exr_does_not_extend_unqualified_histories(monkeypatch, code, year):
 
 
 @pytest.mark.parametrize('code,year,day', [('RUB', 2021, 5), ('HRK', 2021, 5), ('BGN', 2025, 7), ('CZK', 2025, 7)])
-def test_current_fx_eligibility_does_not_change_archive_only_xml_selection(monkeypatch, code, year, day):
+def test_exr_can_complete_an_eligible_closed_year_for_an_exact_event(monkeypatch, code, year, day):
     from portfolio_app.market import fixings
 
     required = date(year, 1, day).isoformat()
@@ -208,12 +208,51 @@ def test_current_fx_eligibility_does_not_change_archive_only_xml_selection(monke
     monkeypatch.setattr(fixings, '_bulk_xml', lambda: xml)
     monkeypatch.setattr(fixings, 'ecb_exr', alternate)
     result = dated_fixings(code, year, TODAY, [required], feeds=choose(ECB_XML, ECB_EXR))
-    if code == 'CZK':
-        assert calls == [code] and result.require() == other
-        assert result.source.provider == ECB_EXR.id and result.source.fallback == Failure.INCOMPLETE
-    else:
-        assert calls == [] and result.require() == xml
-        assert result.source.provider == ECB_XML.id and not result.source.coverage.complete
+    assert calls == [code] and result.require() == other
+    assert result.source.provider == ECB_EXR.id and result.source.fallback == Failure.INCOMPLETE
+
+
+@pytest.mark.parametrize('code,first,last,outside', [
+    ('ISK', '2018-02-01', '2018-12-31', '2018-01-31'),
+    ('RUB', '2022-01-03', '2022-03-01', '2022-03-02'),
+])
+def test_partial_history_requires_all_events_inside_verified_range_and_one_complete_file(
+        monkeypatch, code, first, last, outside):
+    from portfolio_app.market import fixings
+    from portfolio_app.market.feeds import BUNDESBANK_BASKET, FRANKFURTER_BASKET
+
+    def request(days):
+        routes = choose(ECB_EXR, BUNDESBANK_BASKET, FRANKFURTER_BASKET)
+        return dated_fixings(code, int(last[:4]), TODAY, days, feeds=routes)
+
+    monkeypatch.setattr(fixings, 'get_bytes', lambda *a, **k: pytest.fail('Unqualified route'))
+    monkeypatch.setattr(fixings, 'ecb_exr', lambda _: pytest.fail('Unqualified dates'))
+    for days in ([], [outside], [first, outside], [last, outside]):
+        assert request(days).failures[0].reason == Failure.UNSUPPORTED
+    publication = {first: {code: Decimal('13')}}
+    monkeypatch.setattr(fixings, 'ecb_exr', lambda _: publication)
+    assert request([first, last]).failures[-1].reason == Failure.INCOMPLETE
+    publication[last] = {code: Decimal('14')}
+    result = request([first, last])
+    assert result.require() == publication and result.source.provider == ECB_EXR.id
+
+
+@pytest.mark.parametrize('code,year,first,through', [
+    ('HRK', 2022, '2022-12-30', '2022-12-31'), ('BGN', 2025, '2025-12-31', '2025-12-31'),
+    ('RUB', 2022, '2021-12-31', '2022-01-01'), ('RUB', 2021, '2021-12-31', '2021-12-31'),
+])
+def test_historical_exr_respects_calendar_and_original_only_pin(monkeypatch, code, year, first, through):
+    from portfolio_app.market import fixings
+
+    publication = {first: {code: Decimal('13')}}
+    monkeypatch.setattr(fixings, 'ecb_exr', lambda _: publication)
+    monkeypatch.setattr(fixings, '_bulk_xml', lambda: {})
+    feeds = choose(ECB_XML, ECB_EXR)
+    query = code, year, TODAY, [through]
+    assert dated_fixings(*query, feeds=feeds, pin=ECB_XML.id).value is None
+    result = dated_fixings(*query, feeds=feeds)
+    assert result.require() == publication and result.source.coverage.complete
+    assert result.source.provider == ECB_EXR.id
 
 
 def test_tax_calculation_retains_prices_and_actual_fixing_dates_and_units(monkeypatch, single_archive):

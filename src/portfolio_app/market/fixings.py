@@ -34,11 +34,26 @@ from portfolio_app.portfolio.holdings import DataError
 _XML = 'https://www.ecb.europa.eu/stats/eurofxref/eurofxref-hist.xml'
 _BASIS = 'ECB daily reference, foreign units per EUR'
 _TTL = 3600.
-# Restrict alternate deliveries to current series with comparable publication
-# dates. Historical overlap for RUB, HRK and BGN does not qualify live releases.
+# The current mirrors and the ECB's own historical delivery cover different
+# series. A retired currency never gains a new fixing through a lookback.
 _EXR_CODES = frozenset('AUD BRL CAD CHF CNY CZK DKK GBP HKD HUF IDR ILS INR ISK JPY KRW '
                        'MXN MYR NOK NZD PHP PLN RON SEK SGD THB TRY USD ZAR'.split())
 _FIRST = date(2017, 12, 25)
+_CLOSED_THROUGH = {'BGN': 2025, 'HRK': 2022, 'RUB': 2021}
+
+
+def _historical_exr(currency: str, year: int, days: frozenset[date]) -> bool:
+    if 2018 <= year <= _CLOSED_THROUGH.get(currency, 0):
+        return True
+    # Both boundary years have gaps. Require an explicit, wholly covered
+    # event set and let the normal publication checks verify each due fixing.
+    if not days:
+        return False
+    if currency == 'ISK' and year == 2018:
+        return min(days) >= date(2018, 2, 1)
+    if currency == 'RUB' and year == 2022:
+        return max(days) <= date(2022, 3, 1)
+    return False
 
 
 class FixingBatch(Feeds):
@@ -313,10 +328,11 @@ def dated_fixings(currency: str, year: int, today: date, required, *, feeds=None
         earlier = {source: (today, relevant) for source in (ECB_XML, ECB_EXR, DATAHUB_ECB)}
 
     publications = {ECB_XML: (latest, _bulk_xml)}
-    if (currency in _EXR_CODES and first >= _FIRST
-            and (currency != 'ISK' or first >= date(2018, 2, 1))):
+    current_series = currency in _EXR_CODES and first >= _FIRST and (currency != 'ISK' or year >= 2019)
+    if current_series or _historical_exr(currency, year, days):
         fetch = partial(get_bytes, hosts={'data-api.ecb.europa.eu'}, limit=32 * 1024**2, timeout=20, redirects=False)
         publications[ECB_EXR] = (latest, partial(ecb_exr, fetch))
+    if current_series:
         if currency in nbb.CODES and os.environ.get('PORTFOLIO_NBB_NONCOMMERCIAL') == '1':
             fetch = partial(get_bytes, hosts={nbb.HOST}, headers={'Accept': nbb.ACCEPT},
                             limit=4 * 1024**2, timeout=16, redirects=False)
