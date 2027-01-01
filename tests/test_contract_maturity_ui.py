@@ -28,6 +28,17 @@ def test_roll_options_keep_only_source_dates_later_than_current_contract():
     assert ui.maturity_options(contracts, today=date(2027, 6, 19)) == [date(2027, 9, 17)]
 
 
+def test_empty_product_does_not_query_maturities(monkeypatch):
+    def unexpected_lookup(product):
+        raise AssertionError(f'Unexpected maturity query for {product}')
+
+    monkeypatch.setattr(ui, 'listed_contracts', unexpected_lookup)
+    app = launch(product=None)
+    assert not app.exception
+    assert by_label(app.selectbox, 'Exact contract maturity').disabled
+    assert app.session_state['chosen'] is None
+
+
 def test_listed_maturity_needs_explicit_choice_and_returns_exact_source_date(monkeypatch):
     monkeypatch.setattr(ui, 'listed_contracts', synthetic_contracts)
     app = launch()

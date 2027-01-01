@@ -31,12 +31,7 @@ def test_existing_actual_account_normal_tabs_and_views(tmp_path):
     assert not (tmp_path/'futures-sandbox.json').exists()
 
 
-def test_add_future_from_normal_position_dialog(tmp_path, monkeypatch):
-    from portfolio_app.interface.views.derivatives import contract_maturity_ui
-    discovery = contract_maturity_ui.listed_contracts
-    def unexpected_lookup(product):
-        raise AssertionError(f'Unexpected maturity query for {product}')
-    monkeypatch.setattr(contract_maturity_ui, 'listed_contracts', unexpected_lookup)
+def test_add_future_from_normal_position_dialog(tmp_path):
     invented(tmp_path)
     app=launch_actual(tmp_path)
     activate(app,'Positions')
@@ -48,7 +43,6 @@ def test_add_future_from_normal_position_dialog(tmp_path, monkeypatch):
     assert by_label(app.text_input, 'Opening fees').value == '0'
     by_label(app.text_input, 'Fill price').set_value('1000').run()
     assert not app.exception
-    monkeypatch.setattr(contract_maturity_ui, 'listed_contracts', discovery)
     by_label(app.selectbox, 'Futures product').set_value('FMWN').run()
     maturity = by_label(app.selectbox, 'Exact contract maturity')
     assert by_label(app.text_input, 'Fill price').value == '1000'
