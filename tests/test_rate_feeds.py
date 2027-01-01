@@ -134,6 +134,51 @@ def test_invalid_or_provisional_evidence_is_rejected(currency, content):
         parse_benchmark_history(currency, content)
 
 
+@pytest.mark.parametrize('currency,first,premature,valid', [
+    ('USD', date(2018, 4, 2),
+     b'{"refRates":[{"effectiveDate":"2018-03-29","type":"SOFR","percentRate":2}]}',
+     b'{"refRates":[{"effectiveDate":"2018-04-02","type":"SOFR","percentRate":1}]}'),
+    ('EUR', date(2019, 10, 1),
+     b'KEY,TIME_PERIOD,OBS_VALUE\nEST.B.EU000A2X2A25.WT,2019-09-30,2\n',
+     b'KEY,TIME_PERIOD,OBS_VALUE\nEST.B.EU000A2X2A25.WT,2019-10-01,1\n'),
+    ('GBP', date(1997, 1, 2), b'DATE,IUDSOIA\n31 Dec 1996,2\n', b'DATE,IUDSOIA\n02 Jan 1997,1\n'),
+], ids=['sofr', 'estr', 'sonia'])
+@pytest.mark.parametrize('primary_only', [True, False])
+def test_benchmark_inception_applies_even_without_a_calendar(routes, currency, first, premature, valid, primary_only):
+    from datetime import timedelta
+
+    registry, wire = routes
+    if not primary_only:
+        registry.policies = feeds.POLICIES.copy()
+    start, end = first - timedelta(days=8), first - timedelta(days=1)
+    wire.side_effect = [premature]
+    result = rate_feeds.overnight(currency, start, end)
+    assert result.value is None and result.failures[0].reason == Failure.UNSUPPORTED
+    wire.assert_not_called()
+    if currency == 'EUR':
+        page = Mock(return_value={end: Decimal('2')})
+        with pytest.raises(DataError, match="Invalid overnight benchmark date range"):
+            rate_feeds.estr_publication(registry, first, page)
+        page.assert_not_called()
+    with pytest.raises(DataError):
+        parse_benchmark_history(currency, premature)
+    with pytest.raises(DataError):
+        benchmark_history(currency, start, first, fetch=lambda _: premature)
+    # A study may start its lookback earlier than the first actual fixing.
+    wire.side_effect = [valid]
+    assert rate_feeds.overnight(currency, start, first).require() == {first: Decimal('1')}
+    wire.assert_called_once()
+
+
+def test_primary_only_lookback_rejects_an_impossible_fixing_before_caching(routes):
+    _, wire = routes
+    wire.side_effect = [b'KEY,TIME_PERIOD,OBS_VALUE\nEST.B.EU000A2X2A25.WT,2019-09-30,2\n'
+                        b'EST.B.EU000A2X2A25.WT,2019-10-01,1\n']
+    result = rate_feeds.overnight('EUR', date(2019, 9, 30), date(2019, 10, 1))
+    assert result.value is None and result.failures[0].reason == Failure.CONFLICT
+    wire.assert_called_once()
+
+
 def test_sofr_outage_is_bounded_and_never_uses_ofr(routes):
     _, wire = routes
     wire.side_effect = TimeoutError
@@ -727,7 +772,8 @@ def sonia_xml(*days):
 
 
 @pytest.mark.parametrize('in_flight', [False, True])
-def test_sonia_requires_a_new_delivery_after_first_publication(routes, in_flight):
+@pytest.mark.parametrize('gap', [False, True])
+def test_sonia_requires_a_new_delivery_after_first_publication(routes, in_flight, gap):
     from datetime import datetime
 
     registry, wire = routes
@@ -737,6 +783,9 @@ def test_sonia_requires_a_new_delivery_after_first_publication(routes, in_flight
     registry.policies[Capability.BENCHMARK, 'GBP'] = feeds.Policy((feeds.BOE_CSV, feeds.BOE_XML))
     args = 'GBP', date(2025, 12, 29), date(2025, 12, 31)
     csv = b'DATE,IUDSOIA\n29 Dec 2025,1.25\n30 Dec 2025,2\n'
+    if gap:
+        # Incomplete and premature data cannot veto a later valid release.
+        csv = csv.replace(b'29 Dec 2025,1.25\n', b'')
     xml = sonia_xml('2025-12-29', '2025-12-30')
 
     def deliver(*args, **kwargs):
@@ -753,7 +802,7 @@ def test_sonia_requires_a_new_delivery_after_first_publication(routes, in_flight
     else:
         assert result.value is None and result.failures[-1].reason == Failure.CONFLICT
         registry.gateway.now = lambda: after
-        wire.side_effect = [csv.replace(b',2\n', b',1.25\n')]
+        wire.side_effect = [b'DATE,IUDSOIA\n29 Dec 2025,1.25\n30 Dec 2025,1.25\n']
         result = rate_feeds.overnight(*args)
         assert not result.cached and wire.call_count == 3
         assert result.require()[date(2025, 12, 30)] == Decimal('1.25')

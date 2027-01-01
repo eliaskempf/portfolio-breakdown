@@ -7,7 +7,7 @@ from portfolio_app.market.acquisition import Failure, Unavailable
 from portfolio_app.market.sessions import session_dates
 
 _LONDON = ZoneInfo('Europe/London')
-_INCEPTION = date(1997, 1, 2)
+SONIA_START = date(1997, 1, 2)
 
 
 @lru_cache(maxsize=32)
@@ -19,9 +19,9 @@ def _working_days(day):
 
 def sonia_opening(day: date) -> date:
     """Most recent London observation date within the allowed lookback."""
-    if day < _INCEPTION:
+    if day < SONIA_START:
         return day
-    first = max(_INCEPTION, day - timedelta(days=7))
+    first = max(SONIA_START, day - timedelta(days=7))
     return max((d for d in _working_days(day) if d >= first), default=day)
 
 
@@ -43,9 +43,9 @@ def check_sonia(rows, start: date, end: date, now: datetime) -> None:
     """No holiday values or missing London dates through the attainable end."""
     due, latest = sonia_bounds(now)
     last = max(rows)
-    if min(rows) < max(start, _INCEPTION) or last > min(end, latest):
+    if min(rows) < max(start, SONIA_START) or last > min(end, latest):
         raise Unavailable(Failure.CONFLICT)
-    expected = frozenset(session_dates('XLON', max(start, _INCEPTION), max(last, min(end, due))))
+    expected = frozenset(session_dates('XLON', max(start, SONIA_START), max(last, min(end, due))))
     if rows.keys() - expected:
         raise Unavailable(Failure.CONFLICT)
     if len(rows) != len(expected):

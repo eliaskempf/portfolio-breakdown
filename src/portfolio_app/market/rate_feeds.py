@@ -16,13 +16,14 @@ from portfolio_app.market.agent_data_hub import estr_history
 from portfolio_app.market.curve_mirror import snapshot_window, yieldwatch
 from portfolio_app.market.feeds import (ADH_EUR, BOE_CSV, BOE_XML, ECB_ESTR, ECB_SNAPSHOT, NY_FED, OFR, TREASURY_CSV,
                                         TREASURY_XML, YIELDWATCH, public_feeds)
-from portfolio_app.market.official_feeds import (_MONTHS, _TENORS, _boe_date, _check_range, _daily,
+from portfolio_app.market.official_feeds import (SOFR_START, _MONTHS, _TENORS, _boe_date, _check_range, _daily,
                                                  _percent, check_nominal_curve, check_sonia_metadata, sonia_xml,
                                                  treasury_terms, treasury_xml)
 from portfolio_app.market.ofr import historical_sofr
 from portfolio_app.market.rate_evidence import can_correct, check_rates
 from portfolio_app.market.rate_windows import calendar_for, estr_document, scheduled_rates
-from portfolio_app.market.target_calendar import FRANKFURT, estr_edition, estr_expected, target_day
+from portfolio_app.market.sonia_calendar import SONIA_START
+from portfolio_app.market.target_calendar import ESTR_START, FRANKFURT, estr_edition, estr_expected, target_day
 from portfolio_app.market.transport import get_bytes
 from portfolio_app.market.us_publications import (
     NEW_YORK, THROUGH, before_first_curve, check_curve_dates, curve_cutoff, curve_latest, last_due_curve, publication_dates,
@@ -31,6 +32,7 @@ from portfolio_app.portfolio.holdings import DataError
 
 
 _PRIMARY = {'EUR': ECB_ESTR, 'USD': NY_FED, 'GBP': BOE_CSV}
+_FIRST_EFFECTIVE = {'EUR': ESTR_START, 'USD': SOFR_START, 'GBP': SONIA_START}
 _BOE = 'www.bankofengland.co.uk'
 _TREASURY = 'home.treasury.gov'
 _TTL = 15 * 60
@@ -90,9 +92,14 @@ def parse_overnight(currency, content) -> dict[date, Decimal]:
     try:
         if isinstance(content, bytes):
             content = content.decode('utf-8-sig')
-        return _daily(_points(currency, content), date.min, date.max)
+        rows = _daily(_points(currency, content), date.min, date.max)
     except (AttributeError, ArithmeticError, csv.Error, KeyError, TypeError, ValueError) as exc:
         raise DataError('Could not verify overnight observations.') from exc
+    # Inception is a property of the benchmark, even with no alternate
+    # provider or when parsing a supplied publication.
+    if min(rows) < _FIRST_EFFECTIVE[currency]:
+        raise Unavailable(Failure.CONFLICT)
+    return rows
 
 
 def _load_overnight(currency, start, end, fetch=None):
@@ -145,6 +152,8 @@ def overnight(currency: str, start: date, end: date, *, fetch=None) -> Result[di
     _check_range(start, end)
     if currency not in _PRIMARY:
         raise DataError('Unsupported benchmark currency.')
+    if end < _FIRST_EFFECTIVE[currency]:
+        return Result(failures=(Attempt('', Failure.UNSUPPORTED, True),))
     if fetch is not None:
         # Caller-supplied observations never enter the public cache.
         return Result(_load_overnight(currency, start, end, fetch))

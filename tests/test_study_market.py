@@ -16,25 +16,25 @@ def series(values=(100., 110.)):
 
 
 @pytest.mark.parametrize(('currency', 'content', 'benchmark', 'basis'), [
-    ('EUR', 'KEY,TIME_PERIOD,OBS_VALUE\nEST.B.EU000A2X2A25.WT,2001-01-02,2.5\nEST.B.EU000A2X2A25.WT,2001-01-03,3.5', 'ESTR', 'ACT/360'),
-    ('USD', json.dumps({'refRates': [{'effectiveDate': '2001-01-03', 'type': 'SOFR', 'percentRate': 3.5},
-                                   {'effectiveDate': '2001-01-02', 'type': 'SOFR', 'percentRate': 2.5}]}), 'SOFR', 'ACT/360'),
-    ('GBP', 'DATE,IUDSOIA\n02 Jan 2001,2.5\n03 Jan 2001,3.5', 'SONIA', 'ACT/365F'),
+    ('EUR', 'KEY,TIME_PERIOD,OBS_VALUE\nEST.B.EU000A2X2A25.WT,2024-01-02,2.5\nEST.B.EU000A2X2A25.WT,2024-01-03,3.5', 'ESTR', 'ACT/360'),
+    ('USD', json.dumps({'refRates': [{'effectiveDate': '2024-01-03', 'type': 'SOFR', 'percentRate': 3.5},
+                                   {'effectiveDate': '2024-01-02', 'type': 'SOFR', 'percentRate': 2.5}]}), 'SOFR', 'ACT/360'),
+    ('GBP', 'DATE,IUDSOIA\n02 Jan 2024,2.5\n03 Jan 2024,3.5', 'SONIA', 'ACT/365F'),
 ])
 def test_currency_benchmarks_use_own_identity_dates_and_percent_units(currency, content, benchmark, basis):
     requests = []
     def fetch(url):
         requests.append(url)
         return content
-    history = benchmark_history(currency, '2001-01-02', '2001-01-03', fetch)
+    history = benchmark_history(currency, '2024-01-02', '2024-01-03', fetch)
     assert history.currency == currency and history.benchmark == benchmark and history.day_count == basis
-    assert history.as_of('2001-01-02') == .025  # Never use next day's observation.
-    assert history.as_of('2001-01-04') == .035
+    assert history.as_of('2024-01-02') == .025  # Never use next day's observation.
+    assert history.as_of('2024-01-04') == .035
     assert len(requests) == 1
     with pytest.raises(DataError, match='recent'):
-        history.as_of('2001-01-01')
+        history.as_of('2024-01-01')
     with pytest.raises(DataError, match='recent'):
-        history.as_of('2001-02-01')
+        history.as_of('2024-02-01')
 
 
 def test_rate_outage_has_manual_fallback_without_substituting_eur():
@@ -47,7 +47,7 @@ def test_rate_outage_has_manual_fallback_without_substituting_eur():
 
 
 @pytest.mark.parametrize('content', ['{}', '{"refRates":[]}',
-    '{"refRates":[{"type":"EFFR","effectiveDate":"2001-01-02","percentRate":2}]}'])
+    '{"refRates":[{"type":"EFFR","effectiveDate":"2024-01-02","percentRate":2}]}'])
 def test_wrong_rate_series_or_empty_response_is_not_accepted(content):
     with pytest.raises(DataError):
         parse_benchmark_history('USD', content)

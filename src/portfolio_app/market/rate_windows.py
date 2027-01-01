@@ -129,9 +129,11 @@ def scheduled_rates(feeds, currency, start, end, loaders, *, calendar, commit, c
                 sent = _edition(currency, datetime.fromisoformat(document.source.started))
                 if revised and due in chosen and sent != (due, revised):
                     superseded = due
-            calendar(chosen, start, end, current)
+            # A request sent before the London release cannot contribute
+            # that day's rate, even as partial evidence against a fallback.
             if currency == 'GBP' and max(chosen) > sonia_bounds(document.source.as_of(current))[1]:
                 raise Unavailable(Failure.CONFLICT)
+            calendar(chosen, start, end, current)
             if superseded:
                 raise Unavailable(Failure.INCOMPLETE)
             covered = coverage(chosen)

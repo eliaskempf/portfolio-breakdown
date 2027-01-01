@@ -91,6 +91,9 @@ def test_saved_proxy_acquisition_and_refresh_are_consistent(tmp_path, which, var
 
     day = '2025-01-02'
     prices = invented_returns(day)
+    if which == 'paired':
+        # The paired reader requests five years of prices and €STR.
+        prices = prices.loc['2020-01-02':]
     stamp = '2025-01-03T02:00:00+00:00'
     source = Provenance('alternate', 'Synthetic publisher', Basis.ADJUSTED, stamp,
                         Coverage(currency='EUR', venue='TEST', zone='UTC'))
