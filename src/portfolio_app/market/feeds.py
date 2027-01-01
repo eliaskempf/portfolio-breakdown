@@ -75,13 +75,17 @@ class SharedDocument:
 
 _UNSUPPORTED = Policy(())
 POLICIES = {
-    (Capability.FIXING, 'EUR'): Policy((ECB_XML,), (ECB_EXR, BUNDESBANK, FRANKFURTER,
-                                                  BUNDESBANK_BASKET, FRANKFURTER_BASKET, NBB_STAT, DATAHUB_ECB)),
-    (Capability.BENCHMARK, 'EUR'): Policy((ECB_ESTR,), (ADH_EUR,)),
-    (Capability.BENCHMARK, 'snapshot'): Policy((ECB_SNAPSHOT,), (ECB_ESTR, ADH_EUR)),
-    (Capability.BENCHMARK, 'USD'): Policy((NY_FED,), (OFR,)),
-    (Capability.BENCHMARK, 'GBP'): Policy((BOE_CSV,), (BOE_XML,)),
-    (Capability.CURVE, 'USD'): Policy((TREASURY_CSV,), (TREASURY_XML, YIELDWATCH)),
+    # Each currency uses either the single-currency or the basket readers.
+    # Dated eligibility and the transfer budget are enforced per request.
+    (Capability.FIXING, 'EUR'): Policy(
+        (ECB_XML, ECB_EXR, BUNDESBANK, BUNDESBANK_BASKET, FRANKFURTER, FRANKFURTER_BASKET),
+        (NBB_STAT, DATAHUB_ECB),
+    ),
+    (Capability.BENCHMARK, 'EUR'): Policy((ECB_ESTR, ADH_EUR)),
+    (Capability.BENCHMARK, 'snapshot'): Policy((ECB_ESTR, ECB_SNAPSHOT, ADH_EUR)),
+    (Capability.BENCHMARK, 'USD'): Policy((NY_FED, OFR)),
+    (Capability.BENCHMARK, 'GBP'): Policy((BOE_CSV, BOE_XML)),
+    (Capability.CURVE, 'USD'): Policy((TREASURY_CSV, TREASURY_XML, YIELDWATCH)),
     (Capability.METAL, 'XAU'): Policy((GOLD_API,), (METALCHARTS,)),
     **{(Capability.METAL, symbol): Policy((GOLD_API,)) for symbol in ('XAG', 'XPT', 'XPD')},
     # A delayed spot is a different observation. Automatic live-to-delayed

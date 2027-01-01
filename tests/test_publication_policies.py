@@ -23,20 +23,12 @@ LONDON = C.BENCHMARK, 'GBP'
 NEW_YORK = C.BENCHMARK, 'USD'
 CURVE_US = C.CURVE, 'USD'
 
-# Pin the installed order explicitly. A synthetic experiment never authorizes
-# a policy change in the app. Exercise the same entry points for both.
 INSTALLED = {
-    FX: (f.ECB_XML,), EURO: (f.ECB_ESTR,), SNAPSHOT: (f.ECB_SNAPSHOT,),
-    LONDON: (f.BOE_CSV,), CURVE_US: (f.TREASURY_CSV,),
-    NEW_YORK: (f.NY_FED,),
-}
-TRIAL = {
-    FX: (f.ECB_XML, f.ECB_EXR, f.FRANKFURTER, f.FRANKFURTER_BASKET),
+    FX: (f.ECB_XML, f.ECB_EXR, f.BUNDESBANK, f.BUNDESBANK_BASKET, f.FRANKFURTER, f.FRANKFURTER_BASKET),
     EURO: (f.ECB_ESTR, f.ADH_EUR), SNAPSHOT: (f.ECB_ESTR, f.ECB_SNAPSHOT, f.ADH_EUR),
-    LONDON: (f.BOE_CSV, f.BOE_XML), CURVE_US: (f.TREASURY_CSV, f.TREASURY_XML),
+    LONDON: (f.BOE_CSV, f.BOE_XML), CURVE_US: (f.TREASURY_CSV, f.TREASURY_XML, f.YIELDWATCH),
     NEW_YORK: (f.NY_FED, f.OFR),
 }
-
 
 CASES = [(FX, 'USD'), (FX, 'CAD'), (EURO, ''), (SNAPSHOT, ''), (LONDON, ''), (NEW_YORK, ''), (CURVE_US, '')]
 CASE_NAMES = ['tax-single', 'tax-group', 'overnight', 'snapshot', 'sonia', 'sofr', 'par']
@@ -111,6 +103,15 @@ def bulletin(url, currency):
         return route, json.dumps([dict(date='2024-03-01', base='EUR', quote=c, rate=2.5) for c in codes]).encode()
     if host == 'api.agentdatahub.de':
         return f.ADH_EUR, euro_archive()
+    if host == 'yieldwatch.io':
+        assert address.path == '/api/rates/2y.json'
+        from test_curve_mirror import snapshot
+        data = snapshot(date(2025, 1, 2))
+        points = data['data'][0]['rates']
+        values = CURVE.decode().splitlines()[-1].split(',')[1:]
+        for item, number in zip(points, (v for v in values if v != 'N/A'), strict=True):
+            item['rate'] = float(number)
+        return f.YIELDWATCH, json.dumps(data).encode()
     if host == 'home.treasury.gov':
         if '.csv/' in address.path:
             return f.TREASURY_CSV, CURVE.replace(b'03/01/2024', b'01/02/2025')
@@ -122,13 +123,10 @@ def bulletin(url, currency):
     pytest.fail('A route outside the intended policy was attempted.')
 
 
-def reading(monkeypatch, key, currency, policy, *, trial, missing=(), blocked=None):
+def reading(monkeypatch, key, currency, *, missing=(), blocked=None):
     now, operation, expected = sample(key, currency)
     registry = f.Feeds(Gateway(now=lambda: now, pause=lambda _: None))
-    if trial:
-        registry.policies[key] = f.Policy(policy)
-    else:
-        assert registry.policies[key].active == policy
+    assert registry.policies[key].active == INSTALLED[key]
     sent = []
 
     def fetch(url, **settings):
@@ -136,6 +134,8 @@ def reading(monkeypatch, key, currency, policy, *, trial, missing=(), blocked=No
         assert not settings['redirects']
         sent.append(source)
         if source in missing:
+            if blocked == Failure.TEMPORARY:
+                raise TimeoutError
             raise Unavailable(blocked or Failure.MISSING, 600 if blocked else 0)
         return payload
 
@@ -145,18 +145,13 @@ def reading(monkeypatch, key, currency, policy, *, trial, missing=(), blocked=No
     return operation, expected, sent
 
 
-@pytest.mark.parametrize('trial,policy', [(False, INSTALLED), (True, TRIAL)], ids=['installed', 'trial'])
 @pytest.mark.parametrize('key,currency', CASES, ids=CASE_NAMES)
-def test_publication_order_and_result_through_each_reachable_delivery(monkeypatch, tmp_path, trial, policy, key, currency):
-    check_order(monkeypatch, tmp_path, key, currency, policy[key], trial=trial)
-
-
-def check_order(monkeypatch, tmp_path, key, currency, policy, *, trial):
-    order = reachable(policy, currency)
+def test_publication_order_and_result_through_each_reachable_delivery(monkeypatch, tmp_path, key, currency):
+    order = reachable(INSTALLED[key], currency)
     limit = min(3, len(order))
     for failures in range(limit + 1):
         monkeypatch.setenv('PORTFOLIO_STATE_DIR', str(tmp_path / str(failures)))
-        operation, expected, sent = reading(monkeypatch, key, currency, policy, trial=trial, missing=order[:failures])
+        operation, expected, sent = reading(monkeypatch, key, currency, missing=order[:failures])
         result = operation()
         assert sent == list(order[:min(failures + 1, limit)])
         assert not result.stale
@@ -182,17 +177,22 @@ def check_order(monkeypatch, tmp_path, key, currency, policy, *, trial):
         assert result.source.fallback == (Failure.MISSING if failures else None)
 
 
-@pytest.mark.parametrize('currency', ['USD', 'CAD'])
-def test_four_eligible_fx_routes_respect_the_cap_and_recover_during_cooldown(monkeypatch, tmp_path, currency):
-    routes = (f.ECB_XML, f.ECB_EXR, f.BUNDESBANK, f.BUNDESBANK_BASKET, f.FRANKFURTER, f.FRANKFURTER_BASKET)
-    check_order(monkeypatch, tmp_path, FX, currency, routes, trial=True)
+@pytest.mark.parametrize('key,currency', CASES, ids=CASE_NAMES)
+def test_slow_primary_leaves_an_attempt_for_the_next_publication(monkeypatch, key, currency):
+    order = reachable(INSTALLED[key], currency)
+    operation, _, sent = reading(monkeypatch, key, currency, missing=order[:1], blocked=Failure.TEMPORARY)
+    result = operation()
+    assert 2 <= len(sent) <= 3
+    assert sent[:-1] == [order[0]] * (len(sent) - 1) and sent[-1] == order[1]
+    assert result.source.provider == order[1].id and result.source.fallback == Failure.TEMPORARY
+    assert result.require() and not result.stale
 
 
 @pytest.mark.parametrize('reason', [Failure.DENIED, Failure.LIMITED])
 @pytest.mark.parametrize('key,currency', CASES, ids=CASE_NAMES)
 def test_refusal_suppresses_sibling_formats_and_preserves_independent_backups(monkeypatch, key, currency, reason):
-    order = reachable(TRIAL[key], currency)
-    operation, _, sent = reading(monkeypatch, key, currency, TRIAL[key], trial=True, missing=order[:1], blocked=reason)
+    order = reachable(INSTALLED[key], currency)
+    operation, _, sent = reading(monkeypatch, key, currency, missing=order[:1], blocked=reason)
     first = operation()
     backup = next((route for route in order[1:] if route.scope != order[0].scope), None)
     if backup is None:

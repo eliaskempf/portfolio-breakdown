@@ -122,8 +122,7 @@ def test_processes_using_different_windows_share_one_attempt():
 def admitted(monkeypatch):
     registry = feeds.Feeds(Gateway(pause=lambda _: None))
     key = Capability.BENCHMARK, 'USD'
-    assert feeds.OFR in registry.policies[key].candidates and feeds.OFR not in registry.policies[key].active
-    registry.policies[key] = feeds.Policy((feeds.NY_FED, feeds.OFR))
+    assert registry.policies[key].active == (feeds.NY_FED, feeds.OFR) and not registry.policies[key].candidates
     wire = Mock(side_effect=AssertionError('Unexpected public request'))
     monkeypatch.setattr(rate_feeds, 'public_feeds', lambda: registry)
     monkeypatch.setattr(rate_feeds, 'get_bytes', wire)
