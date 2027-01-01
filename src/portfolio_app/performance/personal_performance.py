@@ -16,6 +16,7 @@ from portfolio_app.ledger.options import execution_cash
 from portfolio_app.performance.history_observations import HistoryScope, Observation, index_observations, lookup, rate
 from portfolio_app.ledger.security_history import cash_postings, history_fingerprint, replay_securities, selected_events
 
+from portfolio_app.performance.option_boundaries import OptionGap
 from portfolio_app.performance.history_diagnostics import HistoryIssue as Issue
 from portfolio_app.performance.history_valuation import price_at, provenance, valuation_fx_quotes, ValuationEvidence
 
@@ -41,6 +42,7 @@ class _ResolvedClose:
     amount: Decimal | None
     reasons: tuple[str, ...] = ()
     quotes: tuple[Observation, ...] = ()
+    option_gap: OptionGap | None = None
 
     def carried_dates(self, kind, stamp):
         return sorted({row.date for row in self.quotes if row.kind == kind and row.date != stamp})
@@ -105,6 +107,7 @@ class PersonalPerformance:
     valuation_evidence: tuple[ValuationEvidence, ...] = ()
     time_weighted_method: str = 'daily'
     estimated: bool = False
+    twr_option_estimate: bool = False
 
 
 def _has_estimated_inputs(events):
@@ -239,6 +242,10 @@ class HistoryCalculation:
         from portfolio_app.ledger.account_timeline import AccountTimeline
         return self._get(('account_timeline',), lambda: AccountTimeline(self.journal, self._account_postings))
 
+    @cached_property
+    def option_trades(self):
+        return {e.id: e for e in self._account_events if e.kind == 'option_trade'}
+
     def accounts(self, stamp):
         return self._account_timeline.at(stamp)
 
@@ -282,10 +289,11 @@ class HistoryCalculation:
     def _detailed_value(self, scope, stamp, target, close):
         if isinstance(close, AmountResult):
             return close
-        # Once requested, keep the detail in the same bounded slot as the source rows.
+        # Reuse detailed evidence unless the return calculation still needs
+        # the private option subtotal from the original close.
         value = close.detailed(stamp)
         key = ('value', scope, stamp, target)
-        if self._facts.get(key) is close:
+        if self._facts.get(key) is close and close.option_gap is None:
             self._remember(self._facts, key, value)
         return value
 
@@ -706,7 +714,7 @@ def _resolve_close(journal, scope, observations, stamp, target, *, calculation=N
     def add(amount, denomination, identity):
         nonlocal total
         if amount == 0:
-            return
+            return ZERO
         if denomination not in rates:
             rates[denomination] = valuation_fx_quotes(observations, denomination, target, stamp)
         fx, fx_quotes = rates[denomination]
@@ -718,6 +726,7 @@ def _resolve_close(journal, scope, observations, stamp, target, *, calculation=N
             if member_amounts is not None:
                 member_amounts[-1] += value
             quotes.extend(fx_quotes)
+        return value
 
     for identity in scope.positions:
         if member_amounts is not None:
@@ -748,6 +757,7 @@ def _resolve_close(journal, scope, observations, stamp, target, *, calculation=N
     bank_starts = _portfolio_bank_starts(journal, scope, calculation)
     openings = calculation._last_cash_openings if calculation else last_cash_openings(events)
     option_scopes = calculation._option_scopes if calculation else journal.option_scopes
+    missing_options, priced_options = {}, {}
     for account in scope.accounts:
         if member_amounts is not None:
             member_amounts.append(ZERO)
@@ -776,7 +786,7 @@ def _resolve_close(journal, scope, observations, stamp, target, *, calculation=N
             else:
                 quotes.append(price)
                 add(balance.unsettled_pnl(price.amount), balance.contract.currency, identity)
-        for leg in accounts.options.values():
+        for key, leg in accounts.options.items():
             if account not in (leg.strategy.scope_id, leg.strategy.performance_id) or not leg.quantity:
                 continue
             series = leg.contract
@@ -786,15 +796,23 @@ def _resolve_close(journal, scope, observations, stamp, target, *, calculation=N
             price = price_at(observations, (series.id,), stamp)
             if price is None or price.currency != series.currency:
                 reasons.append(Issue(f'{series.label}: missing option mark on {stamp}', 'price'))
+                if price is None and account == leg.strategy.performance_id:
+                    missing_options[key] = leg
             else:
                 quotes.append(price)
-                add(leg.market_value(price.amount), series.currency, leg.id)
+                value = add(leg.market_value(price.amount), series.currency, leg.id)
+                if account == leg.strategy.performance_id and value is not None:
+                    priced_options[key] = leg.quantity, value
         for identity, claim in accounts.pending.items():
             if claim.account_id == account:
                 add(claim.amount, claim.currency, identity)
     if reasons and member_amounts:
         member_amounts.clear()
-    return _ResolvedClose(None if reasons else total, tuple(reasons), tuple(quotes))
+    # Keep the supported subtotal private to the return calculation. Any
+    # other gap (including FX, expiry or broker equity) rules out this estimate.
+    gap = (OptionGap(total, missing_options, priced_options)
+           if missing_options and len(missing_options) == len(reasons) else None)
+    return _ResolvedClose(None if reasons else total, tuple(reasons), tuple(quotes), gap)
 
 
 def unresolved_receipts(journal):
@@ -1177,6 +1195,7 @@ def _calculate_history(journal, scope, observations, start, end, target='EUR', *
     opening_gain = opening.amount - capital.amount if opening.amount is not None and capital.amount is not None else None
     reasons = tuple(dict.fromkeys((*opening.reasons, *ending.reasons, *flow_reasons)))
     mwr = twr = None
+    option_estimate = False
     mwr_reasons = twr_reasons = reasons
     if gain is not None and returns:
         # Empty inception and liquidation are legitimate. Negative equity remains
@@ -1202,8 +1221,9 @@ def _calculate_history(journal, scope, observations, start, end, target='EUR', *
                 twr, reason = time_weighted(opening.amount, ending.amount, flows, observations, scope, target, journal=journal)
             else:
                 from portfolio_app.performance.history_twr import daily_time_weighted
-                twr, reason = daily_time_weighted(calculation, scope, start, end, target, opening.amount, ending.amount, flows)
+                twr, reason, option_estimate = daily_time_weighted(
+                    calculation, scope, start, end, target, opening.amount, ending.amount, flows)
             twr_reasons = (reason,) if reason else ()
     return PersonalPerformance(opening.amount, ending.amount, net, invested, gain, mwr, twr, days,
         tuple(dict.fromkeys((*opening.reasons, *ending.reasons))), flow_reasons, mwr_reasons, twr_reasons,
-        capital.amount, opening_gain, total_gain, capital.reasons, ending.evidence, method, basis.estimated)
+        capital.amount, opening_gain, total_gain, capital.reasons, ending.evidence, method, basis.estimated, option_estimate)

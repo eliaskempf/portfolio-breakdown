@@ -372,6 +372,18 @@ one. This convention does not reconstruct intraday prices. Flow-free intervals
 can telescope without inventing intermediate observations; required flow
 boundaries must still be supported. Negative equity remains unsupported.
 
+When you receive an option premium without tracking cash, the proceeds leave
+the portfolio. A later buyback brings in the payment. If an option close is
+missing on the sale day or just before the buyback, daily TWR can use the
+recorded execution premium as an estimate for the matching contracts. A net
+premium covers only the complete matching combination. The calculation uses
+trade-date FX and counts charges once. The TWR tooltip identifies the estimate.
+It does not create historical prices or fill gaps for other holdings, unrelated
+cash flows or the end of the reporting period.
+
+With linked cash, premiums and payments move within the portfolio. Proceeds
+remain in its cash balance until spent or withdrawn.
+
 Same-date charges belong to their economic transaction: purchase fees increase
 contributions, while sale/distribution charges reduce proceeds. Separately dated
 charges keep their dates. Recorded fees and taxes reduce returns once. Included

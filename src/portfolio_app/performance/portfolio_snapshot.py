@@ -151,7 +151,8 @@ def _statement(calculation, scope, stamp, currency):
                     else recorded.negative_equity_dates)
         period = calculate_history(journal, scope, calculation.observations, start, stamp, currency,
                                    calculation=calculation, annualized=False, negative_dates=negative)
-        twr, notes, estimated = period.time_weighted, period.time_weighted_reasons, period.estimated
+        twr, notes = period.time_weighted, period.time_weighted_reasons
+        estimated = period.estimated or period.twr_option_estimate
     elif start == stamp:
         notes = ('A return needs an interval after the opening date.',)
     supported = [row.value.amount for row in rows if row.value.amount is not None]

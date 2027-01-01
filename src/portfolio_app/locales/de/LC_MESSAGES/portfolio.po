@@ -15989,3 +15989,6 @@ msgstr "Optionspreis oder aktueller Wechselkurs fehlt."
 
 msgid "Strategy gain includes all trades. A percentage requires a single opening debit."
 msgstr "Der Strategiegewinn umfasst alle Geschäfte. Die Rendite erfordert eine einzelne Anfangsbelastung."
+
+msgid "Estimated TWR uses recorded option premiums where closing prices were missing."
+msgstr "Für die geschätzte TWR werden bei fehlenden Schlusskursen die erfassten Optionsprämien verwendet."

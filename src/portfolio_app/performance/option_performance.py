@@ -246,7 +246,7 @@ class OptionHistory:
             if any(f.amount is None for f in flows):
                 reasons.append('Missing execution FX.' if self.use_trade_flows else 'Missing funding FX.')
             elif opening is not None and last.equity is not None:
-                twr, reason = daily_time_weighted(
+                twr, reason, _ = daily_time_weighted(
                     self, self.strategy.id, start, end, self.target, opening, last.equity, flows
                 )
                 if reason:

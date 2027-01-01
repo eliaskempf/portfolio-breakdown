@@ -42,7 +42,8 @@ export default function({parentElement, data}) {
               if (text.textContent !== gain) text.textContent = gain;
               const tooltip = points ? (metric.gainPercent ? 'TWR · ' : 'Gain · ') + 'All history' + (valid ? ' to ' + date.format(new Date(point.x)) : '') +
                 (metric.gainPercent ? ' · Click for amount' : ' · Click for TWR') +
-                (metric.gainHelp ? ' · ' + metric.gainHelp : '') : metric.gainTooltip;
+                (metric.gainHelp ? ' · ' + metric.gainHelp : '') +
+                (metric.optionHelp && point?.customdata?.[2] ? ' · ' + metric.optionHelp : '') : metric.gainTooltip;
               if (tooltip) delta.setAttribute('title', tooltip);
               // Keep the native metric styling at rest and whenever the sign
               // matches it. For a sign change, use the component's theme palette.

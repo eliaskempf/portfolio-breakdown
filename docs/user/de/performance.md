@@ -10,6 +10,8 @@ Die Bewertung verwendet Stückzahl und Kurs in der Kurswährung. Für die Darste
 
 Einzahlungen und Entnahmen verändern den Kapitaleinsatz. Sie zählen für sich genommen nicht als Gewinn. Die zeitgewichtete Rendite (TWR) verknüpft die Renditen der Teilperioden. Die annualisierte geldgewichtete Rendite berücksichtigt die Zeitpunkte der Zahlungsströme und verwendet den gesamten erfassten Verlauf.
 
+Ohne verknüpftes Geldkonto zählt eine erhaltene Optionsprämie als Entnahme und die Zahlung beim Rückkauf als Einzahlung. Fehlt der Schlusskurs am Verkaufstag oder unmittelbar vor dem Rückkauf, kann die tägliche TWR die erfasste Prämie für die passenden Kontrakte als Schätzwert verwenden. Eine Nettoprämie gilt nur für die vollständige Kombination. Der Hinweis zur TWR kennzeichnet die Schätzung. Die Kurshistorie bleibt unverändert. Bei einem verknüpften Konto bleiben die Zahlungen innerhalb des Portfolios.
+
 ## Markt- und Portfolioverlauf {#history}
 
 Die Kurshistorie eines Instruments zeigt dessen Marktentwicklung. Im persönlichen Portfolioverlauf wirken sich zusätzlich Käufe, Verkäufe und weitere erfasste Buchungen aus. Ein Blick auf den Stichtag und die Datenabdeckung hilft, Unterschiede zwischen beiden Ansichten nachzuvollziehen.

@@ -3,7 +3,8 @@
 Between external-flow boundaries, value ratios telescope. Incoming-only days
 need their opening value; outgoing-only days need their closing value. This
 avoids demanding prices which cancel algebraically (including a first purchase
-from zero), while never filling a required boundary or spanning an unknown flow.
+from zero), without spanning unknown flows. Missing option marks at an execution
+can use that trade as a disclosed estimate for daily TWR alone.
 """
 from datetime import date, timedelta
 from decimal import Decimal, getcontext, localcontext
@@ -17,32 +18,42 @@ ZERO = Decimal(0)
 
 def daily_time_weighted(calculation, scope, start, end, target, opening, ending, flows):
     if opening < 0 or ending < 0:
-        return None, Issue('Time-weighted return is unavailable across negative equity', 'negative_equity')
-    _, (factor, base, invested, reason) = _daily_boundaries(
+        return None, Issue('Time-weighted return is unavailable across negative equity', 'negative_equity'), False
+    _, (factor, base, invested, reason, estimated) = _daily_boundaries(
         calculation, scope, start, end, target, opening, ending, flows)
     if reason:
-        return None, reason
-    return _finish_return(factor, base, invested, ending)
+        return None, reason, False
+    result, reason = _finish_return(factor, base, invested, ending)
+    return result, reason, estimated and result is not None
 
 
 def _daily_boundaries(calculation, scope, start, end, target, opening, ending, flows):
     # Immutable context: reuse funded-boundary prefixes for range/hover requests.
     cache = calculation._get(('daily_twr', scope, start, target), dict)
     factor, base, invested, reason = Decimal(1), opening, opening > 0, ''
+    estimated = False
     valuation_context = getcontext()
 
-    def close(day):
+    def close(day, entries, *, before):
+        nonlocal estimated
         # Other history metrics share this dated monetary value. Use their
         # precision even while the return ratios compound at higher precision.
         with localcontext(valuation_context):
-            return calculation.close(scope, day, target)
+            value = calculation.close(scope, day, target)
+            gap = getattr(value, 'option_gap', None)
+            if gap is not None:
+                amount = gap.at_execution(calculation, target, entries, before=before)
+                if amount is not None:
+                    estimated = True
+                    return amount, ()
+            return value.amount, value.reasons
 
     with localcontext() as context:
         context.prec = 50
         for stamp, entries in groupby(flows, key=lambda f: f.date):
             entries = tuple(entries)
             if stamp in cache:
-                factor, base, invested, reason = cache[stamp]
+                factor, base, invested, reason, estimated = cache[stamp]
                 if reason:
                     break
                 continue
@@ -51,11 +62,10 @@ def _daily_boundaries(calculation, scope, start, end, target, opening, ending, f
             reason = ''
             if incoming:
                 previous_day = (date.fromisoformat(stamp)-timedelta(days=1)).isoformat()
-                value = close(previous_day) if stamp != start else None
-                before = opening if stamp == start else value.amount
+                before, reasons = (opening, ()) if stamp == start else close(previous_day, entries, before=True)
                 if before is None:
                     reason = Issue(f'{previous_day}: daily TWR needs a supported opening valuation. '
-                                   + ' '.join(value.reasons), 'boundary', value.reasons)
+                                   + ' '.join(reasons), 'boundary', reasons)
                 elif before < 0:
                     reason = Issue('Time-weighted return is unavailable across negative equity', 'negative_equity')
                 elif base:
@@ -66,11 +76,10 @@ def _daily_boundaries(calculation, scope, start, end, target, opening, ending, f
                     base = before + incoming
                     invested |= base > 0
             if outgoing and not reason:
-                value = close(stamp)
-                after = ending if stamp == end else value.amount
+                after, reasons = (ending, ()) if stamp == end else close(stamp, entries, before=False)
                 if after is None:
                     reason = Issue(f'{stamp}: daily TWR needs a supported closing valuation. '
-                                   + ' '.join(value.reasons), 'boundary', value.reasons)
+                                   + ' '.join(reasons), 'boundary', reasons)
                 elif after < 0:
                     reason = Issue('Time-weighted return is unavailable across negative equity', 'negative_equity')
                 elif not base:
@@ -78,10 +87,10 @@ def _daily_boundaries(calculation, scope, start, end, target, opening, ending, f
                 else:
                     factor *= (after+outgoing)/base
                     base = after
-            cache[stamp] = factor, base, invested, reason
+            cache[stamp] = factor, base, invested, reason, estimated
             if reason:
                 break
-    return cache, (factor, base, invested, reason)
+    return cache, (factor, base, invested, reason, estimated)
 
 
 def _finish_return(factor, base, invested, ending):
@@ -116,7 +125,7 @@ def chart_returns(calculation, scope, start, target, values, full_result, negati
     boundaries, _ = _daily_boundaries(calculation, scope, start, end, target, opening, values[end], flows)
     flow_days = iter(dict.fromkeys(flow.date for flow in flows))
     next_day = next(flow_days, None)
-    state = Decimal(1), opening, opening > 0, ''
+    state = Decimal(1), opening, opening > 0, '', False
     result = {}
     for day in dates:
         while next_day is not None and next_day <= day:
@@ -124,5 +133,6 @@ def chart_returns(calculation, scope, start, target, values, full_result, negati
             if state is None or state[3]:
                 return result
             next_day = next(flow_days, None)
-        result[day] = _finish_return(*state[:3], values[day])[0]
+        amount, _ = _finish_return(*state[:3], values[day])
+        result[day] = amount, state[4] and amount is not None
     return result

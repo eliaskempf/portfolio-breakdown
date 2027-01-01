@@ -1504,9 +1504,13 @@ def _render_history_results(directory, journal, scope, *, key, label='Historical
     gain_help = (tr('Estimated TWR: uses supplied transaction estimates and the normal daily timing convention.')
                  if (full if view.covers_full_history else result).estimated else '') if percent else (
                      tr(known.coverage_help) if known.coverage_note == 'Estimated gain' else '')
+    twr_result = full if view.covers_full_history else result
+    hover_help = gain_help
+    option_help = tr('Estimated TWR uses recorded option premiums where closing prices were missing.') if percent else ''
+    if percent and twr_result.twr_option_estimate:
+        gain_help = ' '.join(filter(None, (gain_help, option_help)))
     if gain_help:
         gain_tooltip += ' · '+gain_help
-    twr_result = full if view.covers_full_history else result
     indexed = prepared['calculation'].observations if prepared and prepared.get('calculation') else None
     with summary:
         if not show_summary and twr is None:
@@ -1565,7 +1569,7 @@ def _render_history_results(directory, journal, scope, *, key, label='Historical
         for name in ('Value', 'Invested capital'):
             if any(p[name] is not None for p in points):
                 figure.add_trace(go.Scatter(x=[p['Date'] for p in points], y=[p[name] for p in points], name=name, connectgaps=True,
-                    customdata=[[p['Total gain'], p['TWR']] for p in points] if name == 'Value' else None,
+                    customdata=[[p['Total gain'], p['TWR'], p['TWR option estimate']] for p in points] if name == 'Value' else None,
                     mode='lines', line=dict(shape='hv' if name == 'Invested capital' else 'linear',
                         dash='dash' if name == 'Invested capital' else 'solid',
                         width=1.5 if name == 'Invested capital' else 2.5,
@@ -1575,7 +1579,7 @@ def _render_history_results(directory, journal, scope, *, key, label='Historical
             meta=dict(historyInspection=dict(currency=target, symbol_money=True, metrics=[
                 dict(key=value_key, trace='Value', label=label, summary=money(total_value),
                     gainSummary=gain_text, gainAmount=float(displayed_gain) if displayed_gain is not None else None,
-                    gainPercent=percent, gainTooltip=gain_tooltip, gainHelp=gain_help),
+                    gainPercent=percent, gainTooltip=gain_tooltip, gainHelp=hover_help, optionHelp=option_help),
                 dict(key=key+'hover_capital', trace='Invested capital', label='Invested capital', summary=money(capital))] if show_summary else [])))
         figure = chart_hover(money_history_axes(figure, target))
         if not show_summary:

@@ -151,3 +151,131 @@ def test_prior_fx_close_is_not_execution_evidence():
     assert strategy.period_gain is None and 'Missing execution FX.' in strategy.reasons
     calc = HistoryCalculation(journal, fx)
     assert full_history_summary(calc, SCOPE, date.fromisoformat(CLOSE), 'EUR').all_result.gain is None
+
+
+def credit_trades():
+    return (
+        trade('enter', OptionFill(LOW.id, -1, 35, 'open'), OptionFill(HIGH.id, 1, 15, 'open')),
+        trade('exit', OptionFill(LOW.id, 1, 30, 'close'), OptionFill(HIGH.id, -1, 12, 'close'), date=CLOSE),
+    )
+
+
+@pytest.mark.parametrize('net', [False, True])
+def test_credit_portfolio_uses_fills_for_twr_only(net):
+    from portfolio_app.performance.history_view import history_view
+    from portfolio_app.performance.personal_performance import calculate_history
+
+    trades = credit_trades()
+    if net:
+        trades = tuple(replace(e, fills=tuple(replace(f, price=None) for f in e.fills), net_premium=cash)
+                       for e, cash in zip(trades, (2000, -1800)))
+    journal = standalone(*trades, base=account())
+    scope = HistoryScope(accounts=journal.performance_ids)
+    store = ObservationStore()
+    calc = HistoryCalculation(journal, store)
+    result = full_history_summary(calc, scope, date.fromisoformat(CLOSE), 'USD').all_result
+    assert result.time_weighted == pytest.approx(.025) and result.twr_option_estimate
+    assert result.gain == 200 and result.money_weighted is not None and not result.estimated
+    view = history_view(journal, scope, store, 'All', today=date.fromisoformat(CLOSE), target='USD', calculation=calc)
+    assert view.points[-1]['TWR'] == result.time_weighted
+    assert view.points[-1]['TWR option estimate'] and not view.points[0]['TWR option estimate']
+    assert portfolio_snapshot(calc, scope, CLOSE, 'USD').estimated_return
+    assert calc.value(scope, DAY, 'USD').amount is None
+    assert calc.value(scope, '2025-03-04', 'USD').amount is None
+    assert calculate_history(journal, scope, store, '2025-01-02', CLOSE, 'USD', method='exact').time_weighted is None
+    assert full_history_summary(calc, SCOPE, date.fromisoformat(CLOSE), 'USD').all_result.time_weighted is None
+
+
+def test_credit_boundary_prefers_observations_and_respects_broker_cash():
+    events = credit_trades()
+    journal = standalone(*events, base=account())
+    store = ObservationStore(tuple(
+        Observation(str(i) + str(k), 'price', contract.id, day, price, 'USD')
+        for i, day in enumerate((DAY, '2025-03-04'))
+        for k, (contract, price) in enumerate(((LOW, 34), (HIGH, 15)))
+    ))
+
+    def portfolio(journal, store):
+        return full_history_summary(HistoryCalculation(journal, store), HistoryScope(accounts=journal.performance_ids),
+                                    date.fromisoformat(CLOSE), 'USD').all_result
+
+    marked = portfolio(journal, store)
+    assert marked.time_weighted == pytest.approx(1.01 * 10000 / 9900 - 1)
+    assert not marked.twr_option_estimate
+    tracked = record_options(account(), events, series=(LOW, HIGH), strategies=(SPREAD,))
+    linked = portfolio(tracked, ObservationStore())
+    assert linked.time_weighted == pytest.approx(.02) and not linked.twr_option_estimate
+    assert linked.gain == marked.gain == 200
+
+
+def test_credit_boundary_foreign_fills_use_execution_fx_and_separate_charges():
+    entry = trade('enter', OptionFill(LOW.id, -1, 5, 'open', fee=2))
+    exit_trade = trade('exit', OptionFill(LOW.id, 1, 3, 'close', tax=1), date=CLOSE)
+    base = account()
+    base = replace(base, events=(replace(base.events[0], currency='EUR'),))
+    journal = standalone(entry, exit_trade, base=base)
+    scope = HistoryScope(accounts=journal.performance_ids)
+    fx = (Observation('a', 'fx', 'USD', DAY, '.90', 'USD', target='EUR'),
+          Observation('b', 'fx', 'USD', CLOSE, '.99', 'USD', target='EUR'))
+    for rates in (fx, fx[:1]):
+        calc = HistoryCalculation(journal, ObservationStore(rates))
+        result = full_history_summary(calc, scope, date.fromisoformat(CLOSE), 'EUR').all_result
+        if len(rates) == 2:
+            assert float(result.gain) == pytest.approx(498 * .90 - 301 * .99)
+            assert result.time_weighted == pytest.approx((9998.20 / 10000) * (9703 / 9550) * (10000 / 10000.99) - 1)
+            assert result.twr_option_estimate
+        else:
+            assert result.time_weighted is result.gain is None and not result.twr_option_estimate
+
+
+def test_credit_boundary_cannot_value_other_flows_or_negative_equity():
+    from portfolio_app.ledger.account_journal import Event
+
+    base = account()
+    cash = Event('contribution', '2025-02-01', 'cash_flow', account_id='broker', currency='USD', amount=200)
+    for initial, reason in (
+        (replace(base, events=(*base.events, cash)), '2025-01-31'),
+        (replace(base, events=(replace(base.events[0], amount=1000),)), 'negative equity'),
+    ):
+        journal = standalone(*credit_trades(), base=initial)
+        calc = HistoryCalculation(journal, ObservationStore())
+        scope = HistoryScope(accounts=journal.performance_ids)
+        result = full_history_summary(calc, scope, date.fromisoformat(CLOSE), 'USD').all_result
+        assert result.gain == 200 and result.time_weighted is None
+        assert reason in str(result.time_weighted_reasons)
+
+
+def test_net_credit_does_not_double_count_a_priced_leg_or_revalue_the_portfolio(monkeypatch):
+    from portfolio_app.performance import personal_performance
+
+    trades = tuple(replace(e, fills=tuple(replace(f, price=None) for f in e.fills), net_premium=cash)
+                   for e, cash in zip(credit_trades(), (2000, -1800)))
+    journal = standalone(*trades, base=account())
+    scope = HistoryScope(accounts=journal.performance_ids)
+    store = ObservationStore((Observation('a', 'price', LOW.id, DAY, 38, 'USD'),
+                              Observation('b', 'price', HIGH.id, '2025-03-04', 14, 'USD')))
+    calc = HistoryCalculation(journal, store)
+    days = (DAY, '2025-03-04')
+    for day in days:
+        assert calc.value(scope, day, 'USD').amount is None
+    original = personal_performance._resolve_close
+
+    def counted(journal, selected, observations, stamp, target, **kwargs):
+        assert selected != scope or stamp not in days
+        return original(journal, selected, observations, stamp, target, **kwargs)
+
+    monkeypatch.setattr(personal_performance, '_resolve_close', counted)
+    result = full_history_summary(calc, scope, date.fromisoformat(CLOSE), 'USD').all_result
+    assert result.time_weighted == pytest.approx(.025) and result.twr_option_estimate
+
+
+def test_partial_buyback_does_not_price_the_remaining_short():
+    entry = trade('enter', OptionFill(LOW.id, -2, 5, 'open'))
+    partial = trade('partial', OptionFill(LOW.id, 1, 4, 'close'), date='2025-02-20')
+    close = trade('exit', OptionFill(LOW.id, 1, 3, 'close'), date=CLOSE)
+    journal = standalone(entry, partial, close, base=account())
+    calc = HistoryCalculation(journal, ObservationStore())
+    scope = HistoryScope(accounts=journal.performance_ids)
+    result = full_history_summary(calc, scope, date.fromisoformat(CLOSE), 'USD').all_result
+    assert result.gain == 300 and result.time_weighted is None
+    assert '2025-02-19' in str(result.time_weighted_reasons)

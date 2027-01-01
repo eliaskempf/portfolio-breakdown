@@ -138,6 +138,8 @@ def render_strategic_overview(valued, config, *, open_position=None, percent=Fal
                 reasons = readable_reasons(data_dir, history['journal'], history['scope'],
                     history['view'].all_result.time_weighted_reasons)
                 twr_help = brief_reasons(reasons)
+            if percent and history and history['view'].all_result.twr_option_estimate:
+                twr_help = tr('Estimated TWR uses recorded option premiums where closing prices were missing.')
             if percent and performance.cash_only and not has_history:
                 twr_help = 'A cash balance alone cannot establish an investment return.'
             value_metric(exposure_result.net_equity if exposure_result is not None and not bucket else subtotal,
