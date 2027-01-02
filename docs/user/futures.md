@@ -7,15 +7,24 @@ Futures transactions are entered manually; transaction CSV imports are deferred.
 ## Add an actual futures position
 
 Open **Positions → Add position → Future**. Choose **New opening trade** or
-**Already-open position snapshot**, then enter the date, exact contract maturity,
-signed whole contracts and price. Positive quantities are long; negative
-quantities are short. Select a listed product or supply a manual contract's
+**Already-open position snapshot**. The product starts blank. Enter the date,
+signed whole contracts, price and fees in any order. Positive quantities are
+long and negative quantities are short. Search by product code or name,
+then choose the exact maturity before review. For a manual contract, supply its
 currency, point multiplier and tick. Verify the exact maturity rather than
 assuming that a product code identifies one contract. Listed products offer the
 actual maturities published by Eurex, with no preselected contract. Rolls offer
 only later listed maturities. **Historical / manual maturity…** permits an expired
 or otherwise unlisted exact contract; verify that date from your trade records.
 If the listing source is unavailable, only the explicit manual option is offered.
+
+For **FTAW** (FTSE All-World Net Total Return in USD, TAWNT01U), check the
+execution method on your confirmation. Each point is worth USD 10 per contract.
+An outright **Order book** fill moves in steps of 0.5 points (USD 5).
+**T7 Trade Entry** allows steps of 0.01 points (USD 0.10). For a roll with
+two outright fills, check each leg separately. Settlement prices keep their
+reported precision. Older trades retain their recorded terms and can show
+**Not recorded** when the execution method is unknown.
 
 Select an account or create one. If its cash already appears in Holdings, choose
 **Adopt existing cash**: the account balance replaces that holding's contribution
@@ -71,10 +80,21 @@ unallocated cash, that appears separately. Attributed cash is counted only once.
 
 Select the investment in Overview or Positions to open **Position details**,
 using the same popup as ordinary holdings. The summary shows capital value, net
-P&L and market exposure. **Chart**, **Settlements** and **Contract history** switch
-the content, while **Edit position**, **Record transaction** and **Roll contracts**
-open separate action forms. **Back to position** returns to the selected view.
-Closed expiries remain in contract history. The holdings list keeps
+P&L and market exposure. Use **Edit** beside the title to change the strategy
+name and funding, the investment label or its allocation. **Contract settings**
+appears there for a managed product and controls planning quantities, margin
+and fees. For products in a shared strategy, edit funding on the strategy
+itself. **Trade** contains **Record transaction** and **Roll contracts**.
+**Back to position** returns to the selected view.
+Closed expiries remain in **Contract history**. The **Contract accounting
+and price sources** table includes **Contract terms** in its CSV.
+The Eurex date indicates when the catalogue entry was checked. The
+app checks the saved source, date and contract terms before showing it.
+Manual and unverified specifications stay separate. **Price date** is the
+business date of the selected price. **Quote time** and **Retrieved or entered**
+can differ. A blank time means that the app lacks that evidence.
+
+The holdings list keeps
 its capital-value columns; futures exposure is available in the popup and the
 Overview **Market exposure** view. Switching between market exposure and capital
 allocation changes the chart and category summary; the positions list always
@@ -82,13 +102,13 @@ keeps actual investment values and capital percentages. A roll retains the inves
 initial capital and cumulative performance. Separate investments can use the same
 account. Each keeps its own capital allocation until you combine investments.
 
-Under **Futures → Positions & transactions**, **Edit investment allocation**
-changes total allocated principal, excluding gains and losses. Its difference
-from initial capital is net funding, not profit. The initial reference stays fixed;
-this percentage is neither time-weighted nor annualized. A cash deposit/withdrawal
-must still be recorded separately when actual account cash changes. An account
-withdrawal can leave a negative unallocated remainder: this is an allocation
-shortfall to reconcile, not an additional loan.
+For older investments, **Edit investment allocation** changes the total
+allocated principal, excluding gains and losses. Once a strategy is saved,
+use **Edit strategy** to record funding changes. **Return on initial capital**
+in product details keeps the original capital as its denominator. Use
+**Performance** to account for the timing of later funding. Record actual
+deposits and withdrawals separately. A negative unallocated balance after
+a withdrawal indicates an allocation shortfall to reconcile.
 
 Existing journals retain their original account and contract records without
 automatic allocation. Choose **Group an existing contract history as an
@@ -98,10 +118,36 @@ already includes earlier settlements; performance before the snapshot stays
 unknown. EUR, USD and GBP amounts are converted at current reporting FX. These
 investment gains do not reconstruct historical FX gains on allocated capital.
 
+## Manage a futures strategy
+
+Open **Futures → Positions & transactions** and choose a **Futures strategy**.
+A single investment already has a strategy. **Edit strategy** lets you change
+the strategy name, capital category or funding. Review the change and choose
+**Save strategy**. The product label, expiry, clearing basis and contract rules
+stay attached to the investment. With a complete trade history, the original
+capital and first recorded trade establish the start automatically. This also
+works for older investments if the original capital and dated changes reconcile
+to the current principal. No additional deposit or journal edit is needed.
+
+When grouping an existing trade history, check the suggested first trade date.
+For a snapshot or an uncertain opening, use **Set strategy start** to confirm
+the first reliable closing balance. Returns before that close stay unknown.
+
+Use **Add product** for a new trade or position snapshot backed by the same
+account and settlement currency. The new investment uses the existing pool
+with no additional principal. To permit an optional product for a plan without
+recording a position, use **Rebalance → Targets → Futures targets → Contracts**.
+One strategy can contain both fixed and optimizer-managed products.
+
+**Performance** calculates gain, cumulative TWR and annualized XIRR from dated
+funding and valuations for one or more investments. **Transactions** shows
+funding alongside the products' recorded events. A change to an allocation
+uses existing account cash. Record an actual deposit or withdrawal separately.
+
 ## Share capital across products
 
-Under **Futures → Positions & transactions**, select a futures investment and
-choose **Combine investments**. Choose other investments in the same broker
+Under **Futures → Positions & transactions**, select an independently funded strategy and
+choose **Combine investments** to group previously recorded investments. Choose other investments in the same broker
 account and settlement currency, a strategy name, its start and a capital
 category if available. Use a start at or after the last member allocation.
 Review the combined principal and save. This groups existing allocations without
@@ -135,13 +181,26 @@ before separating. Find earlier comparisons under **Previous strategies**.
 
 The strategy's headline gain combines the recorded product histories, including
 earlier trading before grouping. Open a product row to inspect its investment and use the back button to return.
-For returns since grouping, choose **Performance**, an opening close, a closing date and **Calculate performance**.
+**Performance** opens on **All**. Choose a period to update gain and TWR
+automatically. The dates above the results show the actual closes used. A
+preset uses the latest supported close covering the current holdings and
+funding. If its opening date lacks a close, it uses the first available one
+in the period. Select **Custom** for exact dates. Missing evidence on a date
+you choose leaves affected returns unavailable.
+
+**Since first trade** starts with the capital immediately before the opening
+trade and includes the first day's gains, losses and fees. A settlement
+transfers an existing result to cash and counts once. Under **Custom**, turn
+off **Since first trade** to compare two closing balances. Strategies formed
+by combining existing investments start at the agreed closing balance.
+A single trading day supports gain and TWR.
+XIRR requires at least two distinct dates.
 The comparison uses dated closing FX in the reporting currency. Switch to
 settlement currency to see native figures. FX on shared principal is separate.
-**Compare by → Expiry** includes closed contracts active in the period. Funding on the start date is included in opening capital.
-Later inflows enter at the start of the day and withdrawals leave at the end.
+**Compare by → Expiry** includes closed contracts active in the period.
+Inflows enter at the start of the day and withdrawals leave at the end.
 Cumulative TWR links periods between funding changes. Annualized XIRR reflects
-the timing of all amounts invested since grouping through the selected close. Each product's contribution in percentage
+the timing of all amounts invested since inception through the selected close. Each product's contribution in percentage
 points includes the growth accumulated before each period.
 
 **P&L / target** divides each product's period gain by its average hypothetical
@@ -156,6 +215,12 @@ limit the comparison. Use recorded closing prices or settlements for the
 affected expiries. Today's indicative quote cannot establish a past close.
 
 ## Strategy collateral
+
+**Rebalance → Targets → Futures targets → Collateral → Collateral policy history**
+lists the minimum, target and upper rates by effective date. Saving an existing
+date replaces that version. A later date preserves earlier rates. The dated
+target feeds the historical **P&L / target** comparison. Changing it leaves
+actual cash, TWR and XIRR unchanged.
 
 **Futures → Collateral → Strategy coverage** groups contracts by managed strategy and account.
 **Current holdings** uses open quantities. **After trades** appears when the target differs
@@ -200,7 +265,7 @@ checked separately; downloading prices does not settle cash or change transactio
 
 ## Roll from position details
 
-Open a futures investment and click **Roll contracts**. Select the current
+Open a futures investment and choose **Trade → Roll contracts**. Select the current
 contract, roll date and number of contracts. Under **Close the current contract**,
 enter its executed closing price. Under **Open the new maturity**, enter the exact
 later maturity and its executed opening price. Enter the total roll fees once.
@@ -218,9 +283,8 @@ between expiries establishes the new basis, not an immediate profit. Investment
 identity, capital allocation and cumulative performance are retained. This records
 executed transactions; it does not send orders to a broker.
 
-Use **Record transaction** in the popup for settlements, increases/reductions,
-closes, fees and optional manually recorded tax payments. The **Edit position**
-button at the top of the popup opens **Edit allocation**, which changes the investment name or attributed principal. Account-wide cash, financing,
+Use **Trade → Record transaction** in the popup for settlements, increases,
+reductions, closes, fees and optional manually recorded tax payments. Account-wide cash, financing,
 collateral and corrections remain available under **Futures**.
 
 ## P&L and settlement history
@@ -231,7 +295,7 @@ The gain shown in Overview and Positions uses this same figure. **Return** divid
 it by fixed initial allocated capital; it is not a return on contract notional or
 current margin. With zero initial capital, gain is available but return is not.
 
-The compact breakdown beneath Net P&L and the expanded **Position details** use:
+The **Details** tab expands on the figures beneath Net P&L.
 
 - **Unrealized P&L**: entry-to-current-mark trading P&L for quantities still held,
   including their daily settlements. Recording a settlement does not reset it.
@@ -239,7 +303,7 @@ The compact breakdown beneath Net P&L and the expanded **Position details** use:
   Partial closes realize only the closed lots. Final settlement closes all lots.
   A roll realizes the old contract and starts the new one at its execution price.
 
-Both figures exclude costs. Position details show their net fees, interest and
+Both figures exclude costs. **Details** shows their net fees, interest and
 entered-tax adjustment to reconcile to Net P&L. These are performance labels, not
 tax calculations. Daily cash settlement is a separate accounting dimension:
 settlement and later receipt of pending cash never add to total gain a second time.
@@ -483,38 +547,32 @@ The curated references are:
 | FDAX, FDXM, FDXS | DAX (`^GDAXI`) | Gross total return; index points, EUR index |
 | FESX | EURO STOXX 50 (`^STOXX50E`) | Price return; index points, EUR index |
 | FTUK | FTSE 100 (`^FTSE`) | Price return; index points, GBP index |
-| FMWN | MSCI World, directly from MSCI | Net total return; index points, EUR index |
-| FMWO | MSCI World, directly from MSCI | Net total return; index points, USD index |
-| FMWB | MSCI World, directly from MSCI | Net total return; index points, GBP index |
+| FMWN | MSCI World ETF proxy (`EUNL.DE`) | ETF closing price in EUR |
+| FMWO | MSCI World ETF proxy (`IWDA.L`) | ETF closing price in USD |
+| FMWB | MSCI World ETF proxy (`SWDA.L`) | ETF closing price in GBP |
 
-MSCI World daily index levels come directly from the public chart service behind
-[MSCI’s index data tools](https://www.msci.com/end-of-day-history), requesting
-index 990100, net total return (`NETR`) and the contract’s EUR/USD/GBP currency.
-The response must confirm all three identifiers. This is the actual index series,
-not an ETF approximation. Other configured index histories use Yahoo Finance.
+World contracts use the [iShares Core MSCI World UCITS ETF](https://www.ishares.com/uk/individual/en/products/251882/ishares-msci-world-ucits-etf-acc-fund)
+via Yahoo Finance. Exchange prices can diverge from index levels because of
+fees, trading hours and tracking differences. The chart supports native and
+reporting currencies with historical FX conversion. This comparison has no
+effect on settlements, alerts, risk or strategy performance.
 
-MSCI **Max** requests daily history from 2000; earlier history is not included.
-The chart shows the first and last returned observation dates. This public chart
-endpoint is not a guaranteed data service. If it fails, verified cached history
-remains visibly stale or the chart reports unavailable; it never silently falls
-back to an ETF. The adapter does not populate settlement or risk data.
+The other index charts retain native index points and display their currency
+and return convention.
 
-All these index charts retain native index points and display their currency and
-return convention. Changing portfolio reporting currency does not convert their
-levels into cash prices. Ordinary holdings retain their existing portfolio/native
-currency controls and historical FX conversion.
+If an index refresh fails, the chart warns you and identifies the last saved
+date when available. Strategy performance
+uses the recorded contract prices, settlements and funding independently.
 
 Automatic mapping requires a recognized Eurex product, matching currency and
 return convention. A custom or unmatched contract has no inferred reference.
-Under **Chart details**, an explicit **Chart reference** selection provides a
-comparison for the current session. The chart subtitle labels it **Comparison**.
-The expanded details explain that its match to the contract is unverified.
+For these contracts, **Chart reference** lets you choose a comparison for
+the current session. The subtitle labels it **Unverified comparison**.
 This selection does not change the saved contract, look-through proxy, risk inputs
 or account records. Rolls of the same
-product share a reference; investments spanning different markets have a market
-selector in **Chart details** rather than a spliced chart. Source, retrieval time,
-coverage and interpretation notes also live there; stale or unavailable history
-remains visible beside the chart.
+product share a reference. **Contract market** appears above the chart when
+there are multiple markets. Use the help icon beside the index name to see
+the source, retrieval time, available coverage and what the chart measures.
 
 Charts do not represent futures prices, carry, contract quantities, leverage,
 roll costs or personal returns. Unavailable history stays unavailable; stale
@@ -660,7 +718,7 @@ For a simulated path, historical replay or comparison of funding policies, choos
 **Advanced studies**. This opens directly if there is no open investment.
 Select **Try example** for an editable synthetic comparison. Choose **Run study**
 to compare no transfers with a delayed bank top-up on the same simulated paths.
-Change **Bank reserve** or expand **Funding policies** to try another trigger,
+Change **Bank reserve** or edit **Funding policies** to try another trigger,
 target or delay. Resetting the example restores the invented inputs.
 
 For your own scenario, select a strategy or investment and check **Study position**.
@@ -694,7 +752,7 @@ cash at an opening, maintenance or roll check, converted at that observation's F
 The largest unfunded transfer is separate under **Policy components**.
 Ending wealth includes bank cash, broker cash, transfers in transit and dedicated
 noncash collateral. Switch policies under **Sample path** to inspect the same
-first path and open **Path accounting details** for the individual checks.
+first path. **Path accounting details** lists the individual checks below the chart.
 
 Choose **Study mode**, then **Run study**. The mode determines
 which dates, assumptions and historical inputs are shown. Monte Carlo studies
@@ -704,12 +762,13 @@ rolls. **Historical proxy reconstruction** and **Funding policy cohorts** share
 identified proxy levels and dated FX. Cohort window, spacing and the optional
 volatility filter appear in **Funding policy cohorts**.
 
-Switching modes retains your drafts. **Save study settings** keeps those inputs
-for your next session. If an older scenario contains historical prices saved
+Switching modes retains your drafts. To keep an alternative separate, choose
+**New scenario** and enter a unique name. **Save study settings** keeps those
+inputs for your next session. If an older scenario contains historical prices saved
 while in a Monte Carlo mode, check their source before choosing **Use previously
 saved observations** in the intended historical mode. Changing assumptions used
-by a result requires another run. Expand the result to inspect policy components
-or path accounting. In the legacy sandbox, reserve and candidate controls sit
+by a result requires another run. Policy components and path accounting appear
+below the comparison. In the legacy sandbox, reserve and candidate controls sit
 beside funding study results. A retained result is marked stale when its inputs change.
 
 Historical modes require dated observations and identified sources. Free proxy
@@ -718,6 +777,15 @@ that it matches a contract's underlying index, currency or price/net/gross-retur
 convention. An incompatible proxy cannot silently substitute for the index.
 Effective carry is an explicit reconstruction assumption, not a second cash
 financing charge applied to observed futures prices.
+
+The proxy loader requests rates for the contract and listing currencies and
+any currencies used by cash, collateral or payments. It leaves unused FX
+columns blank. If you activate another currency, load the history again or
+enter its rate for every price date. Missing rates are never carried forward.
+The **Price and FX inputs** note and the exported tables identify the imported
+sources used for that run. Refreshing the draft leaves an existing comparison
+attached to its original sources. Editing a rate removes its imported credit.
+Changing prices or dates requires a new price source and another identity check.
 
 Funding policies use finite reserves, ordered source currencies, target amounts
 or maintenance buffers, optional notional scaling, resets, transfer delays and

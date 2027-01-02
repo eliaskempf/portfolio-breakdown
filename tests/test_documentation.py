@@ -210,7 +210,8 @@ def test_public_site_contract():
     info = docs.check_site(ROOT / 'dist/docs-test')
     assert info['topics'] == docs.TOPICS
     pages = [name for name in info['files'] if name.endswith('.html')]
-    assert len([page for page in pages if not page.startswith('de/')]) == 21
+    assert len([page for page in pages if not page.startswith('de/')]) == 22
+    assert {'market-sources/index.html', 'de/market-sources/index.html'} <= set(pages)
     assert {'de/index.html', 'de/getting-started/index.html', 'de/exposure/index.html'} <= set(pages)
     assert 'workflow-design/index.html' in pages
     assert 'taxes/index.html' in pages

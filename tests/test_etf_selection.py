@@ -41,16 +41,44 @@ def multi_fund_workspace(tmp_path):
     return tmp_path
 
 
+def individual_funds(app):
+    by_label(app.button, 'ETF sources').click().run()
+    by_label(app.segmented_control, 'ETF sources').set_value('Individual ETFs').run()
+
+
 def effective(app):
     return list_frame(app, 'Exposure assets')
+
+
+def test_search_keeps_hidden_fund_choices_and_empty_results(tmp_path):
+    app = AppTest.from_string(f"""
+from pathlib import Path
+from datetime import date
+import pandas as pd
+from portfolio_app.funds.etf import FundSnapshot
+from portfolio_app.interface.views.funds.etf_selection import render_etf_choices
+directory = Path({str(tmp_path)!r})
+funds = [FundSnapshot(str(i), f'Invented fund {{i}}', f'ZZ{{i:010d}}', (), date(2026,1,1),
+                      'Invented', pd.DataFrame(), None) for i in range(8)]
+rows = [dict(isin=f.isin, name=f.name, instrument_type='etf') for f in funds]
+render_etf_choices(pd.DataFrame(rows), funds, directory)
+""").run()
+    by_label(app.toggle, 'Invented fund 3').set_value(False).run()
+    app.text_input[0].set_value('ZZ0000000006').run()
+    assert [t.label for t in app.toggle] == ['Invented fund 6']
+    app.toggle[0].set_value(False).run()
+    app.text_input[0].set_value('unmatched').run()
+    assert not app.toggle and app.caption[0].value == 'No matching rows.'
+    app.text_input[0].set_value('').run()
+    assert not app.exception
+    assert [t.label for t in app.toggle if not t.value] == ['Invented fund 3', 'Invented fund 6']
 
 
 def test_master_expands_all_and_per_fund_switch_preserves_totals_and_choices(multi_fund_workspace):
     path = multi_fund_workspace / 'holdings.csv'
     before = path.read_bytes()
     app = launch(multi_fund_workspace)
-    app.session_state['exposure_individual_funds_open'] = True
-    app.run()
+    individual_funds(app)
     assert not app.exception
     assert not any('Unsupported Fund' in info.value for info in app.info)
     display_setting(app, 'Show sold positions', True)
@@ -69,12 +97,11 @@ def test_master_expands_all_and_per_fund_switch_preserves_totals_and_choices(mul
     assert table.loc[table.Asset == 'Invented Alpha', 'Total'].iloc[0] == 125.
     assert table.loc[table.Asset == 'Synthetic World', 'Total'].iloc[0] == 100.
     assert table['Total'].sum() == 300.
-    app.session_state['exposure_individual_funds_open'] = False
+    app.session_state['etf_setup_open'] = None
     app.run()
     assert not any(t.label == 'Synthetic World' for t in app.toggle)
     assert effective(app).loc[lambda t: t.Asset == 'Invented Alpha', 'Total'].item() == 125.
-    app.session_state['exposure_individual_funds_open'] = True
-    app.run()
+    individual_funds(app)
     # Targets follow the same selective expansion, and the intact fund retains
     # its own performance instead of inheriting missing constituent history.
     theme_view(app)
@@ -92,8 +119,7 @@ def test_master_expands_all_and_per_fund_switch_preserves_totals_and_choices(mul
 
 def test_companies_only_respects_individual_fund_expansion(multi_fund_workspace):
     app = launch(multi_fund_workspace)
-    app.session_state['exposure_individual_funds_open'] = True
-    app.run()
+    individual_funds(app)
     by_label(app.toggle, 'Break down ETFs').set_value(True).run()
     by_label(app.toggle, 'Synthetic World').set_value(False).run()
     by_label(app.checkbox, 'Companies only').check().run()
@@ -193,8 +219,7 @@ def test_proxy_status_and_newly_supported_funds_default_on(multi_fund_workspace)
     manifest['proxy_source'] = 'Invented same-index fund; approximate exposure'
     path.write_text(yaml.safe_dump(manifest))
     app = launch(multi_fund_workspace)
-    app.session_state['exposure_individual_funds_open'] = True
-    app.run()
+    individual_funds(app)
     display_setting(app, 'Show sold positions', True)
     by_label(app.toggle, 'Break down ETFs').set_value(True).run()
     assert by_label(app.toggle, 'Synthetic World (proxy)').value
@@ -310,8 +335,7 @@ def test_reviewed_company_name_reaches_chart_and_merge_review(multi_fund_workspa
 
 def test_fund_selection_survives_master_hiding_it_in_the_same_rerun(multi_fund_workspace):
     app = launch(multi_fund_workspace)
-    app.session_state['exposure_individual_funds_open'] = True
-    app.run()
+    individual_funds(app)
     by_label(app.toggle, 'Break down ETFs').set_value(True).run()
     by_label(app.toggle, 'Synthetic World').set_value(False)
     by_label(app.toggle, 'Break down ETFs').set_value(False).run()

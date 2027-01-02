@@ -311,7 +311,7 @@ def category_plan(valued, config, scope='', *, mode='contribution', amount=0.,
         for direction, priority, sign in (('buy', b.buy_priority, 1), ('sell', b.sell_priority, -1)):
             changed = [i for i in member_indexes if sign*delta[i] > 0]
             if changed and len(member_indexes) > 1 and not priority:
-                raise RebalanceError(MISSING_PRIORITY[direction], category=b.name)
+                raise RebalanceError(MISSING_PRIORITY[direction], category=b.name, scope=b.id)
             if any(priority and ids[i] != priority[0] for i in changed):
                 notes.append(PlanMessage('Buy priority fallback · {category}' if direction == 'buy' else
                                          'Sell priority fallback · {category}', category=b.name))

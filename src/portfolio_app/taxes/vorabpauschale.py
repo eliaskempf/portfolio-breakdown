@@ -15,7 +15,8 @@ CENT = D('.01')
 LAW = 'https://www.gesetze-im-internet.de/invstg_2018/__18.html'
 GUIDANCE = 'https://www.bzst.de/SharedDocs/BMF/DE/Downloads/bmf_schreiben_20190521_InvStG_18_anwendungsfragen.pdf?__blob=publicationFile&v=1'
 RATE_SOURCE = 'https://statistiken.bundesbank.de/statistiken-de/zeitreihen/BBSIS/D.I.ZAR.ZI.EUR.S1311.B.A604.R15XX.R.A.A._Z._Z.A'
-# First published observation of each year in the Bundesbank series linked from
+# Source: Deutsche Bundesbank
+# First published observation of each year in the series linked from
 # https://www.bundesbank.de/de/statistiken/banken-und-andere-finanzielle-unternehmen/investmentgesellschaften
 # Rates are percentages here, converted to fractions below. Never extrapolate.
 _RATE_ROWS = (

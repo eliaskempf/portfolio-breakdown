@@ -27,7 +27,7 @@ def test_review_targets_and_preview_does_not_post(tmp_path):
     from hashlib import sha256
     key = 'futures_editor_'+sha256(repr((tmp_path, None, rev, None, 'Futures targets')).encode()).hexdigest()[:16]
     app.session_state[key+journal.investments[0].id+'selection'] = journal.investments[0].id
-    by_label(app.selectbox, 'Position sizing').set_value('advisory').run()
+    by_label(app.radio, 'Position sizing').set_value('advisory').run()
     by_label(app.number_input, 'Initial margin per contract').set_value(500.).run()
     by_label(app.radio, 'Quantity management').set_value('Optimizer managed').run()
     by_label(app.number_input, 'Target contracts').set_value(1).run()
@@ -135,7 +135,7 @@ def test_manual_sizing_preserves_optimizer_settings_without_offering_management(
     by_label(app.get('button_group'), 'Targets to edit').set_value('Futures targets').run()
     key = 'futures_editor_'+sha256(repr((tmp_path, policy_rev, rev, None, 'Futures targets')).encode()).hexdigest()[:16]
     app.session_state[key+product.id+'selection'] = product.id
-    by_label(app.selectbox, 'Position sizing').set_value('manual').run()
+    by_label(app.radio, 'Position sizing').set_value('manual').run()
     assert by_label(app.number_input, 'Target contracts').value == 1
     assert by_label(app.number_input, 'Highest quantity').value == 4
     assert not any(w.label in ('Quantity management', 'Preference rank') for w in [*app.radio, *app.number_input])
@@ -152,7 +152,7 @@ def test_manual_sizing_preserves_optimizer_settings_without_offering_management(
     assert not app.exception
     policy, _ = load_policy(tmp_path)
     assert policy.sizing == 'advisory'
-    assert by_label(app.selectbox, 'Position sizing').value == 'manual'
+    assert by_label(app.radio, 'Position sizing').value == 'manual'
     from dataclasses import replace
     product = replace(product, target=2)
     assert policy.reserves[0].products[0] == product
@@ -308,9 +308,29 @@ def test_missing_priority_explains_no_purchases_and_offers_help(tmp_path):
     assert not app.exception
     note, = app.warning
     assert note.value.startswith('No purchases in Example group because no buy priority is set.')
-    assert 'To include these trades, give one investment rank 1' in note.value
-    assert 'Manage categories → Allocation method → Buy priority' in note.value
     assert by_label(app.metric, 'Unallocated').value == '€500.00'
+    by_label(app.button, 'Set buy priority').click().run()
+    assert not app.exception
+    assert by_label(app.selectbox, 'Allocation category').value == 'core'
+    assert by_label(app.button, 'Save priorities')
+
+
+def test_priority_notices_distinguish_directions_and_require_a_destination():
+    from streamlit.testing.v1 import AppTest
+
+    app = AppTest.from_string("""
+from types import SimpleNamespace
+from portfolio_app.interface.views.derivatives.strategy_review_ui import plan_notices
+from portfolio_app.portfolio.category_rebalancing import MISSING_PRIORITY
+from portfolio_app.portfolio.rebalancing import PlanMessage
+
+issues = [PlanMessage(template, category='Group', scope='group') for template in MISSING_PRIORITY.values()]
+issues.append(PlanMessage(MISSING_PRIORITY['buy'], category='Unknown'))
+plan_notices(SimpleNamespace(issues=issues, purchases=SimpleNamespace(issues=())), [], 'EUR')
+""").run()
+    assert not app.exception
+    assert len(app.warning) == 3
+    assert {button.label for button in app.button} == {'Set buy priority', 'Set sell priority'}
 
 
 def test_combined_plan_disambiguates_share_classes_and_uses_short_names(tmp_path):
@@ -357,7 +377,9 @@ def test_dynamic_cash_and_ordinary_purchases_share_one_budget(tmp_path):
     assert not app.exception
     assert any(m.label == 'Final leverage' for m in app.metric), [i.value for i in app.info]
     from list_helpers import list_data
-    leaf, = list_data(app, 'Contribution breakdown')['children']['category:core']
+    tree = list_data(app, 'Contribution breakdown')
+    assert tree['initialExpanded'] == ['category:core']
+    leaf, = tree['children']['category:core']
     assert (leaf['name'], leaf['note']) == ('Invented stock', 'Example')
     assert by_label(app.metric, 'Allocated').value == '€2,000.00'
     assert leaf['actions'] == {'edit': 'Edit purchase', 'skip': 'Skip purchase'}
@@ -401,8 +423,7 @@ def test_portfolio_leverage_and_funding_are_separate_from_contracts(tmp_path):
     by_label(app.get('button_group'), 'Targets to edit').set_value('Funding').run()
     by_label(app.selectbox, 'Contribution priority').set_value('release').run()
     by_label(app.button, 'Save funding settings').click().run()
-    by_label(app.get('button_group'), 'Targets to edit').set_value('Exposure targets').run()
-    by_label(app.get('button_group'), 'Exposure settings').set_value('Portfolio leverage').run()
+    by_label(app.get('button_group'), 'Targets to edit').set_value('Portfolio leverage').run()
     by_label(app.number_input, 'Upper leverage').set_value(1.6).run()
     by_label(app.number_input, 'Preferred leverage').set_value(1.5).run()
     by_label(app.number_input, 'Hard maximum').set_value(1.55).run()
@@ -467,3 +488,43 @@ def test_skip_collateral_from_fully_reserved_plan_shows_shortfalls_and_resets(tm
     assert collateral().purchase == 5500
     assert not any(b.label == 'Undo last skip' for b in app.button)
     assert (load_policy(tmp_path), load_journal(tmp_path)[1]) == original
+
+
+def test_leverage_range_survives_without_managed_strategies(tmp_path):
+    from dataclasses import replace
+    from portfolio_app.exposure.exposure_targets import ExposureTargets, save_exposure_targets, load_exposure_targets
+    from portfolio_app.portfolio.allocation import load_allocation
+
+    journal = _contribution_workspace(tmp_path)
+    config = load_allocation(tmp_path/'allocation.yaml')
+    mix = ExposureTargets(1.2, 'composition', {'core': 1.}, version=2, universe='market')
+    save_exposure_targets(tmp_path, mix, config, None)
+
+    def open_range():
+        app = launch_actual(tmp_path)
+        activate(app, 'Rebalance', 'Targets')
+        by_label(app.get('button_group'), 'Targets to edit').set_value('Portfolio leverage').run()
+        assert not app.exception
+        return app
+
+    app = open_range()
+    assert by_label(app.number_input, 'Lower leverage').value == 1.15
+    assert by_label(app.number_input, 'Upper leverage').value == 1.25
+    by_label(app.number_input, 'Lower leverage').set_value(1.1).run()
+    by_label(app.number_input, 'Upper leverage').set_value(1.4).run()
+    by_label(app.button, 'Save leverage').click().run()
+    assert by_label(app.number_input, 'Upper leverage').value == 1.4
+    save_exposure_targets(tmp_path, replace(mix, multiple=1.3), config, load_exposure_targets(tmp_path, config)[1])
+    app = open_range()
+    assert by_label(app.number_input, 'Lower leverage').value == 1.1
+    assert by_label(app.number_input, 'Preferred leverage').disabled
+    by_label(app.number_input, 'Hard maximum').set_value(1.5).run()
+    by_label(app.button, 'Save leverage').click().run()
+    policy = load_policy(tmp_path)[0]
+    assert (policy.lower, policy.multiple, policy.upper, policy.maximum) == (1.1, 1.3, 1.4, 1.5)
+    assert not policy.reserves
+    by_label(app.get('button_group'), 'Targets to edit').set_value('Futures targets').run()
+    by_label(app.multiselect, 'Managed strategies').set_value([journal.investments[0].id]).run()
+    by_label(app.button, 'Save futures targets').click().run()
+    saved = load_policy(tmp_path)[0]
+    assert saved.reserves and replace(saved, reserves=()) == policy

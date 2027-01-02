@@ -8,32 +8,36 @@ import streamlit as st
 
 from portfolio_app.interface.shared.currency_display import reporting_currency, money
 from portfolio_app.interface.shared.display_names import instrument_name
+from portfolio_app.interface.shared.quote_sources import describe_source, display_valuation_note
+from portfolio_app.portfolio.valuation import valuation_sources
 from portfolio_app.market.history import HistoryService, DemoHistoryProvider
 from portfolio_app.market.market_data import history_for
 from portfolio_app.portfolio.physical_assets import METALS
 from portfolio_app.interface.shared.number_format import return_metric
 
 
-def render_position_detail(row, data_dir, *, demo=False, allocation=None, on_edit=None, funds=(),
-                           input_revisions=None, checked_journal=None, qualified_name=None):
+def position_header(title):
     # Keep the native accessible dialog name; put visible actions alongside the
     # same asset heading, rather than in a separate, widely spaced metadata row.
-    st.html('''<style>\n    [role="dialog"]:has(.st-key-position_detail_header) > h2[slot="title"] {display:none;}\n    [role="dialog"] .st-key-position_detail_header {padding-right:40px;}\n    /* Keep the top edge fixed as the content changes height.
-       Only the body scrolls when the window reaches the viewport limit. */
-    .stDialog:has(.st-key-position_detail_header) {padding:0;}
-    .stDialog > div:has(.st-key-position_detail_header) {margin:24px auto;}
-    [role="dialog"]:has(.st-key-position_detail_header) {
-        max-height:calc(100dvh - 48px);
-        display:flex;flex-direction:column;box-sizing:border-box;overflow:hidden;
-    }
-    [role="dialog"]:has(.st-key-position_detail_header) > div:last-child {
-        flex:0 1 auto;min-height:0;overflow-y:auto;scrollbar-gutter:stable;overscroll-behavior:contain;
-    }
-    .st-key-position_summary [data-testid="stMetric"] {min-height:104px;}
+    st.html('''<style>\n    [role="dialog"]:has(.st-key-position_detail_header) > h2[slot="title"] {display:none;}\n    [role="dialog"] .st-key-position_detail_header {padding-right:40px;}\n    .st-key-position_summary [data-testid="stMetric"] {min-height:104px;}
     </style>''')
     with st.container(horizontal=True, horizontal_alignment='distribute', vertical_alignment='center', key='position_detail_header'):
-        st.subheader(qualified_name or instrument_name(row), width='content')
-        actions = st.container(horizontal=True, width='content', gap='small')
+        st.subheader(title, width='content')
+        return st.container(horizontal=True, width='content', gap='small')
+
+
+POSITION_VIEWS = ['History', 'Key metrics', 'Transactions', 'Details']
+
+
+def position_tabs(key, *, first='History'):
+    views = [first, *POSITION_VIEWS[1:]]
+    return st.segmented_control(tr('Position detail view'), views, format_func=option_labels(),
+                                default=None if key in st.session_state else first, required=True, key=key, label_visibility='collapsed') or first
+
+
+def render_position_detail(row, data_dir, *, demo=False, allocation=None, on_edit=None, funds=(),
+                           input_revisions=None, checked_journal=None, qualified_name=None):
+    actions = position_header(qualified_name or instrument_name(row))
     identifiers = [str(row.get(k) or '') for k in ('ticker', 'isin')]
     if any(identifiers):
         st.caption(' · '.join(x for x in identifiers if x))
@@ -50,11 +54,9 @@ def render_position_detail(row, data_dir, *, demo=False, allocation=None, on_edi
         # A journal was published between selecting the effective row and opening it.
         st.rerun()
     view_key = f'position_edit_detail_view_{row.position_id}'
-    views = ['History', 'Key metrics', 'Transactions', 'Details']
     if st.session_state.get(view_key) == 'Price history':
         st.session_state[view_key] = 'History'
-    view = st.segmented_control(tr('Position detail view'), views, format_func=option_labels(),
-        default='History', required=True, key=view_key, label_visibility='collapsed') or views[0]
+    view = position_tabs(view_key)
     from portfolio_app.performance.position_summary import render_position_summary
     view_guard = partial(_position_view_guard, row.position_id, checked_journal=checked_journal)
     headline_repairs = render_position_summary(row, data_dir, journal, has_history=has_history, demo=demo, input_revisions=input_revisions,
@@ -62,7 +64,7 @@ def render_position_detail(row, data_dir, *, demo=False, allocation=None, on_edi
     # The browser changes the radio before Python switches views. Remove the
     # outgoing panel from layout and hit testing as soon as the user selects
     # another view. Incoming controls can appear as soon as they are rendered.
-    panels = {name: 'position_active_'+name.replace(' ', '_') for name in views}
+    panels = {name: 'position_active_'+name.replace(' ', '_') for name in POSITION_VIEWS}
     rules = []
     for index, panel in enumerate(panels.values(), 1):
         selected = f'[class*="st-key-position_edit_detail_view_"] [role="radio"]:nth-of-type({index})[aria-checked="true"]'
@@ -122,7 +124,7 @@ def _render_position_view(view, row, data_dir, journal, has_history, *, demo, al
             return
         from portfolio_app.interface.views.history.history_ui import render_history_results, _key
         from portfolio_app.performance.history_observations import HistoryScope
-        render_history_results(data_dir,journal,HistoryScope((row.position_id,)),key=_key(data_dir,row.position_id)+'result_',label='Position value',automatic=not demo,show_summary=False,
+        render_history_results(data_dir,journal,HistoryScope((row.position_id,)),key=_key(data_dir,row.position_id)+'result_',label='Position value',automatic=not demo,show_summary=False,include_inputs=False,
                                is_active=view_guard(), input_revisions=input_revisions, headline_repairs=headline_repairs)
         return
     if view == 'Transactions':
@@ -159,11 +161,17 @@ def _render_position_view(view, row, data_dir, journal, has_history, *, demo, al
     details = {'Quantity': f"{row.shares:g} {row.get('quantity_unit') or 'units'}",
                price_label: money(row.get('current_price'), currency=quote_currency or ''),
                date_label: observed if pd.notna(observed) and observed else '—'}
+    sources = valuation_sources(row, row.position_id)
+    if not manual and pd.notna(row.get('current_price')):
+        details[tr('Price source')] = describe_source(sources.price, status=row.get('price_status'))
     if isinstance(quote_currency, str) and quote_currency and quote_currency != target:
         rate = row.get('fx_to_reporting')
         details[f'Exchange rate ({target} per {quote_currency})'] = f'{rate:.12g}' if pd.notna(rate) else 'Unavailable'
         if observed := row.get('fx_observed_at'):
             details['Exchange rate date'] = observed
+        if pd.notna(rate):
+            from portfolio_app.interface.shared.quote_sources import describe_rate
+            details[tr('Exchange rate source')] = describe_rate(sources, row.get('fx_status'))
     details.update({'Account': row.get('account') or '—',
                'Category': names.get(row.get('bucket_id'), row.get('portfolio') or 'Unassigned'),
                'Average buy-in': money(row.get('acquisition_price'), currency=row.get('acquisition_currency') or 'currency unspecified'),
@@ -196,6 +204,11 @@ def _render_position_view(view, row, data_dir, journal, has_history, *, demo, al
         st.dataframe(pd.DataFrame(details.items(), columns=['Position', 'Details']), column_config=column_labels('Position', 'Details'), hide_index=True, width='stretch')
         if has_history and components.reasons:
             st.caption(tr('Some gain components need evidence'), help=' '.join(components.reasons))
+    if has_history:
+        from portfolio_app.interface.views.history.history_data_ui import render_history_data
+        from portfolio_app.performance.history_observations import HistoryScope
+        render_history_data(data_dir, journal, HistoryScope((row.position_id,)), observations, revision,
+                            None, target, key=f'position_detail_{row.position_id}_')
     from portfolio_app.funds.etf import matching_fund
     if fund := matching_fund(row, funds):
         from portfolio_app.interface.views.funds.etf_ui import render_fund_details
@@ -215,16 +228,15 @@ def _render_position_view(view, row, data_dir, journal, has_history, *, demo, al
     if row.get('performance_note'):
         st.caption(row.performance_note)
     if row.get('valuation_note'):
-        st.caption(row.valuation_note)
+        st.caption(display_valuation_note(row.valuation_note))
 
 
 def _render_history_view(row, data_dir, journal, has_history, *, demo, allocation, input_revisions, view_guard, headline_repairs=None):
-    from portfolio_app.interface.views.history.history_ui import _visible_records
     book = next((b for b in journal.securities if b.position_id == row.position_id), None)
     from portfolio_app.ledger.security_history import affected_positions, current_records
     related = any(affected_positions(owner, event).intersection({row.position_id})
                   for owner in journal.securities for event in current_records(owner))
-    if book is None or not (_visible_records(book) or related):
+    if book is None or not related:
         _render_position_view('Price', row, data_dir, journal, has_history, demo=demo, allocation=allocation, input_revisions=input_revisions, view_guard=view_guard, headline_repairs=headline_repairs)
         return
     key = f'position_edit_history_mode_{row.position_id}'

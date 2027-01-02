@@ -3,7 +3,7 @@
 Cash links replace existing cash contributions. Futures contribute only unsettled
 claims to wealth; their signed notional is a separate measure.
 """
-from dataclasses import replace
+from dataclasses import dataclass
 from decimal import Decimal
 from io import StringIO
 
@@ -11,6 +11,9 @@ import pandas as pd
 
 from portfolio_app.portfolio.holdings import DataError, parse_holdings
 from portfolio_app.market.fx import current_rate
+from portfolio_app.market.prices import QuoteSnapshot
+from portfolio_app.portfolio.row_evidence import RowEvidence
+from portfolio_app.portfolio.valuation import ValuationSources
 from portfolio_app.workspace.storage import save_document
 from portfolio_app.portfolio.positions import read_snapshot
 from portfolio_app.workspace.workspace_lock import workspace_lock
@@ -71,12 +74,40 @@ def assert_cash_editable(path, position_ids):
         raise DataError('This cash balance is maintained in Accounts. Record a dated reconciliation there.')
 
 
+@dataclass(frozen=True)
+class _AccountFX:
+    rate: float | None = None
+    status: str = 'not_required'
+    observed_at: str = ''
+    age_hours: float = float('nan')
+    evidence: ValuationSources = ValuationSources()
+
+
+def _account_rate(prices, currency, target, manual_rates, refresh):
+    from portfolio_app.ledger.account_observations import manual_conversion
+    manual, path = manual_conversion(manual_rates, currency, target)
+    if manual is not None:
+        # A recorded day is not an instant. Do not assign midnight or an age.
+        return _AccountFX(manual, 'manual' if path else 'identity',
+                          min((day for _, _, day in path), default=''),
+                          evidence=ValuationSources(manual_fx=path))
+    result = current_rate(prices, currency, target, refresh=refresh)
+    quote = result.quote
+    if quote is None:
+        return _AccountFX(status='unavailable')
+    age = max(0., (prices.now() - quote.observed_at).total_seconds() / 3600)
+    return _AccountFX(float(quote.price), result.status, quote.observed_at.isoformat(),
+                      age, ValuationSources(fx=quote.source))
+
+
 def journal_positions(valued, journal, prices, *, reporting_currency='EUR', marks=None, fx_rates=None, valuations=None, now=None, state=None,
-                      index_proxies=()):
+                      index_proxies=(), option_marks=None, refresh=False, source_holdings=None, historical=None):
     from portfolio_app.derivatives.index_proxies import DEFAULT_PROXIES, listed_product
     proxies = {**DEFAULT_PROXIES, **dict(index_proxies)}
     from portfolio_app.ledger.account_journal import replay
-    validate_links(journal, valued)
+    if source_holdings is None:
+        source_holdings = valued
+    validate_links(journal, source_holdings)
     state = replay(journal) if state is None else state
     marks = marks or {}
     from portfolio_app.derivatives.futures_valuation import freshness, select_valuations, valuation_fields
@@ -89,9 +120,10 @@ def journal_positions(valued, journal, prices, *, reporting_currency='EUR', mark
             if balance and observation.contract_id == balance.contract.id:
                 valuations[identity] = freshness(observation, now=now, contract=balance.contract, closed=not balance.quantity)
     accounts = {a.id: a.name for a in journal.accounts}
+    accounts.update(dict.fromkeys(journal.standalone_options, ''))
     banks = {a.id: a for a in journal.accounts if a.cash_type}
     linked = {(x.account_id, x.currency): x.position_id for x in journal.cash_links}
-    original = valued.set_index('position_id')
+    original = source_holdings.set_index('position_id')
     result = valued.loc[~valued.position_id.isin(linked.values())].copy()
     for binding in journal.holding_links:
         result.loc[result.position_id.eq(binding.position_id), 'account'] = accounts[binding.account_id]
@@ -104,38 +136,50 @@ def journal_positions(valued, journal, prices, *, reporting_currency='EUR', mark
             if not book.custody_id:
                 result.loc[matches, 'account'] = accounts[book.account_id]
             result.loc[matches, 'account_id'] = book.account_id
-    rates = {}
+    quotes = prices if isinstance(prices, QuoteSnapshot) else QuoteSnapshot(prices)
+    rates: dict[str, _AccountFX] = {}
+    replacements = {}
     def converted(amount, currency):
         # Funded investment displays also convert reference capital and posted
         # P&L using these rates, even after their cash and open claims reach zero.
         if amount == 0 and not journal.investments:
             return 0.
         if currency not in rates:
-            from portfolio_app.ledger.account_observations import manual_rate
-            manual = manual_rate(fx_rates or {}, currency, reporting_currency)
-            quote = current_rate(prices, currency, reporting_currency) if manual is None else None
-            rates[currency] = manual if manual is not None else float(quote.quote.price) if quote.quote else None
+            rates[currency] = _account_rate(quotes, currency, reporting_currency, fx_rates or {}, refresh)
         if amount == 0:
             return 0.
-        return float(amount) * rates[currency] if amount is not None and rates[currency] is not None else float('nan')
+        rate = rates[currency].rate
+        return float(amount) * rate if amount is not None and rate is not None else float('nan')
     rows = []
-    def row(identity, account_id, currency, amount, name, kind, **extra):
-        fx_needed = amount != 0 or (kind == 'future' and extra.get('signed_notional_reporting') != 0)
+    def row(identity, account_id, currency, amount, name, kind, *, funded=False, **extra):
+        reported = converted(amount, currency)
+        fx_needed = (amount != 0 or funded
+                     or (kind == 'future' and extra['signed_notional_reporting'] != 0)
+                     or (kind == 'option' and extra['delta_exposure_reporting'] != 0))
+        fx = rates[currency] if fx_needed else _AccountFX()
+        replacements[identity] = fx.evidence
         base = dict(position_id=identity, id=identity, name=name, short_name='', ticker='', isin='',
             shares=1., instrument_type=kind, exposure_kind='non_equity',
             quote_currency=currency, acquisition_currency=currency, reporting_currency=reporting_currency,
-            current_value_reporting=converted(amount, currency), current_price=float(amount) if amount is not None else float('nan'),
+            current_value_reporting=reported, current_price=float(amount) if amount is not None else float('nan'),
             current_value_native=float(amount) if amount is not None else float('nan'),
-            current_fx_rate=rates.get(currency),
+            current_fx_rate=rates[currency].rate if currency in rates else None,
+            fx_to_reporting=fx.rate if fx.rate is not None else float('nan'),
+            fx_observed_at=fx.observed_at, fx_age_hours=fx.age_hours,
             account=accounts[account_id], account_id=account_id, portfolio='', bucket_id='',
             within_bucket_target=float('nan'), target_allocation=float('nan'), acquisition_price=float('nan'),
             cost_basis=float('nan'), cost_basis_reporting=float('nan'), unrealized_gain=float('nan'),
             unrealized_gain_reporting=float('nan'), return_pct=float('nan'), cost_estimated=False,
-            price_status='manual', fx_status='not_required' if not fx_needed else 'fresh' if rates.get(currency) is not None else 'unavailable',
+            price_status='manual', fx_status=fx.status,
+            price_observed_at=extra.get('quote_at') or extra.get('quote_date') or '',
             valuation_note='Recorded account balance; notional is not wealth.',
             performance_note='Account transaction history is shown in Accounts; pre-snapshot returns may be unknown.',
             journal_managed=True)
         base.update(extra)
+        if fx.status == 'stale':
+            base['valuation_note'] += ' Using a stale exchange rate.'
+        elif fx.status == 'unavailable':
+            base['valuation_note'] += f' Missing {currency}/{reporting_currency} exchange rate.'
         if kind == 'cash':
             from portfolio_app.performance.performance import cash_performance_note
             base['performance_note'] = cash_performance_note(currency, reporting_currency)
@@ -162,6 +206,39 @@ def journal_positions(valued, journal, prices, *, reporting_currency='EUR', mark
         if amount:
             row(f'account-loan:{account}:{currency}:{loan}', account, currency, -amount,
                 f'{accounts[account]} · {loan}', 'liability')
+    if state.options:
+        from portfolio_app.derivatives.option_valuation import value_leg
+        from datetime import date
+        today = (now.date() if now else date.today()).isoformat()
+        for leg in state.options.values():
+            if not leg.quantity:
+                continue
+            contract, strategy = leg.contract, leg.strategy
+            result_leg = value_leg(leg, option_marks or {}, today)
+            mark = result_leg.mark
+            note = ('Signed option value. Premium cash is in the account balance.' if strategy.account_id
+                    else 'Signed option value. Cash not tracked.')
+            if mark and mark.refresh_failed:
+                note += ' Option refresh failed. Using the saved premium.'
+            elif mark and mark.inputs_incomplete:
+                note += ' Option model inputs could not be refreshed.'
+            row(leg.id, strategy.scope_id, contract.currency, result_leg.value,
+                f'{strategy.name} · {contract.label}', 'option',
+                contracts=leg.quantity, strategy_id=strategy.id, option_strategy_name=strategy.name, bucket_id=strategy.bucket_id,
+                exposure_kind='equity', contract_id=contract.id, underlying_id=contract.underlying_id,
+                underlying_name=contract.listing, effective_shares=result_leg.effective_shares,
+                delta_exposure_reporting=converted(result_leg.market_exposure, contract.currency),
+                price_status=('unavailable' if result_leg.value is None else 'stale' if mark.date < today
+                              else 'manual' if mark.source == 'Manual'
+                              else 'cached fallback' if mark.refresh_failed else 'fresh'),
+                price_source=mark.source if mark else '',
+                option_retrieved=mark.retrieved if mark else '',
+                option_price_inputs=mark.price_inputs if mark else '',
+                option_inputs_incomplete=bool(mark and mark.inputs_incomplete),
+                quote_date=mark.date if mark else '',
+                valuation_note=note)
+        from portfolio_app.derivatives.option_holdings import option_figures
+        option_figures(journal, state, rows, reporting_currency, historical)
     for identity, balance in state.positions.items():
         contract, spec = balance.contract, balance.spec
         valuation = valuations[identity]
@@ -176,7 +253,7 @@ def journal_positions(valued, journal, prices, *, reporting_currency='EUR', mark
             signed_notional_reporting=converted(notional, contract.currency),
             unit_exposure_reporting=converted(contract.multiplier * mark, contract.currency) if mark is not None else float('nan'),
             point_multiplier=float(contract.multiplier), return_convention=contract.return_convention,
-            product=contract.product, current_fx_rate=rates.get(contract.currency), contract_currency=contract.currency,
+            product=contract.product, funded=bool(spec.investment_id), contract_currency=contract.currency,
             proxy_position_id=spec.proxy_position_id, contract_id=contract.id,
             index_proxy_product=product, index_proxy_isin=proxies.get(product, ''),
             mark_price=float(mark) if mark is not None else float('nan'),
@@ -191,7 +268,11 @@ def journal_positions(valued, journal, prices, *, reporting_currency='EUR', mark
                 bucket_id=bank_categories.get(pending.account_id, ''), fixed_cash=pending.account_id in banks)
     if rows:
         result = pd.concat([result, pd.DataFrame(rows)], ignore_index=True)
-    result.attrs = dict(valued.attrs, reporting_currency=reporting_currency, actual_accounts=True, account_fx_rates=rates)
+    result.attrs = dict(valued.attrs, reporting_currency=reporting_currency, actual_accounts=True,
+                        account_fx_rates={currency: fx.rate for currency, fx in rates.items()})
+    prior = valued.attrs.get('valuation_sources')
+    result.attrs['valuation_sources'] = (prior.updated(replacements) if isinstance(prior, RowEvidence)
+                                          else RowEvidence(replacements))
     result.attrs['futures_freshness'] = {identity: value.context for identity, value in valuations.items()
                                       if value.context is not None}
     result.attrs['futures_freshness_names'] = result.set_index('position_id')['name'].to_dict()

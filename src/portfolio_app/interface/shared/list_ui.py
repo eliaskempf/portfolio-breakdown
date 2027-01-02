@@ -35,6 +35,7 @@ class ListColumn:
     secondary_compact: str = ''
     share_bar: str = ''
     translate_label: bool = False
+    wrap: bool = False
 
 
 HTML = """
@@ -92,6 +93,17 @@ button.compact-open{display:none}
   button.compact-open{display:inline-block;text-align:left;white-space:normal;width:max-content;max-width:58cqi;padding:2px 0;text-decoration:underline;text-underline-offset:2px}
 }
 button[data-detail-toggle]{border:0;background:transparent;padding:2px 7px;margin-left:4px;line-height:1}
+td.wrap-label{white-space:normal;overflow-wrap:anywhere}
+table:has(td.wrap-label) th button{white-space:normal}
+section:has(td.wrap-label){container-type:inline-size}
+@container (max-width:40rem){
+  table:has(td.wrap-label) :is(td,th){padding-inline:6px}
+}
+@container (max-width:30rem){
+  table:has(td.wrap-label) :is(td,th){padding-inline:3px;font-size:13px}
+  td.wrap-label .hierarchy-label{--tree-indent:10px}
+  td.wrap-label .group-spacer{display:none}
+}
 .hierarchy-label{display:flex;align-items:baseline;gap:4px}.hierarchy-label>span{min-width:0}
 button[data-group-toggle],.group-spacer{flex:0 0 24px;width:24px;padding:3px 0;border:0;text-align:center}
 tr[data-group="true"]{cursor:pointer}tr[data-group="true"]>td:first-child{font-weight:600}
@@ -263,6 +275,7 @@ export default function({parentElement:root,data,setTriggerValue,setStateValue})
         if(column.display && row[column.display]!=null)value=row[column.display];
         const td=element('td',value==null||value===''?'—':String(value));
         if(column.numeric)td.className='number';
+        if(column.wrap)td.classList.add('wrap-label');
         if(column.width && !column.numeric)td.title=String(row[field]??'');
         if(column.tooltip)td.title=String(row[column.tooltip]||'');
         if(column.signed || column.directional){
@@ -501,7 +514,7 @@ export default function({parentElement:root,data,setTriggerValue,setStateValue})
         }
         if(data.children && column===columns[0]){
           const label=element('span','');label.append(...td.childNodes);
-          const wrapper=element('div','');wrapper.className='hierarchy-label';wrapper.style.paddingLeft=(row.treeDepth*20)+'px';
+          const wrapper=element('div','');wrapper.className='hierarchy-label';wrapper.style.paddingLeft='calc('+row.treeDepth+' * var(--tree-indent, 20px))';
           const toggle=element(group?'button':'span',group?(expanded(row)?'▾':'▸'):'');
           if(group){
             toggle.type='button';toggle.dataset.groupToggle='true';

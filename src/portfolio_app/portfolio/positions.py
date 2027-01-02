@@ -51,7 +51,7 @@ def _new_asset_id(fields: Mapping[str, str], holdings: pd.DataFrame) -> str:
         not same_isin.empty and (not ticker or same_isin["ticker"].eq("").any())
     )
     if duplicate:
-        raise DataError("This instrument already exists. Select it under Existing instrument to reuse its classifications.")
+        raise DataError("This instrument already exists. Search for the saved investment by name, ticker or ISIN to reuse its classifications.")
     base = fields.get("ticker") or fields.get("isin") or fields.get("name") or "asset"
     base = re.sub(r"[^a-z0-9]+", "-", base.lower()).strip("-") or "asset"
     asset_id = base
@@ -69,9 +69,11 @@ def save_position(
     *,
     expected_revision: str | None,
     position_id: str | None = None,
+    expected_journal_revision=...,
+    cash_account_id: str = '',
     validate: Callable[[pd.DataFrame], None] | None = None,
 ) -> str:
-    """Append a summary position or replace one row; never add purchase quantities.
+    """Save metadata or an explicitly confirmed closing inventory without a trade.
 
     The revision binds a generated position_id to the exact file the user saw.
     Existing columns and unchanged cell values survive the round trip.
@@ -111,7 +113,10 @@ def save_position(
             validate_allocation(proposed, candidate)
             if proposed != config:
                 category_publication = (proposed, config_revision)
-        if category_publication is None:
+        confirm = (fields.get('holdings_confirmed_on') and selected.get('instrument_type') != 'cash')
+        if cash_account_id and (position_id is not None or not confirm):
+            raise DataError('Choose an existing security holding.')
+        if not confirm and category_publication is None:
             with staged_text(path, lambda handle: handle.write(csv), sync=True) as temporary:
                 if original is not None:
                     backup_dir = path.parent / ".backups"
@@ -128,6 +133,12 @@ def save_position(
             return str(selected["id"])
     # The workspace barrier is still held by @document_write. Release the
     # holdings lock before the pair publisher acquires its document locks.
+    if confirm:
+        from portfolio_app.ledger.holding_commands import publish_confirmations
+        publish_confirmations(path, csv, [selected.position_id], source='holding_confirmation',
+                              expected_revision=expected_revision, expected_journal_revision=expected_journal_revision,
+                              allocation=category_publication, cash_account_id=cash_account_id)
+        return str(selected['id'])
     from portfolio_app.portfolio.category_commands import publish_category_edit
     proposed, config_revision = category_publication
     publish_category_edit(path.parent, proposed, csv, holdings_revision=expected_revision,
@@ -163,11 +174,15 @@ def position_content(content, fields, *, position_id=None, validate=None):
             raise DataError("An existing position's asset ID cannot be changed here.")
     # A changed balance/cost is a replacement, not an inferred disposal.
     from portfolio_app.performance.cost_basis import FIELD, encode_components, aggregate_component, fingerprint, same_summary
-    if position_id is not None and FIELD not in values:
+    if position_id is not None:
         before = raw.loc[index].to_dict()
         after = {**before, **values}
         if not same_summary(fingerprint(before), fingerprint(after)):
-            values[FIELD] = encode_components([aggregate_component(after)], after, csv_values=True)
+            if FIELD not in values:
+                values[FIELD] = encode_components([aggregate_component(after)], after, csv_values=True)
+            # An undated legacy edit cannot carry the old observation date forward.
+            if 'holdings_confirmed_on' in raw:
+                values.setdefault('holdings_confirmed_on', '')
     for column in values:
         if column not in raw:
             raw[column] = ""

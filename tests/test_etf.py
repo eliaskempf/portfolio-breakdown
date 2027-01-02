@@ -53,13 +53,29 @@ def test_fund_position_groups_preserve_identifier_priority_order_and_shared_list
         {'isin': 'ISIN-A', 'account': 'another synthetic account'},
     ]
     groups = group_fund_positions(funds, iter(rows))
-    assert groups == [[rows[0], rows[4], rows[6]], [rows[2], rows[4]]]
-    assert groups == [[row for row in rows if matching_fund(row, [item])] for item in funds]
+    assert groups == [[rows[0], rows[6]], [rows[2]]]
+    assert groups == [[row for row in rows if matching_fund(row, funds) is item] for item in funds]
     assert matching_fund(rows[4], funds) is None
 
 
-def test_closed_fund_panels_read_label_positions_once_and_skip_selected_values(fund, positions, monkeypatch):
-    from types import SimpleNamespace
+def test_filtering_funds_does_not_make_an_ambiguous_code_unique(fund):
+    from portfolio_app.funds.etf import selected_breakdowns
+
+    first = replace(fund, isin='ISIN-A', wkn='TEST99', tickers=('SHARED', 'A'))
+    second = replace(fund, isin='ISIN-B', wkn='TEST99', tickers=('SHARED', 'B'))
+    funds = [first, second]
+    rows = [{'wkn': 'TEST99'}, {'ticker': 'SHARED'}, {'ticker': 'A'}, {'isin': 'ISIN-A'}]
+    assert group_fund_positions(funds, rows) == [rows[2:], []]
+    selected = selected_breakdowns(funds, {'ISIN-A'})
+    assert len(selected) == 1
+    assert group_fund_positions(selected, rows) == [rows[2:]]
+    for row in rows:
+        match = matching_fund(row, selected)
+        assert (match is None) == (matching_fund(row, funds) is None)
+    assert first.wkn == 'TEST99' and first.tickers == ('SHARED', 'A')
+
+
+def test_unselected_funds_read_label_positions_once_and_skip_selected_values(fund, positions, monkeypatch):
     from portfolio_app.interface.views.funds import etf_ui
 
     second = replace(fund, fund_id='another', isin='SYNTHETIC', tickers=(), name='Example fund')
@@ -72,12 +88,12 @@ def test_closed_fund_panels_read_label_positions_once_and_skip_selected_values(f
         reads.append(id(frame))
         return original(frame, *args, **kwargs)
 
-    def closed(label, **kwargs):
-        labels.append(label)
-        return SimpleNamespace(open=False)
+    def closed(label, choices, key, *, required):
+        assert not required
+        labels.extend(choices.values())
 
     monkeypatch.setattr(pd.DataFrame, 'to_dict', records)
-    monkeypatch.setattr(etf_ui.st, 'expander', closed)
+    monkeypatch.setattr(etf_ui, 'choose', closed)
     etf_ui.render_fund_details([fund, second], selected, holdings=positions)
     assert labels == ['ETF breakdown: Smh', 'ETF breakdown: Example fund']
     assert reads == [id(positions)]
@@ -438,6 +454,25 @@ def test_vaneck_refresh_preserves_reviewed_metadata(configured_fund, provider_xl
     pd.testing.assert_frame_equal(reloaded.basket, fund.basket)
 
 
+def test_vaneck_legacy_manifest_gains_a_verified_delivery_on_refresh(configured_fund, provider_xlsx, monkeypatch, now):
+    from portfolio_app.funds import issuer_data
+    from portfolio_app.funds.providers import vaneck
+    from portfolio_app.market.acquisition import Gateway
+    from portfolio_app.market.feeds import Feeds
+
+    def workbook(url, **options):
+        assert url == vaneck.SOURCE and not options['redirects']
+        return provider_xlsx.read_bytes()
+
+    assert not configured_fund.retrieved_at
+    monkeypatch.setattr(issuer_data, 'get_bytes', workbook)
+    monkeypatch.setattr(issuer_data, 'public_feeds', lambda: Feeds(Gateway(now=lambda: now)))
+    updated = refresh_snapshot(configured_fund, today=now.date())
+    reloaded = load_funds(updated.manifest_path.parent)[0]
+    assert updated.retrieved_at == reloaded.retrieved_at == now.isoformat()
+    assert reloaded.provider == 'VanEck'
+
+
 def test_repeated_fund_positions_share_only_snapshot_facts(fund, positions, monkeypatch):
     from portfolio_app.funds import etf
     second_account = positions.loc[[1]].assign(position_id='p4', account='C', current_value_reporting=-500.)
@@ -583,3 +618,24 @@ def test_constituent_records_preserve_normalized_and_provider_specific_values():
         pd.testing.assert_frame_equal(pd.DataFrame(rows), pd.DataFrame(expected))
         if 'quantity' in snapshot:
             assert rows[1]['quantity'] is None
+
+def test_vaneck_does_not_override_an_explicit_manual_source(configured_fund):
+    fund = replace(configured_fund, provider='manual')
+    with pytest.raises(DataError, match='manual'):
+        refresh_snapshot(fund, fetch=lambda: pytest.fail('A manual fund must not request issuer prices'))
+
+
+def test_vaneck_preserves_concurrent_csv_edit(configured_fund, provider_xlsx):
+    import yaml
+    fund = configured_fund
+    prior = fund.manifest_path.read_bytes()
+    path = fund.manifest_path.parent / yaml.safe_load(prior)['holdings_file']
+    changed = path.read_bytes() + b'\n'
+
+    def fetch():
+        path.write_bytes(changed)
+        return provider_xlsx.read_bytes()
+
+    with pytest.raises(DataError, match='changed'):
+        refresh_snapshot(fund, fetch=fetch, today=date(2026, 9, 5))
+    assert fund.manifest_path.read_bytes() == prior and path.read_bytes() == changed

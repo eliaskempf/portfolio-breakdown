@@ -79,6 +79,11 @@ def render_currency_dialog(directory, snapshot, settings, prices, historical):
             table = missing[['name', 'performance_note']].rename(columns={'name': 'Position', 'performance_note': 'Missing information'})
             st.dataframe(style_editor_labels(table, 'Position', labels, identities=missing.position_id), hide_index=True)
         render_fx_progress(directory, prices)
+        from portfolio_app.ledger.account_journal import load_journal
+        journal, _ = load_journal(directory)
+        for book in journal.securities:
+            if book.active:
+                labels.pop(book.position_id, None)
         selection = st.multiselect(tr('Estimate missing conversions for selected positions'), list(labels),
             format_func=lambda key: labels[key], key='currency_estimate_selection') if labels else []
         signature = (target, snapshot.revision, settings.revision, tuple(selection))

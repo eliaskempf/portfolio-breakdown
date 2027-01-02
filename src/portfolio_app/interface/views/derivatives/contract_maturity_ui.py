@@ -34,6 +34,9 @@ def maturity_options(contracts, *, after=None, today=None):
 
 def maturity_input(product, *, key, label='Exact contract maturity', after=None):
     """Return an explicitly selected date; unknown/custom contracts stay manual."""
+    if product is None:
+        st.selectbox(tr(label), [], disabled=True, placeholder=tr('Choose a product first'), key=key+'empty')
+        return None
     if product not in CATALOG:
         return st.date_input(label, value=None, key=key+'manual',
             help=tr('Enter the exact maturity from your contract or trade confirmation.'))

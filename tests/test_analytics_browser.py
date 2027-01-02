@@ -4,6 +4,38 @@ from test_ux_browser import ux_page, playwright
 from browser_support import choose_appearance, select_tab, settle
 
 
+@pytest.mark.parametrize('named', [False, True])
+def test_risk_keeps_holdings_without_a_named_account(ux_page, named):
+    page, directory = ux_page
+    holdings = directory / 'holdings.csv'
+    # Include a real name equal to the fallback label for the blank account.
+    holdings.write_text(holdings.read_text().replace(',First,', ',,').replace(
+        ',Second,', ',Unassigned account,' if named else ',,'))
+    page.set_viewport_size({'width': 390 if named else 1280, 'height': 850})
+    page.reload()
+    page.get_by_role('radio', name='Analytics', exact=True).click()
+    button = page.get_by_role('button', name='Calculate risk')
+    playwright.expect(button).to_be_visible()
+    settle(page)
+    button.press('Enter')
+    chart = page.locator('.st-key-risk_correlations .js-plotly-plot')
+    playwright.expect(chart).to_be_visible()
+    settle(page)
+    assert chart.evaluate('plot => plot.data[0].x.length') == 3
+    controls = page.locator('.st-key-tour_risk_controls')
+    account = controls.get_by_text('Unassigned account', exact=True)
+    playwright.expect(account).to_be_visible()
+    if named:
+        playwright.expect(controls.get_by_text('Unassigned account (System option)', exact=True)).to_be_visible()
+        named_account = account.locator('xpath=ancestor::button')
+        named_account.press('Space')
+        page.wait_for_function("document.querySelector('.st-key-risk_correlations .js-plotly-plot')?.data?.[0]?.x.length === 2")
+        settle(page)
+        assert chart.evaluate('plot => plot.layout.xaxis.ticktext') == ['Invented Global', 'Invented Satellite']
+        assert page.evaluate('document.documentElement.scrollWidth <= innerWidth + 1')
+    assert not page.get_by_test_id('stException').count()
+
+
 @pytest.mark.parametrize('ux_page', ['count_app_runs'], indirect=True)
 def test_analytics_views_dialog_and_mobile_layout(ux_page):
     page, directory = ux_page
@@ -64,9 +96,9 @@ def test_analytics_views_dialog_and_mobile_layout(ux_page):
     playwright.expect(headers.filter(has_text='Beta')).to_have_count(1)
     original_columns = headers.all_text_contents()
     assert 'Volatility (%)' in original_columns
-    page.get_by_role('button', name='Columns', exact=True).click()
-    page.get_by_role('button', name='Remove Beta', exact=True).click()
-    page.keyboard.press('Escape')
+    beta_column = page.get_by_role('button', name='Beta', exact=True)
+    beta_column.focus()
+    beta_column.press('Space')
     settle(page)
     playwright.expect(headers).to_have_text([column for column in original_columns if column != 'Beta'])
     assert (directory / 'full-runs.log').read_text() == before
@@ -76,10 +108,10 @@ def test_analytics_views_dialog_and_mobile_layout(ux_page):
     choose_appearance(page, 'Light')
     select_tab(page, 'Positions')
     page.get_by_role('radio', name='Yield & fund fees', exact=True).click()
-    page.get_by_role('button', name='Annual fund fee (%)', exact=True).focus()
+    table = page.get_by_role('table', name='Positions', exact=True)
+    table.get_by_role('button', name='Annual fund fee (%)', exact=True).focus()
     playwright.expect(page.locator('.header-help:popover-open')).to_contain_text('open the holding and choose Transactions')
     page.get_by_role('radio', name='Valuation', exact=True).click()
-    table = page.get_by_role('table', name='Positions', exact=True)
     playwright.expect(table.get_by_role('button', name='Trailing P/E', exact=True)).to_be_visible()
     assert table.locator('thead th').count() == 6  # Identity, value, three metrics, edit.
     page.get_by_role('searchbox', name='Filter positions').fill('Regional')
@@ -102,6 +134,19 @@ def test_analytics_views_dialog_and_mobile_layout(ux_page):
     playwright.expect(dialog).to_have_count(0)
     playwright.expect(page.get_by_role('searchbox', name='Filter positions')).to_have_value('Regional')
     playwright.expect(page.get_by_role('radio', name='Valuation', exact=True)).to_be_checked()
+    page.get_by_role('button', name='Metric sources & coverage', exact=True).click()
+    playwright.expect(dialog.get_by_test_id('stDataFrame')).to_be_visible()
+    page.keyboard.press('Escape')
+    playwright.expect(dialog).to_have_count(0)
+    page.set_viewport_size({'width': 390, 'height': 850})
+    visible_metric = page.locator('button[data-variant="pills"]').filter(has_text='Forward P/E')
+    playwright.expect(visible_metric).to_be_visible()
+    visible_metric.press('Space')
+    playwright.expect(table.get_by_role('button', name='Forward P/E', exact=True)).to_have_count(0)
+    visible_metric.press('Space')
+    playwright.expect(table.get_by_role('button', name='Forward P/E', exact=True)).to_be_visible()
+    assert page.evaluate('document.documentElement.scrollWidth <= innerWidth + 1')
+    page.set_viewport_size({'width': 1440, 'height': 1000})
     page.screenshot(path=str(directory / 'analytics-positions.png'), full_page=True)
     playwright.expect(page.get_by_test_id('stSidebar')).to_have_count(0)
     page.set_viewport_size({'width': 700, 'height': 1000})
@@ -200,3 +245,29 @@ def test_company_detail_prepares_once_on_open_and_reads_external_changes(ux_page
     assert analysis.read_text().splitlines() == ['analysis', 'analysis']
     assert full_runs.read_text() != before
     playwright.expect(page.get_by_test_id('stException')).to_have_count(0)
+
+def test_risk_filters_only_the_selected_same_named_journal_account(ux_page):
+    from portfolio_app.ledger.account_journal import Account, Event, HoldingLink, Journal, save_journal
+
+    page, directory = ux_page
+    journal = Journal(
+        accounts=(Account('left', 'Desk'), Account('right', 'Desk')),
+        events=tuple(Event('opening-'+key, '2024-01-02', 'cash_open', account_id=key, currency='EUR', amount=10)
+                     for key in ('left', 'right')),
+        holding_links=(HoldingLink('fund-a', 'left'), HoldingLink('fund-b', 'right'),
+                       HoldingLink('stock-c', 'left')))
+    save_journal(directory, journal, None)
+    page.set_viewport_size({'width': 390, 'height': 850})
+    page.reload()
+    page.get_by_role('radio', name='Analytics', exact=True).click(timeout=10000)
+    controls = page.locator('.st-key-tour_risk_controls')
+    second = controls.get_by_role('button', name='Desk · 2', exact=True)
+    playwright.expect(second).to_be_visible()
+    second.press('Space'); settle(page)
+    page.get_by_role('button', name='Calculate risk', exact=True).press('Enter')
+    chart = page.locator('.st-key-risk_correlations .js-plotly-plot')
+    playwright.expect(chart).to_be_visible()
+    settle(page)
+    assert chart.evaluate('plot => plot.layout.xaxis.ticktext') == ['Invented Global', 'Invented Satellite']
+    assert not page.get_by_test_id('stException').count()
+    assert page.evaluate('document.documentElement.scrollWidth <= innerWidth + 1')

@@ -9,6 +9,7 @@ from datetime import date, datetime, timezone
 import json
 import math
 
+from portfolio_app.derivatives.derivative_market import CATALOG, statistics, _url
 from portfolio_app.studies.futures_market import EUREX_URL, download, statistics_request
 from portfolio_app.portfolio.holdings import DataError
 from portfolio_app.workspace.storage import revision, save_document
@@ -17,7 +18,7 @@ FINANCING_FILE = 'futures-financing-history.json'
 
 
 def financing_url(day):
-    return f'https://www.eurex.com/api/v1/overallstatistics/33934?busdate={day:%Y%m%d}&filtertype=overview'
+    return _url(CATALOG['FMWN'], day)
 
 
 def available_dates(raw):
@@ -47,6 +48,8 @@ def parse_financing(raw, day):
         first, second = (datetime.strptime(row['date'], '%Y%m%d').date() for row in (near, far))
         if first.month not in (3, 6, 9, 12) or second.month not in (3, 6, 9, 12) or not 60 <= (second-first).days <= 120:
             raise ValueError('Expected adjacent quarterly expiries')
+        if isinstance(near['dSettle'], bool) or isinstance(far['dSettle'], bool):
+            raise ValueError('Invalid settlement')
         near_price, far_price = float(near['dSettle']), float(far['dSettle'])
         rate = implied_forward_carry(near_price, far_price, (second-first).days)
         return dict(date=day.isoformat(), near_expiry=first.isoformat(), far_expiry=second.isoformat(),
@@ -98,14 +101,14 @@ def latest_financing_observation(directory, as_of):
 def refresh_financing_history(directory, fetch=download):
     path = directory / FINANCING_FILE
     expected = revision(path)
-    latest, url = statistics_request(fetch(EUREX_URL))
-    raw = json.loads(fetch(url))
+    latest, _ = statistics_request(fetch(EUREX_URL))
+    raw = statistics(CATALOG['FMWN'], latest, fetch).require()
     latest_row = parse_financing(raw, latest)
     days = [day for day in available_dates(raw) if day < latest][-30:]
 
     def retrieve(day):
         try:
-            return parse_financing(json.loads(fetch(financing_url(day))), day), None
+            return parse_financing(statistics(CATALOG['FMWN'], day, fetch).require(), day), None
         except (OSError, ValueError) as exc:
             return None, dict(date=day.isoformat(), reason=str(exc))
 

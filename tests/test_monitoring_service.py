@@ -29,7 +29,7 @@ def test_factory_alias_shares_service_and_background_completion(tmp_path, monkey
         started.set()
         return original_get(*args, **kwargs)
     monkeypatch.setattr(service.market, 'get', get)
-    spec = SeriesSpec('MSCI:990100:NETR:EUR', currency='EUR')
+    spec = SeriesSpec('INVENTED', currency='EUR')
     try:
         assert service.browse(spec) is None
         assert started.wait(5), 'Synthetic monitoring request did not start'
@@ -37,6 +37,92 @@ def test_factory_alias_shares_service_and_background_completion(tmp_path, monkey
         coordinator.close()
     assert coordinator.revision(directory.resolve()) == 1
     assert service.browse(spec).dates
+
+
+def test_edits_during_a_check_evaluate_only_the_latest_revision_next(tmp_path, monkeypatch):
+    from threading import Event
+    from portfolio_app.monitoring import monitoring_service
+    from portfolio_app.market.market_data import RequestCoordinator
+
+    pool = RequestCoordinator(workers=2, capacity=1)
+    monkeypatch.setattr(monitoring_service, 'coordinator', pool)
+    service = MonitoringService(tmp_path, now=lambda: NOW)
+    started, release = Event(), Event()
+    calls = []
+
+    def get(spec, *, refresh):
+        calls.append(refresh)
+        if len(calls) == 1:
+            started.set()
+            assert release.wait(5)
+        else:
+            assert release.is_set()
+        return history()
+
+    monkeypatch.setattr(service.market, 'get', get)
+    current = rule()
+    save_rule(tmp_path, current)
+    try:
+        service.schedule()
+        assert started.wait(5)
+        for revision in range(2, 5):
+            current = replace(current, revision=revision, threshold=-float(revision))
+            save_rule(tmp_path, current, expected_rule_revision=revision-1)
+            service.schedule(rules_changed=True)
+        service.schedule(refresh=True)
+        assert calls == [False]
+        assert not pool.request(tmp_path, 'other', lambda: None)
+    finally:
+        release.set()
+        pool.close()
+    assert calls == [False, True] and not service.error
+    assert pool.channel_state(tmp_path, 'monitoring') == (2, False)
+    doc, _ = load_monitoring(tmp_path)
+    assert [entry['revision'] for entry in doc['observations']] == [4]
+    assert doc['states'][current.id]['quality'] == 'valid'
+
+
+def test_edit_while_queued_reads_the_new_rule_once(tmp_path, monkeypatch):
+    from threading import Event
+    from portfolio_app.monitoring import monitoring_service
+    from portfolio_app.market.market_data import RequestCoordinator
+    from portfolio_app.workspace.workspace_lock import write_context
+    from portfolio_app.workspace.workspace_selection import Selection, save_selection
+
+    pool = RequestCoordinator(workers=1)
+    monkeypatch.setattr(monitoring_service, 'coordinator', pool)
+    service = MonitoringService(tmp_path, now=lambda: NOW)
+    release = Event()
+    calls = []
+
+    def get(spec, *, refresh):
+        calls.append(refresh)
+        return history()
+
+    monkeypatch.setattr(service.market, 'get', get)
+    original = Selection(tmp_path.resolve(), 1)
+    other = tmp_path / 'other'
+    other.mkdir()
+    save_selection(tmp_path, original)
+    token = write_context.set((tmp_path, original))
+    try:
+        assert pool.request(tmp_path, 'other', lambda: release.wait(5))
+        service.schedule()
+        # A second window can switch away and back before a saved edit.
+        save_selection(tmp_path, Selection(other.resolve(), 2))
+        current = Selection(tmp_path.resolve(), 3)
+        save_selection(tmp_path, current)
+        write_context.set((tmp_path, current))
+        save_rule(tmp_path, rule())
+        service.schedule(rules_changed=True)
+    finally:
+        write_context.reset(token)
+        release.set()
+        pool.close()
+    assert calls == [True] and not service.error
+    assert pool.channel_state(tmp_path, 'monitoring') == (1, False)
+    assert len(load_monitoring(tmp_path)[0]['observations']) == 1
+    assert not (other / 'monitoring.json').exists()
 
 
 def test_catchup_only_completed_closes_after_recorded_observation(tmp_path, monkeypatch):
@@ -337,3 +423,126 @@ def test_unavailable_account_snapshot_is_attempted_once_and_sma_checks_continue(
     assert attempts == [True] and not service.error
     assert states[account.id]['quality'] == states['other']['quality'] == 'unavailable'
     assert states[sma.id]['quality'] == 'valid'
+
+
+def test_scope_and_reader_eviction_preserves_active_worker_and_pending_evidence(tmp_path, monkeypatch):
+    from weakref import ref
+    import gc
+    from portfolio_app.monitoring import monitoring_service as services
+
+    monkeypatch.setattr(services, '_services', {})
+    active = services.monitoring_for(tmp_path / 'active')
+    unsaved = services.monitoring_for(tmp_path / 'unsaved')
+    unsaved.market.cache._unsaved['SYN'] = (None, {})
+    held = ref(unsaved)
+    del unsaved
+    cold = ref(services.monitoring_for(tmp_path / 'cold'))
+    for i in range(20):
+        services.monitoring_for(tmp_path / str(i))
+    gc.collect()
+    assert len(services._services) <= 8 and cold() is None
+    assert services.monitoring_for(tmp_path / 'active') is active
+    assert held() is not None and services.monitoring_for(tmp_path / 'unsaved') is held()
+    held().market.cache._unsaved.clear()
+    for i in range(21, 41):
+        services.monitoring_for(tmp_path / str(i))
+    gc.collect()
+    assert held() is None
+    active.market.cache._unsaved['SYN'] = (None, {})
+    active._remember((rule().series, 'direct'), history())
+    retained = ref(active)
+    del active
+    gc.collect()
+    assert retained() is not None
+    assert services.monitoring_for(tmp_path / 'active') is retained()
+
+
+def test_preview_retention_bounds_by_key_and_days_and_keeps_recent_use(tmp_path, monkeypatch):
+    from portfolio_app.monitoring import monitoring_service as services
+    from portfolio_app.monitoring.monitoring import SeriesSpec
+
+    class Immediate:
+        def request(self, directory, label, job, **options):
+            job()
+            return True
+
+    monkeypatch.setattr(services, 'coordinator', Immediate())
+    service = services.MonitoringService(tmp_path, now=lambda: NOW)
+    monkeypatch.setattr(service, '_PREVIEW_LIMIT', 3, raising=False)
+    monkeypatch.setattr(service, '_PREVIEW_DAYS', 7, raising=False)
+    calls = []
+
+    def get(spec, **_):
+        calls.append(spec.symbol)
+        return history()
+
+    monkeypatch.setattr(service.market, 'get', get)
+    for symbol in ('A', 'B', 'A', 'C', 'B'):
+        service.browse(SeriesSpec(symbol))
+    assert calls == ['A', 'B', 'C', 'B']
+    assert len(service.series) == 2 and service.series.keys() == service.browse_attempts.keys()
+    monkeypatch.setattr(service, '_PREVIEW_DAYS', 100)
+    for symbol in ('D', 'E', 'F', 'G'):
+        service.browse(SeriesSpec(symbol))
+    assert len(service.series) == 3 and service.series.keys() == service.browse_attempts.keys()
+
+
+def test_monitoring_key_lock_is_retained_while_waiting_and_released_after(monkeypatch, tmp_path):
+    import gc
+    from threading import Event
+    from concurrent.futures import ThreadPoolExecutor
+
+    market = MonitoringService(tmp_path).market
+    spec = rule().series
+    started, release = Event(), Event()
+    calls = []
+
+    def fetch(*args):
+        calls.append(1)
+        if len(calls) == 1:
+            started.set()
+            assert release.wait(5)
+        return history()
+
+    monkeypatch.setattr(market, '_get', fetch)
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        first = pool.submit(market.get, spec)
+        try:
+            assert started.wait(5)
+            gc.collect()
+            assert len(market.source_locks) == 1
+            second = pool.submit(market.get, spec)
+            assert not second.done()
+        finally:
+            release.set()
+        assert first.result().dates == second.result().dates == history().dates
+    gc.collect()
+    assert calls == [1, 1] and not market.source_locks
+
+
+def test_older_preview_cannot_replace_newer_evidence_and_clock_rollback_rechecks(tmp_path, monkeypatch):
+    from portfolio_app.monitoring import monitoring_service as services
+    now = [NOW]
+    service = MonitoringService(tmp_path, now=lambda: now[0])
+    spec = rule().series
+    calls = []
+
+    class Immediate:
+        def request(self, directory, label, job, **options):
+            calls.append(label)
+            if label != 'monitoring-evaluate':
+                job()
+            return True
+
+    monkeypatch.setattr(services, 'coordinator', Immediate())
+    newer = history()
+    responses = iter((newer, replace(newer, fetched_at=(NOW-timedelta(seconds=30)).isoformat()), newer))
+    monkeypatch.setattr(service.market, 'get', lambda *args, **kwargs: next(responses))
+    service.browse(spec)
+    service.browse(spec, refresh=True)
+    assert service.browse(spec) is newer
+    service.schedule()
+    now[0] -= timedelta(minutes=10)
+    service.schedule()
+    service.browse(spec)
+    assert len(calls) == 5

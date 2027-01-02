@@ -212,10 +212,13 @@ def test_isin_resolution_rejects_unverified_wrong_and_ambiguous_shares(tmp_path,
     assert checks == [('2330.TW', '2330.TW')]
 
     monkeypatch.setattr(instruments, 'lookup_isin_candidates', lambda query, **kwargs: [target])
-    assert market._listing(target) == {'ticker': '2330.TW'}
+    assert market._listing(target) == {
+        'ticker': '2330.TW', 'isin': target, 'verification': 'exact equity symbol and ISIN'}
     quotes.append({'symbol': 'SAFE.TW', 'quoteType': 'EQUITY', 'isin': target})
     monkeypatch.setattr(instruments, 'lookup_isin_candidates', lambda *a, **k: pytest.fail('Unneeded lookup'))
-    assert market._listing(target) == {'ticker': 'SAFE.TW'}
+    from portfolio_app.market.acquisition import fresh_request
+    with fresh_request():
+        assert market._listing(target) == {'ticker': 'SAFE.TW', 'isin': target, 'verification': 'listing metadata'}
 
 
 def test_remote_bars_use_market_close_even_after_midnight_in_user_timezone(tmp_path, monkeypatch):
@@ -235,7 +238,7 @@ def test_remote_bars_use_market_close_even_after_midnight_in_user_timezone(tmp_p
     metadata = {'exchangeName': 'NYQ', 'exchangeTimezoneName': 'America/New_York', 'currency': 'EUR'}
     listing = SimpleNamespace(history=lambda **kwargs: bars, history_metadata=metadata)
     monkeypatch.setattr(yf, 'Ticker', lambda ticker: listing)
-    market = ContributionMarket(tmp_path, 'EUR')
+    market = ContributionMarket(tmp_path, 'EUR', start=date(2024, 7, 5))
     assert set(market._fetch('STOCK')['prices']) == {'2024-07-05'}
     assert set(market._fetch('USDEUR=X')['prices']) == {'2024-07-05'}
     now[0] = datetime(2024, 7, 8, 20, 1, tzinfo=timezone.utc)
@@ -261,17 +264,20 @@ def test_unknown_venue_and_empty_provider_responses_preserve_only_completed_evid
     metadata = {'exchangeName': 'OTHER', 'exchangeTimezoneName': 'Unknown/Venue', 'currency': 'EUR'}
     listing = SimpleNamespace(history=lambda **kwargs: bars, history_metadata=metadata)
     monkeypatch.setattr(yf, 'Ticker', lambda ticker: listing)
-    market = ContributionMarket(tmp_path, 'EUR')
+    market = ContributionMarket(tmp_path, 'EUR', start=date(2024, 7, 5))
     day = date(2024, 7, 5)
     assert market.price('STOCK', day) == 100
     assert market.price('STOCK', date(2024, 7, 8)) is None  # It is still Monday in UTC−12.
     metadata['exchangeTimezoneName'] = 'America/New_York'
-    assert '2024-07-08' in market._fetch('STOCK')['prices']
+    from portfolio_app.market.acquisition import fresh_request
+    with fresh_request():
+        assert '2024-07-08' in market._fetch('STOCK')['prices']
 
     # An empty refresh is a failed acquisition; the previous completed close
     # remains eligible only for its own covered date.
     listing.history = lambda **kwargs: bars.iloc[0:0]
     market.cache.now = lambda: datetime.now(timezone.utc) + timedelta(days=2)
+    market.market.gateway.now = market.cache.now
     market.series.clear()
     assert market.price('STOCK', day) == 100
     assert market.price('STOCK', date(2024, 7, 8)) is None

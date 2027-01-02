@@ -52,7 +52,7 @@ def test_position_presets_details_and_risk(sample_data_dir):
     assert not any(c.label == 'Show instrument metrics' for c in app.checkbox)
     by_label(app.get('button_group'), 'Position view').set_value('Valuation').run()
     assert not app.exception
-    assert by_label(app.multiselect, 'Visible metrics').value == ['trailing_pe', 'forward_pe', 'fund_pe']
+    assert by_label(app.pills, 'Visible metrics').value == ['trailing_pe', 'forward_pe', 'fund_pe']
     app.session_state['position_edit_selected'] = 'position-0'
     app.session_state['position_edit_action'] = 'Details'
     app.session_state['position_edit_dialog'] = True
@@ -68,21 +68,21 @@ def test_position_presets_details_and_risk(sample_data_dir):
     by_label(app.get('button_group'), 'Position view').set_value('Risk').run()
     assert not app.exception
     assert by_label(app.button, 'Refresh risk').disabled
-    assert by_label(app.text_input, 'Benchmark ticker').value == 'MSCI:892400:NETR'
-    by_label(app.selectbox, 'History window').set_value(1).run()
+    assert by_label(app.text_input, 'Benchmark ticker').value == 'IUSQ.DE'
+    by_label(app.get('button_group'), 'History window').set_value(1).run()
     assert not app.exception
     activate(app, 'Overview')
     activate(app, 'Positions')
     assert by_label(app.get('button_group'), 'Position view').value == 'Risk'
-    assert by_label(app.selectbox, 'History window').value == 1
+    assert by_label(app.get('button_group'), 'History window').value == 1
     by_label(app.get('button_group'), 'Position view').set_value('Valuation').run()
-    by_label(app.multiselect, 'Visible metrics').set_value(['forward_pe']).run()
+    by_label(app.pills, 'Visible metrics').set_value(['forward_pe']).run()
     by_label(app.get('button_group'), 'Position view').set_value('Income & fees').run()
     by_label(app.get('button_group'), 'Position view').set_value('Valuation').run()
-    assert by_label(app.multiselect, 'Visible metrics').value == ['forward_pe']
+    assert by_label(app.pills, 'Visible metrics').value == ['forward_pe']
     reopened = launch(sample_data_dir, tab='Positions')
     by_label(reopened.get('button_group'), 'Position view').set_value('Valuation').run()
-    assert by_label(reopened.multiselect, 'Visible metrics').value == ['forward_pe']
+    assert by_label(reopened.pills, 'Visible metrics').value == ['forward_pe']
 
 
 def test_portfolio_analytics_uses_overview_scope_and_risk(sample_data_dir):
@@ -94,6 +94,8 @@ def test_portfolio_analytics_uses_overview_scope_and_risk(sample_data_dir):
     assert not any(c.label in {'Show portfolio analytics', 'Load portfolio fundamentals', 'Load historical risk'} for c in app.checkbox)
     assert by_label(app.metric, 'Direct-stock P/E').value == '20.00'
     by_label(app.button, 'Calculate risk').click().run()
+    assert not app.exception
+    by_label(app.button, 'Details').click().run()
     assert not app.exception
     assert any('known valued assets' in caption.value for caption in app.caption)
     assert by_label(app.metric, 'Beta').value != '—'
@@ -113,13 +115,13 @@ def test_portfolio_analytics_uses_overview_scope_and_risk(sample_data_dir):
     assert by_label(app.metric, 'Subset volatility (annualized)').value != '—'
     by_label(app.selectbox, 'Category').set_value('').run()
     assert by_label(app.metric, 'Beta').value != '—'
-    accounts = by_label(app.multiselect, 'Accounts')
+    accounts = by_label(app.pills, 'Accounts')
     assert len(accounts.options) > 1
     accounts.set_value([accounts.options[0]]).run()
     assert not app.exception
     assert by_label(app.metric, 'Subset beta').value != '—'
     assert any('Portfolio contribution' in item.value for item in app.caption)
-    by_label(app.multiselect, 'Accounts').set_value([]).run()
+    by_label(app.pills, 'Accounts').set_value([]).run()
     assert not app.exception
     assert any('No held positions' in info.value for info in app.info)
     assert 'Refresh fundamentals' not in [button.label for button in app.button]
@@ -191,6 +193,9 @@ render_risk_dashboard(result, pd.DataFrame({'Status': ['cached']}), held)
     assert by_label(app.metric, 'Subset volatility (annualized)' if scoped else 'Annualized volatility').value != '—'
     assert not app.warning
     assert any('Partial estimate' in item.value and '1 excluded' in item.value for item in app.caption)
+    assert not any('Invented recent share' in frame.value.to_string() for frame in app.dataframe)
+    by_label(app.button, 'Details').click().run()
+    assert not app.exception
     assert any('Invented recent share' in frame.value.to_string() for frame in app.dataframe)
     assert any(('renormalized within the selected' if scoped else 'not renormalized') in item.value for item in app.markdown)
     if scoped:
@@ -212,9 +217,9 @@ def test_workspace_switch_resets_analytics_options(tmp_path, sample_data_dir):
               'valued = prepare_portfolio(load_holdings(p / "holdings.csv"), PriceService(StaticProvider(p / "demo_prices.json")))\n'
               'render_portfolio_analytics(valued, p, [], demo=True)\n')
     app = AppTest.from_string(script, default_timeout=15).run()
-    by_label(app.multiselect, 'Accounts').set_value([]).run()
+    by_label(app.pills, 'Accounts').set_value([]).run()
     by_label(app.selectbox, 'Test workspace').set_value(1).run()
-    assert len(by_label(app.multiselect, 'Accounts').value) == 2
+    assert len(by_label(app.pills, 'Accounts').value) == 2
     assert not app.exception
 
 
@@ -264,14 +269,14 @@ assert 'eur' in result.holdings.index and result.correlations.loc['eur'].isna().
 def test_calculate_risk_uses_fresh_histories_and_refresh_reloads_them(tmp_path, monkeypatch):
     from portfolio_app.analytics.risk_data import DEFAULT_BENCHMARK, DemoRiskHistoryProvider, RiskHistoryService
     from portfolio_app.interface.views.analytics import portfolio_analytics_ui
-    benchmark = DEFAULT_BENCHMARK + ':EUR'
+    benchmark = DEFAULT_BENCHMARK
     provider = DemoRiskHistoryProvider()
     RiskHistoryService(provider, tmp_path / '.cache' / 'risk-history').get(benchmark)
     calls = []
     def fetch(self, ticker, years):
         calls.append(ticker)
         return provider.fetch(ticker, years)
-    monkeypatch.setattr('portfolio_app.analytics.risk_data.MarketRiskHistoryProvider.fetch', fetch)
+    monkeypatch.setattr('portfolio_app.analytics.risk_data.YahooRiskHistoryProvider.fetch', fetch)
     monkeypatch.setattr(portfolio_analytics_ui, 'view_metrics', lambda *args, **kwargs: {})
     app = AppTest.from_string(f"""
 from pathlib import Path
@@ -305,7 +310,7 @@ def test_cleared_risk_benchmark_shows_recovery_and_skips_calculation(sample_data
     else:
         by_label(app.get('button_group'), 'Overview view').set_value('Analytics').run()
         by_label(app.button, 'Calculate risk').click().run()
-    by_label(app.selectbox, 'History window').set_value(1).run()
+    by_label(app.get('button_group'), 'History window').set_value(1).run()
     module = position_metrics_ui if positions else portfolio_analytics_ui
     calls = []
     calculate = module.view_risk
@@ -320,12 +325,39 @@ def test_cleared_risk_benchmark_shows_recovery_and_skips_calculation(sample_data
     assert by_label(app.button, 'Refresh risk').disabled
     assert not any(metric.label == 'Beta' for metric in app.metric)
     assert not app.exception and not calls
-    assert any('Enter a benchmark ticker in Risk settings' in item.value and DEFAULT_BENCHMARK in item.value
+    assert any('Enter a benchmark ticker.' in item.value and DEFAULT_BENCHMARK in item.value
                for item in app.caption)
     assert not any('Calculate to view risk' in item.value for item in app.caption)
     by_label(app.text_input, 'Benchmark ticker').set_value('synth-index').run()
     assert not app.exception and calls == ['SYNTH-INDEX']
-    assert not any('Enter a benchmark ticker in Risk settings' in item.value for item in app.caption)
+    assert not any('Enter a benchmark ticker.' in item.value for item in app.caption)
     by_label(app.text_input, 'Benchmark ticker').set_value(DEFAULT_BENCHMARK).run()
     assert calls == ['SYNTH-INDEX', DEFAULT_BENCHMARK] and not app.exception
-    assert by_label(app.selectbox, 'History window').value == 1
+    assert by_label(app.get('button_group'), 'History window').value == 1
+
+def test_history_notices_only_describe_selected_inputs():
+    import pandas as pd
+    from portfolio_app.interface.views.analytics.risk_source_ui import history_notices
+    rows = pd.DataFrame([
+        ('USD/EUR', 'stale', '', 'Excluded'),
+        ('GBP/EUR', 'cached', 'partial', 'Included'),
+        ('GBP/EUR', 'cached', 'partial', 'Included'),
+        ('LOCAL', 'stale', '', 'Unavailable'),
+    ], columns=['Input', 'Status', 'Coverage', 'Use'])
+    assert history_notices(rows) == ['Partial history · GBP/EUR']
+    rows.loc[0, 'Use'] = 'Included'
+    assert history_notices(rows) == ['Cached fallback data · USD/EUR', 'Partial history · GBP/EUR']
+    rows.loc[0, 'Input'] = '![untrusted](https://example.invalid/)'
+    assert history_notices(rows) == ['Cached fallback data', 'Partial history · GBP/EUR']
+    assert history_notices(rows.iloc[:0]) == []
+    assert history_notices(pd.DataFrame({'Status': ['stale']})) == ['Cached fallback data']
+
+
+def test_empty_source_details_have_an_explicit_state():
+    app = AppTest.from_string("""
+import pandas as pd
+from portfolio_app.interface.views.analytics.risk_source_ui import render_histories
+render_histories(pd.DataFrame())
+""").run()
+    assert not app.exception and not app.dataframe
+    assert app.caption[0].value == 'No historical inputs available.'

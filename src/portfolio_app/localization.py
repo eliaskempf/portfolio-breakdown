@@ -63,12 +63,20 @@ def save_choice(field, value):
         staged.replace(target)
 
 
+class _DisplayTranslations(gettext.GNUTranslations):
+    """gettext reserves the empty message for the header, available via info()."""
+    def gettext(self, message):
+        return '' if message == '' else super().gettext(message)
+
+
 class PseudoTranslations(gettext.NullTranslations):
     """Expand only application copy for the synthetic localization audit."""
     _tokens = re.compile(r'(Portfolio Breakdown|ETF breakdown|Breakdown|\{[^{}]*\}|https?://[^\s)]+)')
     _letters = str.maketrans({'a': 'áá', 'e': 'ëë', 'i': 'ï', 'o': 'öö', 'u': 'ü'})
 
     def gettext(self, message):
+        if message == '':
+            return ''
         words = self._tokens.split(message)
         return '⟦' + ''.join(part if index % 2 else part.translate(self._letters)
                               for index, part in enumerate(words)) + '⟧'
@@ -98,7 +106,7 @@ def catalog(language, *, drafts=False):
     binary = BytesIO()
     write_mo(binary, messages, use_fuzzy=drafts)
     binary.seek(0)
-    return gettext.GNUTranslations(binary)
+    return _DisplayTranslations(binary)
 
 
 @lru_cache(maxsize=len(LANGUAGES) + 1)

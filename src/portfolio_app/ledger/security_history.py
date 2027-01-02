@@ -279,6 +279,15 @@ class SecurityBook:
         selected = set(self.active_ids)
         return any(e.id in selected and e.kind != 'void' for e in self.records)
 
+    @property
+    def account_scope(self) -> tuple[str, str] | None:
+        """Filter by custody when recorded, even if several depots share cash."""
+        if self.custody_id:
+            return ('custody', self.custody_id)
+        if self.account_id:
+            return ('account', self.account_id)
+        return None
+
 
 
 def book_from_dict(raw):
@@ -310,6 +319,9 @@ def latest_records(book, *, ignore=()):
     return roots, latest
 
 
+CONFIRMED_SOURCES = {'holding_snapshot', 'holding_confirmation', 'legacy_confirmation', 'holdings_import'}
+
+
 def current_records(book):
     """Latest retained versions, excluding removed entries and internal boundaries."""
     active = set(book.active_ids)
@@ -317,7 +329,8 @@ def current_records(book):
     # evidence only. Keep explicit corrections visible until separately resolved.
     return tuple(event for event in latest_records(book)[1].values()
                  if event.kind != 'void' and event.source != 'confirmed_zero_start'
-                 and not (event.source == 'holding_snapshot' and not event.replaces and event.id not in active))
+                 and not (event.source in CONFIRMED_SOURCES and event.id not in active
+                          and (not event.replaces or any(event.id in r.active_ids for r in book.reviews))))
 
 
 def selected_events(book):
@@ -443,7 +456,7 @@ def allocate_opening_units(parts, count, confirmed):
     return result
 
 
-def _recorded_balance(row, state):
+def recorded_balance(row, state):
     """Read the current units and dated costs from their authoritative source."""
     if state is not None:
         return state.quantity, state.costs
@@ -469,7 +482,11 @@ def opening_defaults(journal, book, holdings):
     """Exact, aggregate opening balance for a history form's unchanged defaults."""
     row = history_holding(holdings, book.position_id)
     state = replay_securities(journal.securities).positions[book.position_id] if book.active else None
-    quantity, costs = _recorded_balance(row, state)
+    quantity, costs = recorded_balance(row, state)
+    return balance_defaults(quantity, costs)
+
+
+def balance_defaults(quantity, costs):
     # Zero amounts do not determine the denomination of a nonzero total.
     relevant = [p for p in costs if p['amount'] == '' or Decimal(p['amount'])]
     currencies = {p['currency'] for p in relevant or costs}
@@ -807,7 +824,7 @@ class Reconciliation:
 
 def reconcile_balances(row, current_state, state, *, target, historical):
     from portfolio_app.performance.cost_basis import resolve_cost
-    original, costs = _recorded_balance(row, current_state)
+    original, costs = recorded_balance(row, current_state)
     tolerance = min(Decimal('1e-9'), abs(original)*Decimal('1e-9'))
     old = resolve_cost(costs, target, historical)
     remaining = state.costs
@@ -853,16 +870,18 @@ def effective_holdings(holdings, books, *, security_state=None):
     if security_state is None:
         security_state = replay_securities(books)
     states = security_state.positions
+    if states and 'cost_basis_details' not in result:
+        result['cost_basis_details'] = ''
+    indices = dict(zip(result.position_id, result.index))
     projected = set()
     for book in books:
-        matches = result.index[result.position_id == book.position_id]
-        if not len(matches) and (not book.active or not states[book.position_id].quantity):
+        index = indices.get(book.position_id)
+        if index is None and (not book.active or not states[book.position_id].quantity):
             # Retained evidence and fully closed histories still contribute to
             # performance without manufacturing another current holding row.
             continue
-        if len(matches) != 1:
+        if index is None or len(indices) != len(result):
             raise DataError('A history-linked holding is missing. Restore or reconcile its identity.')
-        index = matches[0]
         row = result.loc[index]
         if not book.active:
             continue
@@ -870,9 +889,20 @@ def effective_holdings(holdings, books, *, security_state=None):
             raise DataError('A history-linked holding refers to a different instrument. Restore or reconcile its identity.')
         state = states[book.position_id]
         costs = state.costs or (component(0, 0, ''),)
-        currencies = {p['currency'] for p in costs if p['amount'] != '0'}
+        currencies = {p['currency'] for p in costs if not p['amount'] or Decimal(p['amount'])}
+        if not currencies and state.quantity:
+            currencies = {p['currency'] for p in costs}
         known = len(currencies) == 1 and all(p['amount'] != '' for p in costs)
-        amount = sum((Decimal(p['amount']) for p in costs), ZERO) if known else None
+        amount = _exact_sum(Decimal(p['amount']) for p in costs) if known else None
+        boundaries = [e for e in selected_events(book) if e.kind in ('opening', 'checkpoint')]
+        if boundaries:
+            if 'holdings_confirmed_on' not in result:
+                result['holdings_confirmed_on'] = ''
+            last = boundaries[-1]
+            confirmed = last.date
+            if last.kind == 'checkpoint' and last.source != 'confirmed_replacement':
+                confirmed = last.observed_at[:10]
+            result.at[index, 'holdings_confirmed_on'] = '' if last.source == 'confirmed_zero_start' else confirmed
         values = {'shares': float(state.quantity), 'acquisition_price': float(amount/state.quantity) if amount is not None and state.quantity else float('nan'),
             'acquisition_currency': next(iter(currencies)) if known else ''}
         for key, value in values.items():
@@ -888,7 +918,7 @@ def effective_holdings(holdings, books, *, security_state=None):
 
 def assert_security_editable(path, position_ids, fields=None):
     from portfolio_app.ledger.account_journal import load_journal
-    if fields is not None and not set(fields).intersection({'shares', 'acquisition_price', 'acquisition_currency', 'cost_basis_details', 'purchase_history'}):
+    if fields is not None and not set(fields).intersection({'shares', 'acquisition_price', 'acquisition_currency', 'cost_basis_details', 'purchase_history', 'holdings_confirmed_on'}):
         return
     books = load_journal(path.parent)[0].securities
     if set(position_ids).intersection(b.position_id for b in books if b.active):
@@ -1009,45 +1039,51 @@ def accounting_fingerprint(journal):
     return sha256(json.dumps(raw, default=str, sort_keys=True).encode()).hexdigest()
 
 
-def security_history_fingerprint(journal, position_id):
-    """Bind a position review to its facts and transitive transfer dependencies.
+def review_dependencies(journal):
+    """Index all retained links once for a batch, including unapplied transfers."""
+    books = {book.position_id: book for book in journal.securities}
+    adjacent = {}
+    for book in books.values():
+        for event in book.records:
+            for identity in affected_positions(book, event):
+                adjacent.setdefault(identity, set()).add(book.position_id)
+                adjacent.setdefault(book.position_id, set()).add(identity)
+    return books, adjacent
 
-    Retained/pending evidence participates, so an unapplied correction still
-    requires review. Unrelated positions and review receipts do not invalidate it.
-    """
+
+def security_history_fingerprint(journal, position_id, *, dependencies=None):
+    """Bind the review to the connected books, including pending evidence."""
+    books, adjacent = dependencies or review_dependencies(journal)
     members = {position_id}
-    while True:
-        previous = set(members)
-        for book in journal.securities:
-            for event in book.records:
-                affected = affected_positions(book, event)
-                if affected.intersection(members):
-                    members.update(affected)
-        if members == previous:
-            break
+    pending = [position_id]
+    while pending:
+        for other in adjacent.get(pending.pop(), ()):
+            if other not in members:
+                members.add(other)
+                pending.append(other)
     facts = []
-    for book in sorted(journal.securities, key=lambda b: b.position_id):
-        if book.position_id in members:
-            raw = asdict(book)
-            if not book.source_exact:
-                raw.pop('source_exact')
-            raw.pop('reviews', None)
-            # Keep existing PDF/manual review hashes stable when CSV-only fields
-            # have their backward-compatible defaults. Actual new evidence binds
-            # the review, including all connected swap and asset-charge legs.
-            if not raw['custody_id']:
-                raw.pop('custody_id')
-            defaults = dict(received_quantity=ZERO, valuation_amount=None, valuation_currency='',
-                            asset_charges=(), timestamp_utc='', group_id='', observed_at='',
-                            flow_classification='', valuation_quality='recorded', valuation_source='', estimated=False, order_domain='', order_time='')
-            for event in raw['records']:
-                for field, default in defaults.items():
-                    if event[field] == default:
-                        event.pop(field)
-                for lot in event['lots']:
-                    if lot['sequence'] == 0:
-                        lot.pop('sequence')
-            facts.append(raw)
+    for identity in sorted(members & books.keys()):
+        book = books[identity]
+        raw = asdict(book)
+        if not book.source_exact:
+            raw.pop('source_exact')
+        raw.pop('reviews', None)
+        # Keep existing PDF/manual review hashes stable when CSV-only fields
+        # have their backward-compatible defaults. Actual new evidence binds
+        # the review, including all connected swap and asset-charge legs.
+        if not raw['custody_id']:
+            raw.pop('custody_id')
+        defaults = dict(received_quantity=ZERO, valuation_amount=None, valuation_currency='',
+                        asset_charges=(), timestamp_utc='', group_id='', observed_at='',
+                        flow_classification='', valuation_quality='recorded', valuation_source='', estimated=False, order_domain='', order_time='')
+        for event in raw['records']:
+            for field, default in defaults.items():
+                if event[field] == default:
+                    event.pop(field)
+            for lot in event['lots']:
+                if lot['sequence'] == 0:
+                    lot.pop('sequence')
+        facts.append(raw)
     return sha256(json.dumps({'security_scope_v1': position_id, 'books': facts},
                              default=str, sort_keys=True).encode()).hexdigest()
 

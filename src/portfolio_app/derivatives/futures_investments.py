@@ -58,7 +58,11 @@ def attributed_cash(journal, state, account_id, currency, *, as_of=None):
             continue
         principal = strategy.original_principal if strategy.end else sum(
             (items[i].allocated_capital for i in strategy.members), ZERO)
-        balances[strategy.id] = sum((change.amount for change in strategy.effective_funding
+        funding = strategy.effective_funding
+        if as_of is not None and strategy.plan_id:
+            from portfolio_app.ledger.futures_strategy import funding_history
+            principal, funding = funding_history(journal, strategy)
+        balances[strategy.id] = sum((change.amount for change in funding
                                      if as_of is None or change.date <= as_of), principal)
     for investment in items.values():
         if investment.id in owners or (investment.account_id, investment.currency) != (account_id, currency):
@@ -79,6 +83,13 @@ def attributed_cash(journal, state, account_id, currency, *, as_of=None):
         if position and position.spec.account_id == account_id and position.spec.investment_id:
             member = position.spec.investment_id
             balances[owners.get(member, member)] += movement.amount
+    for strategy in journal.option_strategies:
+        if not strategy.funding or (strategy.account_id, strategy.currency) != (account_id, currency):
+            continue
+        capital = sum((change.amount for change in strategy.funding if as_of is None or change.date <= as_of), ZERO)
+        posted = sum((m.amount for m in state.cash_movements if m.kind == 'option_trade'
+                      and m.position_id == strategy.id), ZERO)
+        balances[strategy.id] = max(ZERO, capital + posted)
     return balances
 
 

@@ -326,7 +326,8 @@ INDEX_FUTURES = (
      'stx/stoxx-us/us-index-futures/STOXX-USA-500-Index-Futures-4102726', '4102728'),
     ('FSXE', 'Micro-EURO STOXX 50', 'EUR', '1', '0.5', 'price', 'Micro-EURO STOXX 50', 'DE000A2QNFM7',
      'stx/euro-stoxx-50-derivatives/products/Micro-EURO-STOXX-50-Index-Futures-2615510', '2615508'),
-    ('FTAW', 'FTSE All-World', 'USD', '10', '0.01', 'unknown', 'FTSE All-World', 'DE000A4AGJN1',
+    # Outright order book. Separate T7 terms in eurex_catalog, Eurex circular 3932234.
+    ('FTAW', 'FTSE All-World', 'USD', '10', '0.5', 'net', 'FTSE All-World', 'DE000A4AGJN1',
      'ftse/ftse-all-world/ftse-all-world/FTSE-All-World-Index-Futures-3983508', '3983506'),
     ('FTDX', 'TecDAX', 'EUR', '10', '0.5', 'gross', 'TecDAX', 'DE0002270287',
      'dax/TecDAX-Futures-253644', '70138'),

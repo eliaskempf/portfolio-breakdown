@@ -3,11 +3,16 @@
 **Taxes → Vorabpauschale** estimates the annual fund amount and its German
 private-investor tax charge. Select a calculation year, broker/accounts and ETFs.
 The result includes capital gains tax, solidarity surcharge and optional church
-tax. Results come first; **Filter** selects accounts and funds, **Tax settings**
-contains the allowance and church tax. Choose **Review inputs** on a fund/account
+tax. Set the allowance and church tax beside the calculation year.
+Choose **Review inputs** on a fund/account
 row to see its evidence or correct its inputs. On a narrow screen, select the
 underlined fund name. The estimate does not book transactions or claim to reproduce a
 bank's tax statement.
+
+Accounts with matching names have separate numbers in the selector, review
+and CSV. Renaming a journal account keeps the selected funds and allowance.
+Choosing a different set of fund holdings resets the allowance. Separate
+custody accounts stay distinct even if they share one cash account.
 
 Completed years use ownership at 31 December. The current-year forecast keeps
 current shares and the latest available price unchanged through year-end, with
@@ -43,8 +48,12 @@ also select their basis. A reset beside a manual entry restores the available
 data. Changing one field leaves other detected values automatic. You can save
 edits without supplying a source. Previously saved notes remain visible.
 
-Foreign-currency market observations are converted using dated ECB reference rates, with the last
-published rate on or before non-publication days (at most seven days old).
+The app divides each foreign-currency price or payout by the ECB reference
+rate in foreign units per euro. If the event falls on a non-publication day
+it uses the latest earlier rate, up to seven days old. Field help and the
+optional CSV sources show the event date, the rate and its effective date,
+and which service delivered it when available. Older saved prices may lack
+these details. Source: ECB statistics.
 
 Distributions mean the fund's whole-year gross distributions per share, including
 payments before you acquired shares. They are not just your personal net cash
@@ -69,7 +78,7 @@ beside a detected value for its source and check date. A check date records when
 policy was observed. It does not establish when the policy took effect.
 
 Automatic detection works for earlier years without rewriting saved inputs.
-The **Distribution policy** dropdown shows the detected policy when available.
+**Distribution policy** shows the detected choice when available.
 Choosing **Accumulating** or **Distributing** sets it manually for the selected
 year. **Reset policy** resumes detection. A distributing fund's editable gross
 payout field uses available payments. Entering a different amount leaves
@@ -98,7 +107,7 @@ requires another review before saved lots can be used. Historical selection
 includes zero-share and retained closed positions. Unlinked histories need their
 fund status reviewed and may lack a usable name or price listing.
 
-**Filter → Include unclassified funds** exposes positions whose
+**Include unclassified funds** shows positions whose
 investment-fund status is not known. Confirm **Investment fund** in their review
 before including their amounts. An ETF name or an investment taxonomy does not
 establish tax classification.
@@ -130,8 +139,19 @@ are not modelled.
 The estimate identifies the price basis used by the selected holdings. When
 the summary shows **Mixed price bases**, choose **Review inputs** on a fund row to inspect its price basis.
 Under **Calculation and sources**, **Download fund estimates** exports the selected
-fund/account rows as CSV. Unavailable amounts remain blank. Narrowing the filter
-shows the number of eligible holdings selected. The account
+fund/account rows as CSV. Unavailable amounts remain blank. When a policy
+comes from ESMA FIRDS, **Status** identifies it as derived from the ETF
+classification code. The component table credits Deutsche Bundesbank for
+the *Basiszins*. Keep these credits with any copy you forward.
+
+Select **Include sources in CSV** for the origin of each input and the
+*Basiszins* series link. A policy from a fee you entered appears as
+**Saved fund fee** with its date. Its private source note stays out of
+the export, even if it points to the same URL as a register record.
+
+For longer lists, search by name. **Select matches** and **Clear matches**
+affect only the search results. The estimate still includes selected holdings
+outside the search results. The account
 and fund selections carry across calculation years. A selected holding outside
 the available scope is omitted and is included again when it becomes eligible.
 
@@ -172,7 +192,7 @@ The rules and annual parameters use only official German documentation:
 - [BMF, 21 May 2019, paragraphs 18.2–18.12: precision, currency conversion and prices](https://www.bzst.de/SharedDocs/BMF/DE/Downloads/bmf_schreiben_20190521_InvStG_18_anwendungsfragen.pdf?__blob=publicationFile&v=1).
 - [§20 InvStG: Teilfreistellung](https://www.gesetze-im-internet.de/invstg_2018/__20.html).
 - [§32d EStG: tax and church-tax formula](https://www.gesetze-im-internet.de/estg/__32d.html), [§4 SolzG: solidarity surcharge](https://www.gesetze-im-internet.de/solzg_1995/__4.html).
-- [Bundesbank: relevant annual Basiszins series](https://www.bundesbank.de/de/statistiken/banken-und-andere-finanzielle-unternehmen/investmentgesellschaften), using the first published daily observation of each calculation year.
+- [Annual *Basiszins*](https://www.bundesbank.de/de/statistiken/banken-und-andere-finanzielle-unternehmen/investmentgesellschaften) · Source: Deutsche Bundesbank. The app uses the first published daily observation of each calculation year.
 - [BMF 2025 rate: 2.53%, receipt 2 January 2026](https://www.bundesfinanzministerium.de/Content/DE/Downloads/BMF_Schreiben/Steuerarten/Investmentsteuer/2025-01-10-basiszins-vorabpauschale-zum-2-1-2025.pdf?__blob=publicationFile&v=2).
 - [BMF 2026 rate: 3.20%, receipt 4 January 2027](https://www.bundesfinanzministerium.de/Content/DE/Downloads/BMF_Schreiben/Steuerarten/Investmentsteuer/2026-01-13-basiszins-berechnung-vorabpauschale.pdf?__blob=publicationFile&v=1).
 

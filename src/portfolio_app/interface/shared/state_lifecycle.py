@@ -85,15 +85,14 @@ def monitoring_mounted(key, state):
 def targets_mounted(key, state):
     if not tab('Rebalance', 'rebalance_tabs', 'Targets')(key, state):
         return False
-    if key in {'targets_structure_open', 'targets_allocation_scope'}:
-        return True
-    if not state.get('targets_structure_open'):
+    if state.get('exposure_target_mode', 'Category targets') != 'Category targets':
+        return False
+    managing = state.get('targets_structure_open', False)
+    if key == 'targets_allocation_scope' or key.startswith('targets_create_category_'):
+        return not managing
+    if not managing:
         return False
     task = state.get('targets_manage_task', 'Edit categories')
-    if key.startswith('targets_create_category_'):
-        return task == 'Edit categories'
-    if key.startswith('targets_category_mode_'):
-        return task == 'Allocation method'
     if key.startswith(('bulk_bucket_positions_', 'targets_positions_')):
         return task == 'Move positions'
     return True
@@ -199,7 +198,7 @@ FEATURES = (
                          predicate=lambda key: key.startswith(('planning_level_', 'planning_invest_level_'))
                          and key.endswith(('_result', '_issues', '_edits', '_skip_history')))),
     FeatureState('targets', Keys(prefixes=('targets_', 'bulk_bucket_')),
-        inputs=Keys(names=('targets_allocation_scope','targets_structure_open','targets_manage_task'), prefixes=('bulk_bucket_positions_', 'targets_category_mode_', 'targets_create_category_'), predicate=lambda key: key.startswith('targets_') and key.endswith('_filter')),
+        inputs=Keys(names=('targets_allocation_scope','targets_structure_open','targets_manage_task'), prefixes=('bulk_bucket_positions_', 'targets_create_category_'), predicate=lambda key: key.startswith('targets_') and key.endswith('_filter')),
         mounted=targets_mounted,
         tour=Keys(names=('targets_allocation_scope',), prefixes=('bulk_bucket_positions_',), predicate=lambda key: key.startswith('targets_') and key.endswith('_filter')),
         tour_objects=Keys(names=('targets_drafts',))),

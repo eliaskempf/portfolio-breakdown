@@ -254,13 +254,13 @@ def test_duplicate_cash_categories_require_an_explicit_path(tmp_path):
     activate(app, 'Positions')
     by_label(app.button, 'Add position').click().run()
     by_label(app.get('button_group'), 'Position type').set_value('Cash account').run()
-    category = by_label(app.selectbox, 'Category')
+    category = by_label(app.selectbox, 'Category (optional)')
     assert category.value == ''
     assert 'Personal › Cash' in category.options and 'Joint › Cash' in category.options
     by_label(app.text_input, 'Account name').set_value('Invented term deposit')
     by_label(app.selectbox, 'Account type').set_value('Term deposit').run()
     by_label(app.number_input, 'Opening balance (EUR)').set_value(200)
-    by_label(app.selectbox, 'Category').set_value('second').run()
+    by_label(app.selectbox, 'Category (optional)').set_value('second').run()
     by_label(app.button, 'Save cash account').click().run()
     assert not app.exception
     account = ledger.load_journal(tmp_path)[0].accounts[0]

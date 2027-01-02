@@ -803,10 +803,8 @@ msgstr "Käufe nur für die ausgewählten Positionen vorschlagen. Die übrigen Z
 msgid "Allow skipping positions"
 msgstr "Positionen dürfen übersprungen werden"
 
-msgid "Allowance reset to €0 for this selection. Adjust it in Tax settings."
-msgstr ""
-"Für diese Auswahl wurde der Freibetrag auf 0 € zurückgesetzt. Sie können ihn in den "
-"Steuereinstellungen anpassen."
+msgid "Allowance reset to €0 for this selection."
+msgstr "Für diese Auswahl wurde der Freibetrag auf 0 € zurückgesetzt."
 
 msgid "Allowance used"
 msgstr "Verbrauchter Freibetrag"
@@ -1279,14 +1277,6 @@ msgid "Browse"
 msgstr "Durchsuchen"
 
 msgid ""
-"Browse starts with MSCI World in EUR and a 200-session SMA. The threshold is blank: prices and "
-"SMA are visible, but no rule or alert exists. This tour uses invented history."
-msgstr ""
-"Die erste Ansicht zeigt den MSCI World in EUR und seinen gleitenden Durchschnitt über 200 "
-"Handelstage (SMA). Solange das Schwellenfeld leer ist, sehen Sie Kurs und SMA ohne Regel oder "
-"Benachrichtigung. Die Kursdaten der Einführung sind fiktiv."
-
-msgid ""
 "Browsing and entering a condition do not enable alerts. Enter a threshold and choose Track rule "
 "to start monitoring."
 msgstr ""
@@ -1378,6 +1368,10 @@ msgstr "Handelsplan wird berechnet …"
 
 msgid "Calculation and sources"
 msgstr "Berechnung und Quellen"
+
+#, python-brace-format
+msgid "Basiszins {year} · **Source: Deutsche Bundesbank**"
+msgstr "Basiszins {year} · **Quelle: Deutsche Bundesbank**"
 
 msgid "Calculation year"
 msgstr "Berechnungsjahr"
@@ -2712,13 +2706,6 @@ msgstr "Ausschneiden"
 msgid "Daily MTM"
 msgstr "Tägliche Marktbewertung"
 
-msgid ""
-"Daily and month-end decisions use completed closes. Direct MSCI references supply daily levels "
-"only."
-msgstr ""
-"Tages- und Monatsendentscheidungen verwenden endgültige Schlusskurse. Direkte MSCI-Referenzen"
-" liefern ausschließlich Tagesstände."
-
 msgid "Daily change"
 msgstr "Tagesänderung"
 
@@ -2770,14 +2757,6 @@ msgid "Dedicated cash not already recorded in other holdings. Leave blank for a 
 msgstr ""
 "Zweckgebundene Liquidität, die nicht bereits in anderen Beständen erfasst ist. Für ein "
 "bisheriges, nicht mit Kapital unterlegtes Overlay leer lassen."
-
-#, python-brace-format
-msgid ""
-"Default: MSCI ACWI Net Return · {reporting_currency}. IUSQ.DE is a disclosed fallback when index "
-"history is unavailable."
-msgstr ""
-"Standard: MSCI ACWI Net Return · {reporting_currency}. Fehlen historische Indexdaten, dient "
-"IUSQ.DE als ausgewiesene Ersatzreihe."
 
 msgid "Definitions & sources"
 msgstr "Definitionen und Quellen"
@@ -2885,14 +2864,6 @@ msgstr "Abweichende Gebührenwährung oder abweichendes Wertstellungsdatum"
 
 msgid "Direct"
 msgstr "Direkt"
-
-msgid ""
-"Direct MSCI ACWI net total return index levels in the portfolio reporting currency. Dividends are"
-" reinvested after index-assumed withholding taxes; ETF fees and personal taxes are not deducted."
-msgstr ""
-"Direkte Indexstände des MSCI ACWI Net Total Return Index in der Berichtswährung des "
-"Portfolios. Dividenden werden nach Abzug der im Index angenommenen Quellensteuern "
-"reinvestiert; ETF-Gebühren und persönliche Steuern werden nicht abgezogen."
 
 msgid ""
 "Direct gain includes trade-price differences from the close. ETF gain starts at the purchase-day "
@@ -3043,9 +3014,6 @@ msgstr ""
 
 msgid "ETCs"
 msgstr "ETCs"
-
-msgid "ETF benchmark fallback · Direct index history unavailable or insufficient"
-msgstr "ETF als Ersatz-Benchmark · Direkter Indexverlauf nicht verfügbar oder nicht ausreichend"
 
 #, python-brace-format
 msgid "ETF breakdown: {label}"
@@ -4527,6 +4495,13 @@ msgstr ""
 msgid "Individual ETFs"
 msgstr "Einzelne ETFs"
 
+msgid "Fund breakdowns are off. These choices apply when you turn them on."
+msgstr "Die Aufschlüsselung ist deaktiviert. Ihre Auswahl gilt, sobald Sie diese Funktion aktivieren."
+
+#, python-brace-format
+msgid "No breakdown available: {names}. These remain whole fund positions."
+msgstr "Keine Aufschlüsselung verfügbar für {names}. Diese Fonds werden als ganze Positionen angezeigt."
+
 #, python-brace-format
 msgid ""
 "Infeasible opening reserve. Candidate requires {opening_cash}; baseline requires "
@@ -5079,13 +5054,6 @@ msgstr "MSCI ACWI-Index"
 msgid "MSCI World ETF proxy · EUNL.DE · adjusted EUR prices through {end:%d %b %Y}"
 msgstr "MSCI-World-Vergleichs-ETF · EUNL.DE · Bereinigte Kurse in EUR bis {end:%d %b %Y}"
 
-msgid ""
-"MSCI:892400:NETR selects the MSCI ACWI net-return index in the reporting currency. Alternatively "
-"enter a quote ticker. This does not add a holding."
-msgstr ""
-"MSCI:892400:NETR wählt den MSCI ACWI Net Return Index in der Berichtswährung aus. Alternativ "
-"können Sie einen Ticker für Kursdaten eingeben. Dadurch wird keine Position hinzugefügt."
-
 msgid "Maintain fund fee"
 msgstr "Fondsgebühr pflegen"
 
@@ -5137,8 +5105,11 @@ msgstr "Eigene Vorgabe"
 msgid "Manual price currency"
 msgstr "Währung des manuellen Kurses"
 
-msgid "Manual price date (YYYY-MM-DD)"
-msgstr "Stichtag des manuellen Kurses (JJJJ-MM-TT)"
+msgid "Manual price date"
+msgstr "Stichtag des manuellen Kurses"
+
+msgid "YYYY-MM-DD"
+msgstr "JJJJ-MM-TT"
 
 msgid "Manual pricing"
 msgstr "Manuelle Bewertung"
@@ -5215,14 +5186,6 @@ msgstr "Marktindex"
 
 msgid "Market indices"
 msgstr "Marktindizes"
-
-msgid ""
-"Market indices are a fixed set of broad equity benchmarks. Portfolio assets are the unique market"
-" tickers of your current nonzero holdings. Provider ticker accepts other instruments."
-msgstr ""
-"Marktindizes sind eine feste Auswahl breiter Aktien-Benchmarks. Portfolioanlagen sind die "
-"Markt-Ticker Ihrer aktuellen Bestände ungleich null, ohne Duplikate. Unter „Anbieter-Ticker“ "
-"können Sie andere Instrumente eingeben."
 
 msgid "Market move from current price (%)"
 msgstr "Marktbewegung gegenüber dem aktuellen Kurs (%)"
@@ -5404,9 +5367,6 @@ msgstr "Überwachungsansicht"
 
 msgid "More actions"
 msgstr "Weitere Aktionen"
-
-msgid "Identifiers & classifications"
-msgstr "Kennungen und Klassifizierungen"
 
 msgid "More details"
 msgstr "Weitere Details"
@@ -5598,8 +5558,8 @@ msgstr ""
 "Keine infrage kommenden Positionen. Prüfen Sie Ziele, Kaufprioritäten und die Einstellungen "
 "für leere Positionen."
 
-msgid "No funds selected · adjust Filter"
-msgstr "Keine Fonds ausgewählt · Filter anpassen"
+msgid "Select an account and a fund to see estimates."
+msgstr "Wählen Sie ein Konto und einen Fonds aus, um die Schätzung zu sehen."
 
 msgid "No group members match the current position filters."
 msgstr "Keine Gruppenmitglieder passen zu den aktuellen Positionsfiltern."
@@ -5636,9 +5596,6 @@ msgstr "In dieser Kategorie stehen keine Anlagen zum Kauf zur Verfügung."
 
 msgid "No local metadata"
 msgstr "Keine lokalen Metadaten"
-
-msgid "No match? Enter investment details"
-msgstr "Kein Treffer? Anlage selbst erfassen"
 
 msgid "No matching geography or asset."
 msgstr "Keine passende Region oder Anlage gefunden."
@@ -7405,9 +7362,6 @@ msgstr "Keine Benchmark gewählt"
 msgid "{label} · {reporting_currency} · 1 year"
 msgstr "{label} · {reporting_currency} · 1 Jahr"
 
-msgid "Enter a benchmark ticker in Risk settings. Use {ticker} for MSCI ACWI Net Return."
-msgstr "Geben Sie unter Risikoeinstellungen ein Benchmark-Symbol ein. Für den MSCI ACWI Net Return verwenden Sie {ticker}."
-
 msgid "Choose columns, benchmark and history window."
 msgstr "Spalten, Benchmark und Zeitraum wählen."
 
@@ -7907,6 +7861,12 @@ msgstr "Wählen Sie eine Position aus, um ihren Verlauf zu prüfen."
 
 msgid "Select a row to inspect or exclude that statement."
 msgstr "Wählen Sie eine Zeile aus, um die zugehörige Abrechnung zu prüfen oder auszuschließen."
+
+msgid "Select matches"
+msgstr "Treffer auswählen"
+
+msgid "Clear matches"
+msgstr "Treffer abwählen"
 
 msgid "Select all"
 msgstr "Alle auswählen"
@@ -9275,11 +9235,6 @@ msgstr ""
 "Für diese Auswahl besteht derzeit keine Allokation. Die zugehörigen Ziele werden unten "
 "angezeigt."
 
-msgid "This source provides daily history from 2000. Initial SMA values need their full warm-up window."
-msgstr ""
-"Diese Quelle liefert tägliche Verlaufsdaten ab dem Jahr 2000. Die ersten SMA-Werte benötigen "
-"ihren vollständigen Vorlaufzeitraum."
-
 msgid "Threshold"
 msgstr "Schwellenwert"
 
@@ -9718,6 +9673,42 @@ msgstr "Historisches Risiko wird neu berechnet …"
 
 msgid "Updating market prices…"
 msgstr "Marktkurse werden aktualisiert …"
+
+msgid "History cache could not be saved."
+msgstr "Die Kursdaten konnten nicht im Cache gespeichert werden."
+
+msgid "FX refresh failed. Using saved rates."
+msgstr "Aktualisierung fehlgeschlagen. Gespeicherte Wechselkurse werden verwendet."
+
+msgid "Showing saved FX rates while refreshing."
+msgstr "Während der Aktualisierung werden gespeicherte Wechselkurse angezeigt."
+
+msgid "Using saved historical FX rates."
+msgstr "Gespeicherte historische Wechselkurse werden verwendet."
+
+msgid "Using saved market prices."
+msgstr "Gespeicherte Kurse werden verwendet."
+
+msgid "Historical FX unavailable or loading. Native-currency history remains available."
+msgstr "Historische Wechselkurse sind noch nicht verfügbar. Die Kurse in Originalwährung bleiben abrufbar."
+
+msgid "Dates without historical FX are omitted."
+msgstr "Tage ohne historischen Wechselkurs sind ausgelassen."
+
+msgid "Market-price history could not be loaded. Try again later."
+msgstr "Der Kursverlauf konnte nicht geladen werden. Versuchen Sie es später erneut."
+
+msgid "Market-price history is unavailable for this instrument."
+msgstr "Für dieses Instrument ist kein Kursverlauf verfügbar."
+
+msgid "Loading market prices…"
+msgstr "Kurse werden geladen…"
+
+msgid "Showing saved market prices while refreshing."
+msgstr "Während der Aktualisierung werden gespeicherte Kurse angezeigt."
+
+msgid "Refresh failed; showing cached market prices."
+msgstr "Aktualisierung fehlgeschlagen. Gespeicherte Kurse werden angezeigt."
 
 msgid "Updating market-price history in the background…"
 msgstr "Kursverlauf wird im Hintergrund aktualisiert…"
@@ -11712,10 +11703,10 @@ msgid "Review the limits for these categories."
 msgstr "Prüfen Sie die Grenzen für diese Kategorien."
 
 msgid ""
-"Review the mixed allocation split under Rebalance → Targets → Exposure targets → Configure "
+"Review the mixed allocation split under Rebalance → Targets → Exposure mix → Configure "
 "exposure targets."
 msgstr ""
-"Prüfen Sie die gemischte Allokationsaufteilung unter Rebalancing → Ziele → Exposure-Ziele → "
+"Prüfen Sie die gemischte Allokationsaufteilung unter Rebalancing → Ziele → Exposure-Verteilung → "
 "Exposure-Ziele konfigurieren."
 
 msgid "Review the saved exposure policy under Rebalance → Targets."
@@ -11815,15 +11806,11 @@ msgstr "Keine Käufe in {category}. Es ist keine Kaufpriorität festgelegt."
 msgid "No sales in {category} because no sell priority is set."
 msgstr "Keine Verkäufe in {category}. Es ist keine Verkaufspriorität festgelegt."
 
-#, python-brace-format
-msgid "To include these trades, give one investment rank 1 under Targets → Manage categories → Allocation method → {priority}."
-msgstr "Um diese Transaktionen einzubeziehen, geben Sie einer Anlage unter Ziele → Kategorien verwalten → Allokationsmethode → {priority} Rang 1."
-
 msgid ""
-"Set the zero-budget branch under Rebalance → Targets → Exposure targets → Configure exposure "
+"Set the zero-budget branch under Rebalance → Targets → Exposure mix → Configure exposure "
 "targets → Edit whole-portfolio leaf shares."
 msgstr ""
-"Legen Sie den Zweig mit Nullbudget fest: Rebalancing → Ziele → Exposure-Ziele → Exposure-Ziele "
+"Legen Sie den Zweig mit Nullbudget fest: Rebalancing → Ziele → Exposure-Verteilung → Exposure-Ziele "
 "einrichten → Endkategorien als Anteile am Gesamtportfolio bearbeiten."
 
 msgid "Share quantities must be finite and nonnegative."
@@ -11893,10 +11880,10 @@ msgstr ""
 "Die Optimierung konnte innerhalb ihres Zeitlimits kein Optimum nachweisen. Es werden weder eine"
 " Aussage zum Minimum noch ein Handelsplan angezeigt."
 
-msgid "The saved policy targets equity only. Review it under Rebalance → Targets → Exposure targets."
+msgid "The saved policy targets equity only. Review it under Rebalance → Targets → Exposure mix."
 msgstr ""
 "Die gespeicherte Richtlinie enthält nur Ziele für Aktien. Prüfen Sie sie unter Rebalancing → "
-"Ziele → Exposure-Ziele."
+"Ziele → Exposure-Verteilung."
 
 msgid ""
 "The selected eligible targets are all zero. Set positive targets or choose Rebalance selected "
@@ -14089,6 +14076,9 @@ msgstr "Geben Sie ein Erwerbsdatum bis einschließlich zum Stichtag an."
 msgid "Market evidence unavailable. Retry or enter inputs."
 msgstr "Keine Marktdaten verfügbar. Versuchen Sie es erneut oder ergänzen Sie die Eingaben."
 
+msgid "Conflicting ECB rates. Refresh market data or enter inputs."
+msgstr "Widersprüchliche EZB-Kurse. Aktualisieren Sie die Marktdaten oder geben Sie die Werte ein."
+
 msgid "Broker / account"
 msgstr "Broker / Konto"
 
@@ -14131,8 +14121,8 @@ msgstr "Ertragsverwendung aus anderem Jahr angenommen"
 msgid "Zero payouts assumed"
 msgstr "Keine Ausschüttungen angenommen"
 
-msgid "Select a fund with a linked ticker or ISIN in Filter to refresh tax data."
-msgstr "Wählen Sie unter Filter einen Fonds mit zugeordnetem Ticker oder ISIN, um die Steuerdaten zu aktualisieren."
+msgid "Select a fund with a linked ticker or ISIN to refresh tax data."
+msgstr "Wählen Sie einen Fonds mit zugeordnetem Ticker oder ISIN, um die Steuerdaten zu aktualisieren."
 
 msgid "Refresh prices, payouts and fund policies."
 msgstr "Kurse, Ausschüttungen und Ertragsverwendung aktualisieren."
@@ -14973,3 +14963,2056 @@ msgstr "Verwenden Sie unterschiedliche Beobachtungstage innerhalb des Pfads und 
 
 msgid "Retry Eurex data"
 msgstr "Eurex-Daten erneut abrufen"
+
+msgid "Set buy priority"
+msgstr "Kaufpriorität festlegen"
+
+msgid "Set sell priority"
+msgstr "Verkaufspriorität festlegen"
+
+msgid "Edit exposure mix"
+msgstr "Exposure-Verteilung bearbeiten"
+
+msgid "Back to targets"
+msgstr "Zurück zu den Zielen"
+
+msgid "Unset"
+msgstr "Nicht festgelegt"
+
+msgid "Edit parent split"
+msgstr "Übergeordnete Aufteilung bearbeiten"
+
+msgid "Buy and sell priorities"
+msgstr "Kauf- und Verkaufsprioritäten"
+
+msgid "Flexible"
+msgstr "Flexibel"
+
+msgid "Open category"
+msgstr "Kategorie öffnen"
+
+#, python-brace-format
+msgid "Flexible · {share} of {parent}"
+msgstr "Flexibel · {share} von {parent}"
+
+#, python-brace-format
+msgid "Buy first · {name}"
+msgstr "Zuerst kaufen · {name}"
+
+#, python-brace-format
+msgid "Sell first · {name}"
+msgstr "Zuerst verkaufen · {name}"
+
+msgid "Buy priority unset"
+msgstr "Kaufpriorität offen"
+
+msgid "Sell priority unset"
+msgstr "Verkaufspriorität offen"
+
+msgid "Category settings"
+msgstr "Kategorieeinstellungen"
+
+msgid "A single investment needs no priority."
+msgstr "Bei einer einzelnen Anlage ist keine Priorität nötig."
+
+msgid "Flexible allocation keeps the category target and stops using member percentages."
+msgstr "Bei flexibler Aufteilung bleibt das Kategorieziel bestehen. Die Zielanteile der Positionen gelten dann nicht mehr."
+
+msgid "Switch to flexible"
+msgstr "Auf flexible Aufteilung umstellen"
+
+msgid "Unsaved priorities"
+msgstr "Ungespeicherte Prioritäten"
+
+msgid "Priorities saved."
+msgstr "Prioritäten gespeichert."
+
+msgid "Saving a 100% split replaces buy and sell priorities with member targets."
+msgstr "Wenn Sie die Aufteilung von 100 % speichern, ersetzen die Zielanteile der Positionen die Kauf- und Verkaufsprioritäten."
+
+msgid "Account changes saved."
+msgstr "Kontoänderungen gespeichert."
+
+msgid "Return on initial capital"
+msgstr "Rendite auf das Anfangskapital"
+
+msgid "Futures strategy"
+msgstr "Futures-Strategie"
+
+msgid "100% of parent allocation assumed for {categories} in this plan."
+msgstr "In diesem Plan entfallen jeweils 100 % der übergeordneten Kategorie auf {categories}."
+
+msgid "Missing targets in {parent} · {categories}"
+msgstr "Fehlende Ziele in {parent} · {categories}"
+
+msgid "Edit targets in {parent}"
+msgstr "Ziele in {parent} bearbeiten"
+
+msgid "Collateral policy history"
+msgstr "Historie der Sicherheitenquoten"
+
+msgid "Set a dated opening allocation to calculate returns."
+msgstr "Für die Renditeberechnung ist eine Anfangszuteilung mit Datum erforderlich."
+
+msgid "Select the first confirmed closing balance for this strategy."
+msgstr "Wählen Sie das Datum des ersten bestätigten Schlussbestands dieser Strategie."
+
+msgid "Add product"
+msgstr "Produkt hinzufügen"
+
+msgid "Choose a distinct strategy name for this account."
+msgstr "Wählen Sie für dieses Konto einen eindeutigen Strategienamen."
+
+msgid "Choose a date on or after the last capital allocation."
+msgstr "Wählen Sie das Datum der letzten Kapitalzuteilung oder ein späteres Datum."
+
+msgid "Reconcile dated allocations with the recorded principal."
+msgstr "Gleichen Sie die datierten Zuteilungen mit dem erfassten Kapital ab."
+
+msgid "Review the opening date and strategy membership."
+msgstr "Prüfen Sie das Anfangsdatum und die Strategiezuordnung."
+
+msgid "Invalid strategy planning identity."
+msgstr "Ungültige Kennung für die Strategieplanung."
+
+msgid "Select one or more distinct investments."
+msgstr "Wählen Sie eine oder mehrere unterschiedliche Anlagen aus."
+
+msgid "Single-investment strategies require journal version 9."
+msgstr "Strategien mit einer Anlage erfordern Journalversion 9."
+
+msgid "Destination start"
+msgstr "Beginn der Zielstrategie"
+
+msgid "Previous name"
+msgstr "Bisheriger Name"
+
+msgid "A new date changes the policy from that day onward. Saving the same date replaces that version. P&L / target uses the target in effect each day. See Strategy coverage for available cash, Cash & financing for cash movements and Settlement history for settlements."
+msgstr "Ab einem neuen Datum gelten die neuen Sätze. Speichern mit demselben Datum ersetzt diese Version. Für Gewinn/Verlust im Verhältnis zum Ziel gilt der jeweilige Tagessatz. Die Strategieabdeckung zeigt das verfügbare Guthaben. Geldbewegungen finden Sie unter Guthaben und Finanzierung, Abrechnungen im Abrechnungsverlauf."
+
+msgid "Confirm the strategy start in Edit strategy to calculate returns."
+msgstr "Bestätigen Sie den Strategiebeginn unter „Strategie bearbeiten“, um Renditen zu berechnen."
+
+msgid "Set strategy start"
+msgstr "Strategiebeginn festlegen"
+
+msgid "Since first trade"
+msgstr "Seit dem ersten Handel"
+
+msgid "Start with principal before the first trade, including opening-day profit, loss and fees."
+msgstr "Die Berechnung beginnt mit dem Kapital vor dem ersten Handel und berücksichtigt Gewinne, Verluste und Gebühren des ersten Tages."
+
+msgid "Latest available close"
+msgstr "Letzter verfügbarer Schlusskurs"
+
+msgid "Strategy name & funding"
+msgstr "Strategiename und Kapital"
+
+msgid "Investment name & allocation"
+msgstr "Anlagename und Kapitalzuweisung"
+
+msgid "Saved {source} index through {date}"
+msgstr "Gespeicherter Index von {source} bis {date}"
+
+msgid "Refresh failed"
+msgstr "Aktualisierung fehlgeschlagen"
+
+msgid "Only the reference chart uses these prices. Strategy returns use recorded contract prices and settlements."
+msgstr "Diese Kurse gelten nur für das Vergleichsdiagramm. Für die Strategierendite zählen erfasste Kontraktkurse und Abrechnungen."
+
+msgid "Choose a reference"
+msgstr "Referenz auswählen"
+
+msgid "Unverified comparison"
+msgstr "Ungeprüfter Vergleich"
+
+msgid "Chart series"
+msgstr "Chartreihe"
+
+msgid "Index"
+msgstr "Index"
+
+msgid "Closing prices from Yahoo Finance. Fund expenses, trading hours and tracking differences can cause returns to differ from the index. This chart has no effect on settlements, strategy returns, risk or alerts."
+msgstr "Schlusskurse von Yahoo Finance. Fondskosten, Handelszeiten und Nachbildungsabweichungen können zu unterschiedlichen Renditen führen. Dieser Chart hat keinen Einfluss auf Abrechnungen, Strategierenditen, Risiko oder Alarme."
+
+msgid "History source"
+msgstr "Kursquelle"
+
+msgid "ETF closing prices can differ from the index. The displayed averages use ETF history only."
+msgstr "ETF-Schlusskurse können vom Index abweichen. Die gezeigten Durchschnitte basieren ausschließlich auf ETF-Kursen."
+
+msgid "ETF proxy · {ticker}"
+msgstr "Vergleichs-ETF · {ticker}"
+
+msgid "ETF proxy"
+msgstr "Vergleichs-ETF"
+
+msgid "Index ETFs"
+msgstr "Index-ETFs"
+
+msgid "ETF currency"
+msgstr "ETF-Währung"
+
+msgid "Source retired"
+msgstr "Quelle eingestellt"
+
+msgid "Use {ticker} for this rule"
+msgstr "{ticker} für diese Regel verwenden"
+
+msgid "Preview only until saved. ETF alerts can differ from index alerts."
+msgstr "Bis zum Speichern gilt die Auswahl nur für die Vorschau. ETF-Alarme können von Indexalarmen abweichen."
+
+msgid "Direct index updates have ended. Alerts are paused. Edit the rule to use an ETF."
+msgstr "Die direkte Indexaktualisierung wurde eingestellt. Alarme sind ausgesetzt. Bearbeiten Sie die Regel, um einen ETF zu verwenden."
+
+msgid "Index ETFs use exchange prices of funds tracking broad equity benchmarks. Choose a portfolio asset or enter another ticker to monitor it directly."
+msgstr "Index-ETFs verwenden Börsenkurse von Fonds auf breite Aktienindizes. Zur direkten Überwachung wählen Sie einen Portfoliowert oder geben ein anderes Symbol ein."
+
+msgid "Trading currency of the ETF. Portfolio currency does not affect this rule."
+msgstr "Handelswährung des ETF. Die Portfoliowährung hat keinen Einfluss auf diese Regel."
+
+msgid "Daily and month-end decisions use completed closes. Index ETFs use completed closes only."
+msgstr "Tages- und Monatsendprüfungen verwenden abgeschlossene Schlusskurse. Bei Index-ETFs stehen nur abgeschlossene Schlusskurse zur Verfügung."
+
+msgid "Enter a benchmark ticker in Risk settings. Use {ticker} for the MSCI ACWI ETF."
+msgstr "Geben Sie unter Risikoeinstellungen ein Benchmark-Symbol ein. Für den MSCI ACWI ETF verwenden Sie {ticker}."
+
+msgid "IUSQ.DE tracks MSCI ACWI. Enter another ticker to change the comparison without adding a holding."
+msgstr "IUSQ.DE bildet den MSCI ACWI ab. Mit einem anderen Symbol ändern Sie den Vergleich, ohne eine Position hinzuzufügen."
+
+msgid "MSCI ACWI · ETF proxy · Adjusted prices in {reporting_currency}"
+msgstr "MSCI ACWI · Vergleichs-ETF · Bereinigte Kurse in {reporting_currency}"
+
+msgid "Browse starts with an MSCI World ETF in EUR and a 200-session SMA. The threshold is blank: prices and SMA are visible, but no rule or alert exists. This tour uses invented history."
+msgstr "Die Vorschau startet mit einem MSCI World ETF in EUR und einem Durchschnitt über 200 Handelstage. Bei leerem Schwellenwert sehen Sie Kurs und Durchschnitt ohne Regel oder Alarm. Die Tour verwendet erfundene Kursdaten."
+
+msgid "open"
+msgstr "Eröffnen"
+
+msgid "close"
+msgstr "Schließen"
+
+msgid "expire"
+msgstr "Verfallen"
+
+msgid "assign"
+msgstr "Zuteilen"
+
+msgid "exercise"
+msgstr "Ausüben"
+
+msgid "settle"
+msgstr "Abrechnen"
+
+msgid "reverse"
+msgstr "Umkehren"
+
+msgid "Option-derived"
+msgstr "Aus Optionen"
+
+msgid "Allocate capital to calculate funded returns."
+msgstr "Kapital für die Renditeberechnung zuordnen."
+
+msgid "Missing funding FX."
+msgstr "Wechselkurs für Kapitalzuordnung fehlt."
+
+msgid "Missing execution FX."
+msgstr "Wechselkurs für Ausführung fehlt."
+
+msgid "Negative strategy equity."
+msgstr "Negatives Strategieeigenkapital."
+
+msgid "Portfolio changed. Review the transaction again."
+msgstr "Portfolio geändert. Transaktion erneut prüfen."
+
+msgid "Strategies"
+msgstr "Strategien"
+
+msgid "Add option"
+msgstr "Option hinzufügen"
+
+msgid "Simulate"
+msgstr "Simulieren"
+
+msgid "No option trades yet."
+msgstr "Noch keine Optionsgeschäfte."
+
+msgid "Return on opening debit"
+msgstr "Rendite auf Anfangsbelastung"
+
+msgid "Legs & payoff"
+msgstr "Beine und Auszahlung"
+
+msgid "Prices & Greeks"
+msgstr "Kurse und Greeks"
+
+msgid "Adjust"
+msgstr "Anpassen"
+
+msgid "Roll"
+msgstr "Rollen"
+
+msgid "Resolve"
+msgstr "Abwickeln"
+
+msgid "Correct"
+msgstr "Korrigieren"
+
+msgid "Post cash"
+msgstr "Zahlung buchen"
+
+msgid "Strategy details"
+msgstr "Strategiedetails"
+
+msgid "Find expiries"
+msgstr "Verfallstage suchen"
+
+msgid "Choose an underlying first"
+msgstr "Zuerst einen Basiswert wählen"
+
+msgid "Choose an expiry first"
+msgstr "Zuerst einen Verfallstag wählen"
+
+msgid "Search results"
+msgstr "Suchergebnisse"
+
+msgid "For a contract symbol, choose Option above and search for the underlying ticker."
+msgstr "Für ein Optionssymbol wählen Sie oben Option und suchen nach dem Ticker des Basiswerts."
+
+msgid "No matching investments. Try another name, ticker or ISIN."
+msgstr "Keine passenden Anlagen. Versuchen Sie einen anderen Namen, Ticker oder eine andere ISIN."
+
+msgid "Find an investment"
+msgstr "Anlage suchen"
+
+msgid "Name, ticker or ISIN…"
+msgstr "Name, Ticker oder ISIN…"
+
+msgid "Searching…"
+msgstr "Suche läuft…"
+
+msgid "Other price sources"
+msgstr "Weitere Kursquellen"
+
+msgid "on"
+msgstr "an"
+
+msgid "No other listed expiry is available."
+msgstr "Kein weiterer gelisteter Verfallstag verfügbar."
+
+msgid "Change expiry"
+msgstr "Verfallstag ändern"
+
+msgid "Expiry year"
+msgstr "Verfallsjahr"
+
+msgid "Calendar / diagonal"
+msgstr "Kalender- / Diagonalspread"
+
+msgid "Select a different expiry for the second leg."
+msgstr "Wählen Sie für das zweite Bein einen anderen Verfallstag."
+
+msgid "Search by the underlying ticker, then select the expiry and strike."
+msgstr "Suchen Sie nach dem Ticker des Basiswerts und wählen Sie Verfallstag und Basispreis."
+
+msgid "Price source"
+msgstr "Kursquelle"
+
+msgid "Calendar days from today in New York. 0DTE means the contract expires today."
+msgstr "Kalendertage ab dem heutigen Datum in New York. 0DTE bedeutet, dass der Kontrakt heute verfällt."
+
+msgid "Listed expiry"
+msgstr "Gelisteter Verfall"
+
+msgid "Load strikes"
+msgstr "Basispreise laden"
+
+msgid "Add leg"
+msgstr "Bein hinzufügen"
+
+msgid "Remove leg {number}"
+msgstr "Bein {number} entfernen"
+
+msgid "Templates"
+msgstr "Vorlagen"
+
+msgid "Leg template"
+msgstr "Vorlage für Optionsbeine"
+
+msgid "Direction"
+msgstr "Richtung"
+
+msgid "Bull"
+msgstr "Bull"
+
+msgid "Bear"
+msgstr "Bear"
+
+msgid "Buy 1, sell 2"
+msgstr "1 kaufen, 2 verkaufen"
+
+msgid "Sell 1, buy 2"
+msgstr "1 verkaufen, 2 kaufen"
+
+msgid "Earlier expiry"
+msgstr "Früherer Verfall"
+
+msgid "Later expiry"
+msgstr "Späterer Verfall"
+
+msgid "Choose the first expiry"
+msgstr "Zuerst den ersten Verfallstag wählen"
+
+msgid "Replace legs"
+msgstr "Beine ersetzen"
+
+msgid "Vertical spread"
+msgstr "Vertikaler Spread"
+
+msgid "Butterfly"
+msgstr "Butterfly"
+
+msgid "Condor"
+msgstr "Condor"
+
+msgid "Iron butterfly"
+msgstr "Iron Butterfly"
+
+msgid "Iron condor"
+msgstr "Iron Condor"
+
+msgid "Ratio spread"
+msgstr "Ratio-Spread"
+
+msgid "Straddle"
+msgstr "Straddle"
+
+msgid "Strangle"
+msgstr "Strangle"
+
+msgid "Two expiries. Use the same strike for a calendar or different strikes for a diagonal."
+msgstr "Zwei Verfallstage. Beim Kalender-Spread gilt derselbe Basispreis, beim Diagonalspread gelten unterschiedliche Basispreise."
+
+msgid "Strikes run from low to high. Matching letters share a strike."
+msgstr "Basispreise von niedrig nach hoch. Gleiche Buchstaben stehen für denselben Basispreis."
+
+msgid "Enter ticker"
+msgstr "Ticker eingeben"
+
+msgid "Underlying"
+msgstr "Basiswert"
+
+msgid "Listing ticker"
+msgstr "Börsenticker"
+
+msgid "Select the exact holding."
+msgstr "Bitte den genauen Bestand auswählen."
+
+msgid "Check the underlying identity."
+msgstr "Identität des Basiswerts prüfen."
+
+msgid "Listed US contracts"
+msgstr "Börsengehandelte US-Kontrakte"
+
+msgid "Contract entry"
+msgstr "Kontrakterfassung"
+
+msgid "Change underlying"
+msgstr "Basiswert ändern"
+
+msgid "Held underlying"
+msgstr "Basiswert im Bestand"
+
+msgid "Look up US contracts"
+msgstr "US-Kontrakte suchen"
+
+msgid "No matching listings."
+msgstr "Keine passenden Börsennotierungen."
+
+msgid "Expiration"
+msgstr "Verfallstag"
+
+msgid "Contract terms · standard 100"
+msgstr "Kontraktbedingungen · Standard 100"
+
+msgid "Units per contract"
+msgstr "Einheiten je Kontrakt"
+
+msgid "Exercise"
+msgstr "Ausübung"
+
+msgid "American"
+msgstr "Amerikanisch"
+
+msgid "European"
+msgstr "Europäisch"
+
+msgid "Settlement"
+msgstr "Abwicklung"
+
+msgid "Delivery"
+msgstr "Lieferung"
+
+msgid "Different maturities"
+msgstr "Unterschiedliche Laufzeiten"
+
+msgid "Buy + / sell − · premium per unit"
+msgstr "Kauf + / Verkauf − · Prämie je Einheit"
+
+msgid "Right"
+msgstr "Typ"
+
+msgid "No matching standard contracts."
+msgstr "Keine passenden Standardkontrakte."
+
+msgid "Strike"
+msgstr "Basispreis"
+
+msgid "Premium"
+msgstr "Prämie"
+
+msgid "New broker account"
+msgstr "Neues Depot"
+
+msgid "Premium currency"
+msgstr "Prämienwährung"
+
+msgid "Cash opening date"
+msgstr "Datum des Anfangsbestands"
+
+msgid "Actual opening cash"
+msgstr "Tatsächlicher Anfangssaldo"
+
+msgid "Use cash already held at this broker. Avoid duplicating an existing balance."
+msgstr "Vorhandenes Guthaben beim Broker angeben. Bestehende Salden nicht doppelt erfassen."
+
+msgid "Allocate existing cash for returns (optional)"
+msgstr "Guthaben für Renditen zuordnen (optional)"
+
+msgid "Confirm the opening cash before trading."
+msgstr "Anfangssaldo vor dem Handel bestätigen."
+
+msgid "Signed change"
+msgstr "Änderung mit Vorzeichen"
+
+msgid "Fill price"
+msgstr "Ausführungspreis"
+
+msgid "Use Adjust to add or reverse."
+msgstr "Zum Erhöhen oder Umkehren Anpassen wählen."
+
+msgid "**Review changes**"
+msgstr "**Änderungen prüfen**"
+
+msgid "Net cash"
+msgstr "Nettozahlung"
+
+msgid "Share delivery"
+msgstr "Aktienlieferung"
+
+msgid "Posted cash"
+msgstr "Gebuchtes Guthaben"
+
+msgid "Pending cash"
+msgstr "Ausstehende Zahlungen"
+
+msgid "Allocated capital"
+msgstr "Zugeordnetes Kapital"
+
+msgid "Holdings changed. Review again."
+msgstr "Bestände geändert. Erneut prüfen."
+
+msgid "Expired worthless"
+msgstr "Wertlos verfallen"
+
+msgid "Exercise / assignment"
+msgstr "Ausübung / Zuteilung"
+
+msgid "Cash settlement"
+msgstr "Barausgleich"
+
+msgid "Confirmed outcome"
+msgstr "Bestätigtes Ergebnis"
+
+msgid "Share transfer price"
+msgstr "Übertragungspreis der Aktie"
+
+msgid "Notice date"
+msgstr "Mitteilungsdatum"
+
+msgid "Confirmed simultaneous cover at this price"
+msgstr "Gleichzeitige Deckung zu diesem Preis bestätigt"
+
+msgid "Add the underlying holding first. Use zero shares if opening it through delivery."
+msgstr "Zuerst den Basiswert anlegen. Bei Eröffnung durch Lieferung null Stück angeben."
+
+msgid "Delivery holding"
+msgstr "Lieferbestand"
+
+msgid "New delivery"
+msgstr "Neue Lieferung"
+
+msgid "Link existing trade"
+msgstr "Vorhandenen Handel verknüpfen"
+
+msgid "Shares confirmed on"
+msgstr "Bestand bestätigt am"
+
+msgid "Review transaction"
+msgstr "Transaktion prüfen"
+
+msgid "Settlement per unit"
+msgstr "Abrechnung je Einheit"
+
+msgid "Correct execution"
+msgstr "Ausführung korrigieren"
+
+msgid "Net premium"
+msgstr "Nettoprämie"
+
+msgid "Allocate + / release −"
+msgstr "Zuordnen + / freigeben −"
+
+msgid "Review allocation"
+msgstr "Zuordnung prüfen"
+
+msgid "Confirm posting"
+msgstr "Buchung bestätigen"
+
+msgid "Broker trade ID"
+msgstr "Handels-ID des Brokers"
+
+msgid "Settlement date and reference"
+msgstr "Valuta und Referenz"
+
+msgid "Deferred cash date"
+msgstr "Späteres Zahlungsdatum"
+
+msgid "Broker reference"
+msgstr "Brokerreferenz"
+
+msgid "One net premium for all legs"
+msgstr "Eine Nettoprämie für alle Beine"
+
+msgid "Credit + / debit − before charges"
+msgstr "Gutschrift + / Belastung − vor Kosten"
+
+msgid "Add new legs"
+msgstr "Neue Beine hinzufügen"
+
+msgid "Enter complete terms, quantities and actual premiums."
+msgstr "Bedingungen, Mengen und tatsächliche Prämien vollständig eingeben."
+
+msgid "Select a leg to close."
+msgstr "Ein zu schließendes Bein wählen."
+
+msgid "Unlimited"
+msgstr "Unbegrenzt"
+
+msgid "Effective shares"
+msgstr "Effektive Stücke"
+
+msgid "Confirm the outcome of expired legs."
+msgstr "Ergebnis abgelaufener Beine bestätigen."
+
+msgid "A single payoff requires one underlying and maturity."
+msgstr "Ein Auszahlungsprofil erfordert einen Basiswert und Verfallstag."
+
+msgid "Max profit"
+msgstr "Maximaler Gewinn"
+
+msgid "Max loss"
+msgstr "Maximaler Verlust"
+
+msgid "Break-even"
+msgstr "Gewinnschwelle"
+
+msgid "Underlying at expiry"
+msgstr "Basiswert bei Verfall"
+
+msgid "Days left"
+msgstr "Resttage"
+
+msgid "Notional"
+msgstr "Nominalwert"
+
+msgid "Intrinsic / unit"
+msgstr "Innerer Wert je Einheit"
+
+msgid "Extrinsic / unit"
+msgstr "Zeitwert je Einheit"
+
+msgid "Rate"
+msgstr "Zins"
+
+msgid "Dividend yield"
+msgstr "Dividendenrendite"
+
+msgid "Assumptions"
+msgstr "Annahmen"
+
+msgid "Moneyness"
+msgstr "Geldnähe"
+
+msgid "Bid–ask spread"
+msgstr "Geld-Brief-Spanne"
+
+msgid "Signed totals. Delta in shares, gamma per price unit, theta per day, vega and rho per percentage point. Mixed dates are indicative."
+msgstr "Summen mit Vorzeichen. Delta in Stück, Gamma je Preiseinheit, Theta je Tag, Vega und Rho je Prozentpunkt. Unterschiedliche Stichtage sind indikativ."
+
+msgid "Performance period"
+msgstr "Renditezeitraum"
+
+msgid "Funded equity"
+msgstr "Strategiewert mit Guthaben"
+
+msgid "Lifetime contribution"
+msgstr "Gesamtbeitrag"
+
+msgid "Cumulative gain"
+msgstr "Kumulierter Gewinn"
+
+msgid "Daily closes and coverage"
+msgstr "Tagesschluss und Abdeckung"
+
+msgid "Current mark"
+msgstr "Aktuelle Bewertung"
+
+msgid "Daily close"
+msgstr "Tagesschluss"
+
+msgid "Confirm expiry or enter a historical close."
+msgstr "Verfall bestätigen oder historischen Schlusskurs eingeben."
+
+msgid "Long unit delta"
+msgstr "Delta je Long-Einheit"
+
+msgid "Estimate Greeks"
+msgstr "Greeks schätzen"
+
+msgid "Annual rate (%)"
+msgstr "Jahreszins (%)"
+
+msgid "Dividend yield (%)"
+msgstr "Dividendenrendite (%)"
+
+msgid "Save quote"
+msgstr "Kurs speichern"
+
+msgid "Enter a premium or delta."
+msgstr "Prämie oder Delta eingeben."
+
+msgid "Option closes"
+msgstr "Optionsschlusskurse"
+
+msgid "Closing premium"
+msgstr "Schlussprämie"
+
+msgid "Confirm closes and corrections"
+msgstr "Schlusskurse und Korrekturen bestätigen"
+
+msgid "Hypothetical purchase from cash. Other holdings stay fixed. Nothing is saved."
+msgstr "Hypothetischer Kauf aus Guthaben. Andere Positionen bleiben konstant. Es wird nichts gespeichert."
+
+msgid "New scenario"
+msgstr "Neues Szenario"
+
+msgid "Copy open legs"
+msgstr "Offene Beine kopieren"
+
+msgid "Entry debit + / credit −"
+msgstr "Einstieg Belastung + / Gutschrift −"
+
+msgid "Select unexpired contracts."
+msgstr "Nicht verfallene Kontrakte wählen."
+
+msgid "Starting spot"
+msgstr "Anfangskurs"
+
+msgid "Scenario spot"
+msgstr "Szenariokurs"
+
+msgid "Scenario date"
+msgstr "Szenariodatum"
+
+msgid "Portfolio comparison requires complete exposure in the scenario currency."
+msgstr "Depotvergleich erfordert vollständige Exposition in der Szenariowährung."
+
+msgid "ATM call"
+msgstr "Call am Geld"
+
+msgid "Debit"
+msgstr "Belastung"
+
+msgid "Underlying / equity"
+msgstr "Basiswert / Eigenkapital"
+
+msgid "Gross leverage"
+msgstr "Bruttohebel"
+
+msgid "Model estimate"
+msgstr "Modellschätzung"
+
+msgid "At first expiry"
+msgstr "Bei erstem Verfall"
+
+msgid "Expiration payoff"
+msgstr "Auszahlung bei Verfall"
+
+msgid "Capital"
+msgstr "Kapital"
+
+msgid "Closed"
+msgstr "Geschlossen"
+
+msgid "Realized"
+msgstr "Realisiert"
+
+msgid "Unrealized"
+msgstr "Unrealisiert"
+
+msgid "Option strategies"
+msgstr "Optionsstrategien"
+
+msgid "Option"
+msgstr "Option"
+
+msgid "Check the trade direction."
+msgstr "Handelsrichtung prüfen."
+
+msgid "Use daily closes for earlier dates."
+msgstr "Für frühere Daten Schlusskurse verwenden."
+
+msgid "Spot"
+msgstr "Kassakurs"
+
+msgid "IV (%)"
+msgstr "IV (%)"
+
+msgid "Missing share transfer price."
+msgstr "Übertragungspreis der Aktie fehlt."
+
+msgid "No individual fill allocation."
+msgstr "Keine Zuordnung einzelner Ausführungen."
+
+msgid "Capital belongs to the whole strategy."
+msgstr "Kapital ist der gesamten Strategie zugeordnet."
+
+msgid "Latest mark used for the current endpoint."
+msgstr "Letzte Bewertung für den aktuellen Endwert verwendet."
+
+msgid "Broker Greeks per long unit"
+msgstr "Greeks des Brokers je Long-Einheit"
+
+msgid "Theta per day. Vega and rho per percentage point."
+msgstr "Theta pro Tag. Vega und Rho je Prozentpunkt."
+
+msgid "New deliverable revision"
+msgstr "Neue Version der Lieferbedingungen"
+
+msgid "Replace terms"
+msgstr "Bedingungen ersetzen"
+
+msgid "replace_out"
+msgstr "Ausbuchung"
+
+msgid "replace_in"
+msgstr "Einbuchung"
+
+msgid "Supply individual fill prices"
+msgstr "Einzelne Ausführungspreise ergänzen"
+
+msgid "Individual prices and charges must reconcile to recorded cash."
+msgstr "Einzelpreise und Kosten müssen mit der erfassten Zahlung übereinstimmen."
+
+msgid "A call, put or combination of option contracts on one underlying."
+msgstr "Ein Call, ein Put oder mehrere Optionskontrakte auf denselben Basiswert."
+
+msgid "{symbol} · {count} legs"
+msgstr "{symbol} · {count} Beine"
+
+msgid "Credit"
+msgstr "Gutschrift"
+
+msgid "Continue to trade details"
+msgstr "Weiter zu den Handelsdetails"
+
+msgid "Choose an underlying, quantity and strike for each contract."
+msgstr "Wählen Sie einen Basiswert und geben Sie je Kontrakt Anzahl und Basispreis an."
+
+msgid "Each leg needs a different contract. Combine repeated quantities in one leg."
+msgstr "Jedes Bein benötigt einen anderen Kontrakt. Fassen Sie gleiche Kontrakte in einem Bein zusammen."
+
+msgid "Payment"
+msgstr "Zahlung"
+
+msgid "Premium entry"
+msgstr "Prämieneingabe"
+
+msgid "Per leg"
+msgstr "Je Bein"
+
+msgid "Optional"
+msgstr "Optional"
+
+msgid "Capital for returns"
+msgstr "Kapital für Renditeberechnung"
+
+msgid "Deferred cash date (optional)"
+msgstr "Späteres Zahlungsdatum (optional)"
+
+msgid "Posted cash before"
+msgstr "Gebuchter Saldo vorher"
+
+msgid "Posted cash after"
+msgstr "Gebuchter Saldo nachher"
+
+msgid "Position name"
+msgstr "Positionsname"
+
+msgid "Edit contracts"
+msgstr "Kontrakte bearbeiten"
+
+msgid "Enter the premium from your trade confirmation."
+msgstr "Geben Sie die Prämie aus Ihrer Abrechnung ein."
+
+msgid "units"
+msgstr "Einheiten"
+
+msgid "Total for all contracts before fees and taxes."
+msgstr "Gesamtbetrag für alle Kontrakte vor Gebühren und Steuern."
+
+msgid "Trade details"
+msgstr "Handelsdetails"
+
+msgid "Uses existing cash for performance tracking only."
+msgstr "Ordnet vorhandenes Guthaben nur für die Renditeberechnung zu."
+
+msgid "Enter the broker account name."
+msgstr "Geben Sie den Namen des Depots ein."
+
+msgid "Actual fill per unit, before fees and taxes."
+msgstr "Tatsächlicher Ausführungspreis je Einheit vor Gebühren und Steuern."
+
+msgid "Total premium"
+msgstr "Gesamtprämie"
+
+msgid "Premium per unit"
+msgstr "Prämie je Einheit"
+
+msgid "Edit trade"
+msgstr "Geschäft bearbeiten"
+
+msgid "Call or put"
+msgstr "Call oder Put"
+
+msgid "Side"
+msgstr "Richtung"
+
+msgid "Call"
+msgstr "Call"
+
+msgid "Put"
+msgstr "Put"
+
+msgid "Resume option"
+msgstr "Option weiter bearbeiten"
+
+msgid "Finish or discard the draft in Positions first."
+msgstr "Schließen Sie unter Positionen zuerst den Entwurf ab oder verwerfen Sie ihn."
+
+msgid "Retry lookup"
+msgstr "Suche wiederholen"
+
+msgid "Account / broker (optional)"
+msgstr "Konto / Broker (optional)"
+
+msgid "Category (optional)"
+msgstr "Kategorie (optional)"
+
+msgid "Portfolio / sleeve (optional)"
+msgstr "Portfolio / Teilportfolio (optional)"
+
+msgid "Ticker (optional)"
+msgstr "Ticker (optional)"
+
+msgid "Position name (optional)"
+msgstr "Positionsname (optional)"
+
+msgid "Strategy name (optional)"
+msgstr "Strategiename (optional)"
+
+msgid "{label} (optional)"
+msgstr "{label} (optional)"
+
+msgid "Edit details"
+msgstr "Details bearbeiten"
+
+msgid "Search by product code or name"
+msgstr "Nach Produktcode oder Name suchen"
+
+msgid "Price tick"
+msgstr "Kleinste Preisänderung"
+
+msgid "Choose an account"
+msgstr "Konto auswählen"
+
+msgid "{currency} {multiplier} per point"
+msgstr "{multiplier} {currency} je Punkt"
+
+msgid "Review changes"
+msgstr "Änderungen prüfen"
+
+msgid "Choose a product first"
+msgstr "Zuerst ein Produkt auswählen"
+
+msgid "Separate holdings within an account. Use categories for allocation targets."
+msgstr "Bestände innerhalb eines Kontos trennen. Verwenden Sie für Zielgewichte Kategorien."
+
+msgid "Choose a holding or a new account"
+msgstr "Position oder neues Konto wählen"
+
+msgid "New purchase records a dated trade with a unit price and fees. Balance on a date records the total units you held on a date without recording a purchase. Its buy-in is optional."
+msgstr "Ein Neukauf erfasst Datum, Stückpreis und Gebühren. Bestand zum Stichtag erfasst die gesamte Stückzahl an einem Datum ohne Kaufbuchung. Die Einstandskosten sind optional."
+
+msgid "Saved physical asset"
+msgstr "Gespeicherter Sachwert"
+
+msgid "New physical asset"
+msgstr "Neuer Sachwert"
+
+msgid "New account / holding"
+msgstr "Neues Konto / neue Position"
+
+msgid "Balance on a date"
+msgstr "Bestand zum Stichtag"
+
+msgid "This balance has no date. Review the trade before changing the balance."
+msgstr "Für diesen Bestand fehlt der Stichtag. Prüfen Sie die Transaktion vor der Bestandsänderung."
+
+msgid "This trade may already be included in the balance. Review it before applying."
+msgstr "Diese Transaktion kann bereits im Bestand enthalten sein. Prüfen Sie sie vor der Übernahme."
+
+msgid "Check the saved instrument for this ticker. Search by its saved name or ISIN."
+msgstr "Prüfen Sie die gespeicherte Anlage zu diesem Ticker. Suchen Sie nach dem gespeicherten Namen oder der ISIN."
+
+msgid "Enter without purchase history"
+msgstr "Ohne Kaufhistorie erfassen"
+
+msgid "Enter a purchase"
+msgstr "Kauf erfassen"
+
+msgid "Use the total units you hold if you cannot reconstruct the purchases."
+msgstr "Geben Sie die gesamte Stückzahl an, wenn die einzelnen Käufe unbekannt sind."
+
+msgid "Record the original trade date, quantity, price and fees."
+msgstr "Erfassen Sie das ursprüngliche Handelsdatum, die Stückzahl, den Preis und die Gebühren."
+
+msgid "2 of 2 · Use the original trade date to include earlier performance."
+msgstr "2 von 2 · Geben Sie für die historische Rendite das ursprüngliche Handelsdatum ein."
+
+msgid "Import transaction CSV"
+msgstr "Transaktionen aus CSV importieren"
+
+msgid "Not tracked"
+msgstr "Nicht erfasst"
+
+msgid "Leave cash untracked to record payments and proceeds without changing a balance."
+msgstr "Wählen Sie „Nicht erfasst“, um Zahlungen und Erlöse ohne Änderung eines Kontostands zu buchen."
+
+msgid "Broker reference (optional)"
+msgstr "Broker-Referenz (optional)"
+
+msgid "A net credit does not establish invested capital."
+msgstr "Eine Nettogutschrift bildet keine Renditebasis."
+
+msgid "Choose a settlement date after the trade date."
+msgstr "Wählen Sie ein Abrechnungsdatum nach dem Handelstag."
+
+msgid "Open contracts only. A net premium may have no individual fill prices."
+msgstr "Nur offene Kontrakte. Bei einer Nettoprämie können die Einzelpreise fehlen."
+
+msgid "Strategy gain includes all trades and charges. Return uses the opening debit."
+msgstr "Der Strategiegewinn umfasst alle Geschäfte und Kosten. Die Rendite bezieht sich auf die Anfangsbelastung."
+
+msgid "Missing option price or current exchange rate."
+msgstr "Optionspreis oder aktueller Wechselkurs fehlt."
+
+msgid "Strategy gain includes all trades. A percentage requires a single opening debit."
+msgstr "Der Strategiegewinn umfasst alle Geschäfte. Die Rendite erfordert eine einzelne Anfangsbelastung."
+
+msgid "Estimated TWR uses recorded option premiums where closing prices were missing."
+msgstr "Für die geschätzte TWR werden bei fehlenden Schlusskursen die erfassten Optionsprämien verwendet."
+
+msgid "Opening debit"
+msgstr "Anfangsbelastung"
+
+msgid "Greeks"
+msgstr "Griechen"
+
+msgid "A history chart needs at least two dated position values."
+msgstr "Für den Verlauf werden mindestens zwei Positionswerte mit Datum benötigt."
+
+msgid "Gaps indicate missing prices or exchange rates."
+msgstr "Lücken zeigen fehlende Kurse oder Wechselkurse an."
+
+msgid "Contract price history is unavailable in the required currency."
+msgstr "Für die benötigte Währung fehlen historische Kontraktpreise."
+
+msgid "No matching closing dates for the selected contracts."
+msgstr "Für die ausgewählten Kontrakte gibt es keine gemeinsamen Schlusskurse."
+
+msgid "Premium per unit at the current leg ratio. Only dates with a close for every leg are shown."
+msgstr "Prämie je Einheit im aktuellen Kontraktverhältnis. Angezeigt werden nur Tage mit Schlusskursen für alle Beine."
+
+msgid "Showing saved contract prices."
+msgstr "Gespeicherte Kontraktpreise werden angezeigt."
+
+msgid "Loading market prices…"
+msgstr "Marktpreise werden geladen…"
+
+msgid "Charts"
+msgstr "Diagramme"
+
+msgid "Payoff"
+msgstr "Auszahlung"
+
+msgid "Choose an available chart."
+msgstr "Wählen Sie ein verfügbares Diagramm."
+
+msgid "Shares per price unit"
+msgstr "Aktien je Kurseinheit"
+
+msgid "Per day"
+msgstr "Pro Tag"
+
+msgid "Per volatility point"
+msgstr "Je Volatilitätspunkt"
+
+msgid "Per rate point"
+msgstr "Je Zinspunkt"
+
+msgid "Equivalent shares for a small move in the underlying."
+msgstr "Entsprechende Aktienanzahl bei einer kleinen Kursbewegung des Basiswerts."
+
+msgid "Estimated value change after one calendar day, all else equal."
+msgstr "Geschätzte Wertänderung nach einem Kalendertag bei sonst gleichen Bedingungen."
+
+msgid "Per point"
+msgstr "Pro Punkt"
+
+msgid "Estimated value change if implied volatility rises by one percentage point."
+msgstr "Geschätzte Wertänderung bei einem Anstieg der impliziten Volatilität um einen Prozentpunkt."
+
+msgid "{value:+,.4f}"
+msgstr "{value:+,.4f}"
+
+msgid "Implied volatility"
+msgstr "Implizite Volatilität"
+
+msgid "Mixed quote dates"
+msgstr "Unterschiedliche Kursdaten"
+
+msgid "No position values or invested capital available for this period."
+msgstr "Für diesen Zeitraum sind weder Positionswerte noch investiertes Kapital verfügbar."
+
+msgid "No editable executions."
+msgstr "Keine bearbeitbaren Ausführungen."
+
+msgid "Gamma measures the change in delta for a one-unit price rise. Rho estimates the value change for a one percentage point rise in rates. Signs include long and short quantities."
+msgstr "Gamma zeigt die Änderung des Deltas bei einem Kursanstieg um eine Einheit. Rho schätzt die Wertänderung bei einem Zinsanstieg um einen Prozentpunkt. Die Vorzeichen berücksichtigen Long- und Short-Positionen."
+
+msgid "Before entry · hypothetical"
+msgstr "Vor Einstieg · hypothetisch"
+
+msgid "Entry"
+msgstr "Einstieg"
+
+msgid "No matching contract closes and exchange rates before entry in this period."
+msgstr "Für diesen Zeitraum liegen vor dem Einstieg keine passenden Kontraktschlusskurse und Wechselkurse vor."
+
+msgid "Dates without historical FX are omitted."
+msgstr "Tage ohne historischen Wechselkurs werden ausgelassen."
+
+msgid "Correct this entry and review the effect on later transactions."
+msgstr "Korrigieren Sie diesen Eintrag und prüfen Sie die Auswirkungen auf spätere Buchungen."
+
+msgid "Replace the saved opening with the selected history"
+msgstr "Gespeicherten Anfangsbestand durch die ausgewählten Buchungen ersetzen"
+
+msgid "Zero holdings before the first transaction"
+msgstr "Kein Bestand vor der ersten Buchung"
+
+msgid "Replace the opening for {name} on {date}"
+msgstr "Anfangsbestand für {name} vom {date} ersetzen"
+
+msgid "Saved opening excluded from reconstructed history."
+msgstr "Der gespeicherte Anfangsbestand ist im rekonstruierten Verlauf ausgeschlossen."
+
+msgid "Leave blank for undated holdings without performance history."
+msgstr "Ohne Stichtag bleibt der Bestand ohne Renditeverlauf."
+
+msgid "Only changed rows are saved. A later balance restarts performance and replaces the remaining lots. Cash stays unchanged."
+msgstr "Nur geänderte Zeilen werden gespeichert. Ein späterer Bestand beginnt einen neuen Zeitraum und ersetzt die verbleibenden Lose. Der Kontostand bleibt unverändert."
+
+msgid "History or holdings changed. Reload and review again."
+msgstr "Verlauf oder Bestände wurden geändert. Laden Sie die Daten neu und prüfen Sie sie erneut."
+
+msgid "Manage linked balances in Cash & financing."
+msgstr "Verknüpfte Kontostände verwalten Sie unter Guthaben & Finanzierung."
+
+msgid "Review dated holdings"
+msgstr "Bestände mit Stichtag prüfen"
+
+msgid "Confirm the closing quantities and dates. Earlier returns remain unknown. No payment is recorded."
+msgstr "Bestätigen Sie Tagesendbestände und Stichtage. Frühere Renditen bleiben unbekannt. Es wird keine Zahlung gebucht."
+
+msgid "Apply selected openings"
+msgstr "Ausgewählte Anfangsbestände übernehmen"
+
+msgid "Performance starts at the closing value on the holding date. Earlier returns are unknown."
+msgstr "Die Wertentwicklung beginnt mit dem Schlusswert am Stichtag. Frühere Renditen sind unbekannt."
+
+msgid "Applied history"
+msgstr "Aktiver Verlauf"
+
+msgid "Review in Transactions"
+msgstr "Unter Transaktionen prüfen"
+
+msgid "Undated holding"
+msgstr "Bestand ohne Stichtag"
+
+msgid "Verify replacement date"
+msgstr "Stichtag der Ersetzung prüfen"
+
+msgid "Verify holding date"
+msgstr "Stichtag prüfen"
+
+msgid "Dated holding"
+msgstr "Bestand mit Stichtag"
+
+msgid "Confirmed holding"
+msgstr "Bestätigter Bestand"
+
+msgid "The holding date precedes a recorded cost. Check the starting balance."
+msgstr "Der Stichtag liegt vor einem erfassten Kauf. Prüfen Sie den Anfangsbestand."
+
+msgid "Choose a date after the latest activity. Edit the original entry in Transactions to correct it."
+msgstr "Wählen Sie einen Stichtag nach der letzten Buchung. Korrigieren Sie den ursprünglichen Eintrag unter Transaktionen."
+
+msgid "Enter the confirmation date for the replacement balance."
+msgstr "Geben Sie den Stichtag des neuen Bestands ein."
+
+msgid "Enter the currency for the acquisition cost."
+msgstr "Geben Sie die Währung der Anschaffungskosten ein."
+
+msgid "Review replacement of the saved opening or exclude overlapping transactions."
+msgstr "Prüfen Sie die Ersetzung des Anfangsbestands oder schließen Sie bereits enthaltene Buchungen aus."
+
+msgid "Review the existing starting balance in Transactions."
+msgstr "Prüfen Sie den vorhandenen Anfangsbestand unter Transaktionen."
+
+msgid "Review the holding date and any pending transactions before conversion."
+msgstr "Prüfen Sie vor der Übernahme den Stichtag und die ausstehenden Buchungen."
+
+msgid "The selected holding no longer matches its history."
+msgstr "Die ausgewählte Position passt nicht mehr zu ihrem Verlauf."
+
+msgid "Confirm a dated security holding before starting history."
+msgstr "Bestätigen Sie den Bestand zum Stichtag, bevor der Verlauf beginnt."
+
+msgid "Choose an existing security holding."
+msgstr "Wählen Sie eine vorhandene Anlageposition."
+
+msgid "Applied history with pending changes"
+msgstr "Aktiver Verlauf mit offenen Änderungen"
+
+msgid "Replacement balance"
+msgstr "Ersatzbestand"
+
+msgid "Converted holding"
+msgstr "Übernommener Bestand"
+
+msgid "A replacement balance covers the entire day. Exclude it or the same-day entries."
+msgstr "Ein Ersatzbestand umfasst den gesamten Tag. Schließen Sie ihn oder die Buchungen dieses Tages aus."
+
+msgid "Review replacement"
+msgstr "Ersatzbestand prüfen"
+
+msgid "Apply replacement"
+msgstr "Ersatzbestand übernehmen"
+
+msgid "Bank rate source"
+msgstr "Quelle des Bankzinssatzes"
+
+msgid "Dated annual rate overrides by effective date"
+msgstr "Abweichende Jahreszinssätze nach Gültigkeitsdatum"
+
+msgid "Publication may follow the effective date."
+msgstr "Die Veröffentlichung kann nach dem Gültigkeitsdatum erfolgen."
+
+msgid "Free database publication is delayed; automatic access may be unavailable."
+msgstr "Die kostenlose Datenbank veröffentlicht die Daten zeitverzögert. Der automatische Abruf kann ausfallen."
+
+msgid "Adjusted prices include fund costs and tracking differences. FX uses exact price dates. Check the index and return convention."
+msgstr "Bereinigte Kurse enthalten Fondskosten und Abweichungen zur Indexentwicklung. Für die Währungsumrechnung gilt der jeweilige Kurstag. Bitte Index und Renditeart prüfen."
+
+msgid "Recorded EUR close"
+msgstr "Erfasster Schlusskurs in EUR"
+
+msgid "Split-normalized market history and actions"
+msgstr "Splitbereinigte Kurshistorie und Kapitalmaßnahmen"
+
+#, python-brace-format
+msgid "Converted from {currency} to EUR"
+msgstr "Von {currency} in EUR umgerechnet"
+
+#, python-brace-format
+msgid "ECB reference date {day}"
+msgstr "EZB-Referenzdatum {day}"
+
+msgid "Source: ECB statistics."
+msgstr "Quelle: EZB-Statistik."
+
+#, python-brace-format
+msgid "Divided by {rate} {currency} per EUR"
+msgstr "Geteilt durch {rate} {currency} je EUR"
+
+msgid "Reference date unavailable"
+msgstr "Referenzdatum nicht verfügbar"
+
+msgid "Manual portfolio price"
+msgstr "Manueller Portfoliokurs"
+
+msgid "Imported portfolio price"
+msgstr "Importierter Portfoliokurs"
+
+msgid "Include sources in CSV"
+msgstr "Quellen in CSV aufnehmen"
+
+msgid "Bank rate details"
+msgstr "Details zum Bankzins"
+
+msgid "Bank rate inputs"
+msgstr "Bankzinsvorgaben"
+
+msgid "Annual fraction from the published percentage. Broker rates are separate assumptions."
+msgstr "Jahreszins als Dezimalzahl aus dem veröffentlichten Prozentsatz. Für Brokerzinsen gelten eigene Annahmen."
+
+msgid "Source as recorded. Retrieval details unavailable."
+msgstr "Gespeicherte Quelle. Angaben zum Abruf fehlen."
+
+msgid "Adjusted closes"
+msgstr "Bereinigte Schlusskurse"
+
+msgid "The ECB provides the original statistics free of charge."
+msgstr "Die EZB stellt die Originalstatistiken kostenlos bereit."
+
+msgid "The New York Fed has no affiliation with Portfolio Breakdown and does not approve, endorse or recommend it. The New York Fed accepts no responsibility for republication or liability for use. DTCC Solutions LLC, its affiliates and data suppliers also disclaim liability."
+msgstr "Die New York Fed steht mit Portfolio Breakdown in keiner Verbindung und hat die Anwendung weder genehmigt noch unterstützt oder empfohlen. Sie übernimmt keine Verantwortung für die Weiterveröffentlichung und keine Haftung für die Nutzung. Auch DTCC Solutions LLC, verbundene Unternehmen und Datenlieferanten schließen eine Haftung aus."
+
+msgid "The Bank of England holds the registered trade marks “Bank of England” and “SONIA”."
+msgstr "Die Bank of England ist Inhaberin der eingetragenen Marken „Bank of England“ und „SONIA“."
+
+msgid "A security listing could not be verified. Its contribution is unavailable."
+msgstr "Ein Handelsplatz konnte nicht bestätigt werden. Der zugehörige Beitrag ist nicht verfügbar."
+
+#, python-brace-format
+msgid "ECB €STR · {first} – {last}"
+msgstr "EZB €STR · {first} – {last}"
+
+msgid "OFR republishes New York Fed rates later in the day and may miss subsequent revisions."
+msgstr "Das OFR veröffentlicht die Zinssätze der New York Fed später am Tag und erfasst nachträgliche Korrekturen möglicherweise nicht."
+
+msgid "Option chain"
+msgstr "Optionskette"
+
+msgid "Dividend history"
+msgstr "Dividendenhistorie"
+
+msgid "Source not recorded"
+msgstr "Quelle nicht erfasst"
+
+msgid "Implied by premium"
+msgstr "Aus der Prämie abgeleitet"
+
+msgid "Chain estimate without a separate timestamp"
+msgstr "Schätzwert aus der Optionskette ohne eigenen Zeitstempel"
+
+msgid "Some input sources were not recorded."
+msgstr "Einige Quellen der Eingabedaten wurden nicht erfasst."
+
+msgid "Saved observations may differ from current market values."
+msgstr "Gespeicherte Beobachtungen können von aktuellen Marktwerten abweichen."
+
+msgid "Dated metadata"
+msgstr "Datierte Angaben"
+
+msgid "The refresh failed. Contribution estimates use saved market observations."
+msgstr "Die Aktualisierung ist fehlgeschlagen. Die Beitragsschätzungen beruhen auf gespeicherten Marktdaten."
+
+#, python-brace-format
+msgid "Saved index through {date}"
+msgstr "Gespeicherter Index bis {date}"
+
+#, python-brace-format
+msgid "{leg} · Retrieved {date}"
+msgstr "{leg} · Abgerufen am {date}"
+
+msgid "Fund expenses, trading hours and tracking differences can cause returns to differ from the index. This chart has no effect on settlements, strategy returns, risk or alerts."
+msgstr "Fondskosten, Handelszeiten und Nachbildungsabweichungen können zu unterschiedlichen Renditen gegenüber dem Index führen. Dieser Chart hat keinen Einfluss auf Abrechnungen, Strategierenditen, Risiko oder Alarme."
+
+#, python-brace-format
+msgid "MSCI World ETF proxy · {ticker} · adjusted EUR closes · {start_date} to {end_date} · {observations} returns · annualised volatility {volatility:.2%}"
+msgstr "MSCI World ETF als Näherung · {ticker} · bereinigte EUR-Schlusskurse · {start_date} bis {end_date} · {observations} Renditen · annualisierte Volatilität {volatility:.2%}"
+
+#, python-brace-format
+msgid "Adjusted EUNL.DE EUR closes · {start_date} to {end_date} · {observations} daily returns · CAGR {cagr} · fitted GBM drift {index_return}. This estimates index growth. Financing is modelled separately."
+msgstr "Bereinigte EUR-Schlusskurse von EUNL.DE · {start_date} bis {end_date} · {observations} Tagesrenditen · CAGR {cagr} · geschätzter GBM-Drift {index_return}. Damit wird das Indexwachstum geschätzt. Die Finanzierung wird separat modelliert."
+
+msgid "Snapshot saved"
+msgstr "Datenstand gespeichert"
+
+msgid "The benchmark conflicts with saved rates. The schedule is unchanged."
+msgstr "Der Referenzzins widerspricht den gespeicherten Zinssätzen. Die Tabelle bleibt unverändert."
+
+msgid "Could not verify the saved bank rates. The schedule is unchanged."
+msgstr "Die gespeicherten Bankzinsen konnten nicht geprüft werden. Die Tabelle bleibt unverändert."
+
+msgid "Exchange rate source"
+msgstr "Wechselkursquelle"
+
+msgid "Backup source"
+msgstr "Ersatzquelle"
+
+msgid "Stale observation"
+msgstr "Veralteter Wert"
+
+msgid "Cached observation"
+msgstr "Zwischengespeicherter Wert"
+
+msgid "Saved market price (refresh failed)"
+msgstr "Gespeicherter Marktpreis (Aktualisierung fehlgeschlagen)"
+
+msgid "Cached market price"
+msgstr "Zwischengespeicherter Marktpreis"
+
+msgid "Stale market price"
+msgstr "Veralteter Marktpreis"
+
+#, python-brace-format
+msgid "Oldest history input retrieved {fetched_at}"
+msgstr "Älteste verwendete Kursreihe abgerufen am {fetched_at}"
+
+msgid "US Treasury via YieldWatch"
+msgstr "US Treasury über YieldWatch"
+
+msgid "January coverage"
+msgstr "Datenabdeckung im Januar"
+
+msgid "Exchange rate"
+msgstr "Wechselkurs"
+
+msgid "Option refresh failed. Using saved premiums."
+msgstr "Aktualisierung der Optionen fehlgeschlagen. Gespeicherte Prämien werden verwendet."
+
+msgid "Some option premiums are unavailable."
+msgstr "Einige Optionsprämien sind nicht verfügbar."
+
+msgid "Some option model inputs could not be refreshed."
+msgstr "Einige Eingabewerte für das Optionsmodell konnten nicht aktualisiert werden."
+
+msgid "The last check found gaps in option closing prices."
+msgstr "Bei der letzten Prüfung fehlten einige Optionsschlusskurse."
+
+msgid "Incomplete model inputs"
+msgstr "Unvollständige Modelleingaben"
+
+msgid "ETF sources"
+msgstr "ETF-Quellen"
+
+msgid "Check, refresh or replace ETF holdings."
+msgstr "ETF-Bestände prüfen, aktualisieren oder ersetzen."
+
+msgid "Configure the exposure calculation and display."
+msgstr "Berechnung und Anzeige des Exposures einstellen."
+
+msgid "Close ETF sources"
+msgstr "ETF-Quellen schließen"
+
+msgid "Saved breakdowns"
+msgstr "Gespeicherte Aufteilungen"
+
+msgid "No saved fund breakdowns."
+msgstr "Keine Fondsaufteilungen gespeichert."
+
+msgid "No eligible fund positions."
+msgstr "Keine geeigneten Fondspositionen."
+
+msgid "Fund breakdowns"
+msgstr "Fondsaufteilungen"
+
+msgid "Substitute basket"
+msgstr "Ersatzkorb"
+
+msgid "Awaiting discovery"
+msgstr "Quellensuche ausstehend"
+
+msgid "Searching for a source"
+msgstr "Quellensuche läuft"
+
+msgid "Source link unavailable"
+msgstr "Quellenlink nicht verfügbar"
+
+msgid "A physical holdings CSV cannot represent this fund. Use its official product page."
+msgstr "Eine CSV-Datei mit physischen Beständen kann diesen Fonds nicht abbilden. Verwenden Sie die offizielle Produktseite."
+
+msgid "Breakdown unavailable"
+msgstr "Aufteilung nicht verfügbar"
+
+msgid "Equity"
+msgstr "Aktien"
+
+msgid "Fixed income"
+msgstr "Anleihen"
+
+msgid "Money market"
+msgstr "Geldmarkt"
+
+msgid "Economic allocation · Substitute assets do not enter portfolio exposure."
+msgstr "Wirtschaftliche Aufteilung · Der Ersatzkorb zählt nicht zum Portfolioexposure."
+
+msgid "See Substitute basket for the securities held."
+msgstr "Die gehaltenen Wertpapiere finden Sie unter Ersatzkorb."
+
+msgid "Issuer"
+msgstr "Emittent"
+
+msgid "Country"
+msgstr "Land"
+
+msgid "Denomination currency"
+msgstr "Nennwährung"
+
+msgid "Maturity"
+msgstr "Fälligkeit"
+
+msgid "Credit quality"
+msgstr "Bonität"
+
+msgid "{count} ETF breakdown(s) unavailable · See Exposure → ETF sources to retry"
+msgstr "ETF breakdown · {count} nicht verfügbar · Unter Exposure → ETF-Quellen erneut versuchen"
+
+msgid "Enter a benchmark ticker. Use {ticker} for the MSCI ACWI ETF."
+msgstr "Geben Sie das Kürzel der Benchmark ein. Für den MSCI ACWI ETF verwenden Sie {ticker}."
+
+msgid "1 year"
+msgstr "1 Jahr"
+
+msgid "3 years"
+msgstr "3 Jahre"
+
+msgid "5 years"
+msgstr "5 Jahre"
+
+msgid "{ratio} coverage"
+msgstr "{ratio} abgedeckt"
+
+msgid "Coverage unavailable"
+msgstr "Abdeckung unbekannt"
+
+msgid "Incomplete valuation"
+msgstr "Bewertung unvollständig"
+
+msgid "Risk coverage & sources"
+msgstr "Risiko – Abdeckung und Quellen"
+
+msgid "Futures position · no account assigned"
+msgstr "Futures-Position · kein Konto zugeordnet"
+
+msgid "Estimate unavailable"
+msgstr "Schätzung nicht verfügbar"
+
+msgid "Close sources"
+msgstr "Quellen schließen"
+
+msgid "Partial estimate"
+msgstr "Teilschätzung"
+
+msgid "Each row identifies a price or exchange rate. The last observation, confirmed session and retrieval time can differ."
+msgstr "Jede Zeile zeigt einen Kurs oder Wechselkurs. Der letzte beobachtete Kurs, der bestätigte Handelstag und der Abruf können auf verschiedene Tage fallen."
+
+msgid "Cached fallback data"
+msgstr "Ältere gespeicherte Daten"
+
+msgid "Partial history"
+msgstr "Unvollständige Kursreihe"
+
+msgid "No historical inputs available."
+msgstr "Keine historischen Daten verfügbar."
+
+msgid "modeled weight amounts (absolute)"
+msgstr "Modellgewichte in absoluten Beträgen"
+
+msgid "portfolio value"
+msgstr "Portfoliowert"
+
+msgid "known valued assets; whole-portfolio coverage unavailable"
+msgstr "bewertete Anlagen mit bekanntem Wert. Für das Gesamtportfolio ist die Abdeckung unbekannt"
+
+msgid "Role"
+msgstr "Rolle"
+
+msgid "Use"
+msgstr "Verwendung"
+
+msgid "As of"
+msgstr "Stand"
+
+msgid "Confirmed through"
+msgstr "Bestätigt bis"
+
+msgid "Operation"
+msgstr "Rechenschritt"
+
+msgid "Basis"
+msgstr "Grundlage"
+
+msgid "Provider"
+msgstr "Anbieter"
+
+msgid "Origin"
+msgstr "Ursprung"
+
+msgid "Fallback"
+msgstr "Ersatzquelle"
+
+msgid "Debt"
+msgstr "Schulden"
+
+msgid "Unsettled claim"
+msgstr "Offene Forderung"
+
+msgid "Futures risk"
+msgstr "Futures-Risiko"
+
+msgid "Variation"
+msgstr "Variation Margin"
+
+msgid "Multiply"
+msgstr "Multiplizieren"
+
+msgid "Divide"
+msgstr "Dividieren"
+
+msgid "Included"
+msgstr "Einbezogen"
+
+msgid "Excluded"
+msgstr "Ausgeschlossen"
+
+msgid "pending"
+msgstr "ausstehend"
+
+msgid "unavailable"
+msgstr "nicht verfügbar"
+
+msgid "stale"
+msgstr "veraltet"
+
+msgid "fresh"
+msgstr "neu abgerufen"
+
+msgid "provided"
+msgstr "bereitgestellt"
+
+msgid "cached"
+msgstr "gespeichert"
+
+msgid "partial"
+msgstr "unvollständig"
+
+msgid "Dates omitted"
+msgstr "Tage ohne gemeinsamen Kurs ausgelassen"
+
+msgid "Dated FX for this scenario · {pairs}"
+msgstr "Historische Wechselkurse für dieses Szenario · {pairs}"
+
+msgid "This scenario uses only the reporting currency."
+msgstr "Dieses Szenario verwendet nur die Berichtswährung."
+
+msgid "That name is already saved. Select the existing scenario or enter another name."
+msgstr "Dieser Name ist bereits vergeben. Wählen Sie das gespeicherte Szenario oder geben Sie einen anderen Namen ein."
+
+msgid "New scenario name"
+msgstr "Name des neuen Szenarios"
+
+msgid "Price and FX inputs"
+msgstr "Kurs- und Währungsdaten"
+
+msgid "Selected observations, rates unchanged."
+msgstr "Ausgewählte Beobachtungen, unveränderte Kurse."
+
+msgid "Using a stale price."
+msgstr "Der verwendete Kurs ist veraltet."
+
+msgid "Using a stale exchange rate."
+msgstr "Der verwendete Wechselkurs ist veraltet."
+
+msgid "The ECB rate conflicts with another saved study. Refresh the official observations."
+msgstr "Der EZB-Zinssatz widerspricht einer anderen gespeicherten Studie. Aktualisieren Sie die offiziellen Daten."
+
+msgid "First January curve pending at check"
+msgstr "Erste Januarkurve stand bei der Prüfung noch aus"
+
+msgid "Derived from ESMA FIRDS classification codes"
+msgstr "Aus Klassifizierungscodes von ESMA FIRDS abgeleitet"
+
+msgid "Saved fund fee"
+msgstr "Gespeicherte Fondsgebühr"
+
+msgid "Missing {pair} exchange rate"
+msgstr "Wechselkurs {pair} fehlt"
+
+msgid "Contract terms"
+msgstr "Kontraktdaten"
+
+msgid "Manual specification"
+msgstr "Manuelle Kontraktdaten"
+
+msgid "Other or unknown"
+msgstr "Sonstige oder unbekannt"
+
+msgid "Open"
+msgstr "Offen"
+
+msgid "Recorded price"
+msgstr "Erfasster Kurs"
+
+msgid "Delayed price"
+msgstr "Verzögerter Kurs"
+
+msgid "Indicative price"
+msgstr "Indikativer Kurs"
+
+msgid "Daily settlement"
+msgstr "Tägliche Abrechnung"
+
+msgid "Final settlement"
+msgstr "Schlussabrechnung"
+
+msgid "Provisional settlement"
+msgstr "Vorläufige Abrechnung"
+
+msgid "Settled trading P&L"
+msgstr "Abgerechnete Handels-GuV"
+
+msgid "Entered taxes"
+msgstr "Erfasste Steuern"
+
+msgid "Valuation price"
+msgstr "Bewertungskurs"
+
+msgid "Quote time"
+msgstr "Kurszeit"
+
+msgid "Retrieved or entered"
+msgstr "Abgerufen oder erfasst"
+
+msgid "Price type"
+msgstr "Kursart"
+
+msgid "The date under Contract terms is the catalogue review date. The maturity and price have their own dates."
+msgstr "Das Datum unter Kontraktdaten gibt an, wann der Katalogeintrag geprüft wurde. Fälligkeit und Kursdatum stehen separat."
+
+msgid "Unassigned account"
+msgstr "Nicht zugeordnetes Konto"
+
+msgid "Choose the price listing again."
+msgstr "Wählen Sie die Börsennotierung erneut aus."
+
+msgid "New position"
+msgstr "Neue Position"
+
+msgid "Cannot confirm a unique saved match for {ticker}. Check the ISIN and instrument type. Choose the correct entry under Existing instrument or search for another listing."
+msgstr "Für {ticker} ist keine eindeutige Zuordnung möglich. Prüfen Sie ISIN und Instrumentenart. Wählen Sie unter „Bestehendes Instrument“ den richtigen Eintrag oder suchen Sie einen anderen Börsenplatz."
+
+msgid "New instrument"
+msgstr "Neues Instrument"
+
+msgid "New account / holding"
+msgstr "Neues Konto / neue Position"
+
+msgid "Other price sources"
+msgstr "Weitere Kursquellen"
+
+msgid "Unknown / mixed"
+msgstr "Unbekannt / gemischt"
+
+msgid "Non-equity"
+msgstr "Keine Aktien"
+
+msgid "ETC"
+msgstr "ETC"
+
+msgid "Find an investment"
+msgstr "Anlage suchen"
+
+msgid "Name, ticker or ISIN…"
+msgstr "Name, Ticker oder ISIN…"
+
+msgid "Company, ETF, ticker or ISIN…"
+msgstr "Unternehmen, ETF, Ticker oder ISIN…"
+
+msgid "Search results"
+msgstr "Suchergebnisse"
+
+msgid "Type at least 2 characters to search."
+msgstr "Geben Sie mindestens zwei Zeichen ein."
+
+msgid "Searching…"
+msgstr "Suche läuft…"
+
+msgid "Select {ticker} on {exchange} · {currency}"
+msgstr "{ticker} auswählen · {exchange} · {currency}"
+
+msgid "Currency unavailable"
+msgstr "Währung unbekannt"
+
+msgid "Exchange unavailable"
+msgstr "Börsenplatz unbekannt"
+
+msgid "Price source:"
+msgstr "Kursquelle:"
+
+msgid "Use this investment"
+msgstr "Diese Anlage verwenden"
+
+msgid "Search by name, theme, ticker or ISIN."
+msgstr "Suchen Sie nach Name, Thema, Ticker oder ISIN."
+
+msgid "No matching investments. Try another name, ticker or ISIN."
+msgstr "Keine passende Anlage gefunden. Versuchen Sie einen anderen Namen, Ticker oder eine andere ISIN."
+
+msgid "1 matching investment"
+msgstr "1 passende Anlage"
+
+msgid "{count} matching investments"
+msgstr "{count} passende Anlagen"
+
+msgid "Live search is temporarily unavailable. Showing matching listings from the local catalog."
+msgstr "Die Online-Suche ist vorübergehend nicht verfügbar. Treffer aus dem lokalen Katalog werden angezeigt."
+
+msgid "Live search is unavailable. Showing matches from the local catalog."
+msgstr "Die Online-Suche ist nicht verfügbar. Treffer aus dem lokalen Katalog werden angezeigt."
+
+msgid "The listing changed. Check the current results and choose again."
+msgstr "Die Börsennotierung hat sich geändert. Prüfen Sie die aktuellen Treffer und wählen Sie erneut."
+
+msgid "Price source: {source}."
+msgstr "Kursquelle: {source}."
+
+msgid "Keep {ticker}"
+msgstr "{ticker} beibehalten"
+
+msgid "Choose an existing holding for this purchase or add a new account."
+msgstr "Wählen Sie für diesen Kauf einen vorhandenen Bestand oder fügen Sie ein neues Konto hinzu."
+
+msgid "Unspecified account"
+msgstr "Konto nicht angegeben"
+
+msgid "Some listings have conflicting identifiers, currencies, exchanges or types and were excluded."
+msgstr "Bei einigen Treffern widersprechen sich Kennung, Währung, Börse oder Typ. Sie werden ausgeblendet."
+
+msgid "The listing details conflict. Check the identifier, currency and instrument type."
+msgstr "Die Angaben zur Notierung widersprechen sich. Prüfen Sie Kennung, Währung und Instrumentenart."
+
+msgid "Live search unavailable. Local matches are shown."
+msgstr "Die Live-Suche ist nicht verfügbar. Lokale Treffer werden angezeigt."
+
+msgid "No matching listings."
+msgstr "Keine passenden Notierungen."
+
+msgid "The listing conflicts with the saved instrument type. Check the type in Edit position."
+msgstr "Die Notierung passt nicht zur gespeicherten Instrumentenart. Prüfen Sie die Art unter „Position bearbeiten“."
+
+msgid "The listing must have the same verified ISIN as the imported instrument."
+msgstr "Die geprüfte ISIN der Notierung muss mit der des importierten Instruments übereinstimmen."
+
+msgid "not yet verified"
+msgstr "noch nicht geprüft"
+
+msgid "not supplied"
+msgstr "nicht angegeben"
+
+msgid "Saved prices conflict with this contract. Enter prices manually."
+msgstr "Die gespeicherten Kurse passen nicht zu diesem Kontrakt. Kurse manuell eingeben."
+
+msgid "Kept if left blank"
+msgstr "Bei leerem Feld übernommen"
+
+msgid "Check the option close CSV columns."
+msgstr "Prüfen Sie die CSV-Spalten für die Optionsschlusskurse."
+
+msgid "Multiple prices for the same option and date."
+msgstr "Mehrere Kurse für dieselbe Option und dasselbe Datum."
+
+msgid "Price history changed. Review the import again."
+msgstr "Der Kursverlauf hat sich geändert. Prüfen Sie den Import erneut."
+
+msgid "Order book"
+msgstr "Orderbuch"
+
+msgid "T7 Trade Entry"
+msgstr "T7 Trade Entry"
+
+msgid "Not recorded"
+msgstr "Nicht erfasst"
+
+msgid "Execution method"
+msgstr "Ausführungsart"
+
+msgid "Opening execution method"
+msgstr "Ausführungsart bei Eröffnung"
+
+msgid "Closing execution method"
+msgstr "Ausführungsart beim Schließen"
+
+msgid "{method} · {tick} pt"
+msgstr "{method} · {tick} Pkt."
+
+msgid "{code} · {currency} net total return"
+msgstr "{code} · Nettogesamtrendite in {currency}"
+
+msgid "Choose the method on your trade confirmation. The increment applies to outright fills only."
+msgstr "Wählen Sie die Ausführungsart laut Abrechnung. Die Schrittweite gilt nur für einzelne Kontrakte."
+
+msgid "Returns by period"
+msgstr "Renditen nach Zeitraum"
+
+msgid "View gains for each contract and, when available, TWR and XIRR for the strategy."
+msgstr "Sehen Sie den Gewinn je Kontrakt und, falls verfügbar, TWR und XIRR der Strategie."
+
+msgid "No closing prices in this period."
+msgstr "Keine Schlusskurse in diesem Zeitraum."
+
+msgid "Rules use saved strategies. Save futures targets to update the available products."
+msgstr "Für Regeln gelten die gespeicherten Strategien. Speichern Sie die Futures-Ziele, um die Produktauswahl zu aktualisieren."
+
+msgid "Minimum contracts"
+msgstr "Mindestanzahl"
+
+msgid "Minimum exposure share"
+msgstr "Mindestanteil am Exposure"
+
+msgid "Contract ratio"
+msgstr "Kontraktverhältnis"
+
+msgid "Rule type"
+msgstr "Regeltyp"
+
+#, python-brace-format
+msgid "{product} ≥ {share:g}% of long exposure"
+msgstr "{product} ≥ {share:g} % des Long-Exposures"
+
+#, python-brace-format
+msgid "{product} ≥ {count} × other long contracts"
+msgstr "{product} ≥ {count} × übrige Long-Kontrakte"
+
+msgid "Primary product"
+msgstr "Hauptprodukt"
+
+msgid "Other products"
+msgstr "Weitere Produkte"
+
+msgid "The positive exposure gap after estimated purchases and fixed futures, before rounding."
+msgstr "Die positive Exposure-Lücke nach geschätzten Käufen und festen Futures, vor der Rundung."
+
+msgid "Minimum share (%)"
+msgstr "Mindestanteil (%)"
+
+msgid "Requires a long position in the primary product. Its share uses the combined long notional of the selected products."
+msgstr "Das Hauptprodukt muss eine Long-Position haben. Sein Anteil bezieht sich auf den gesamten Long-Nominalwert der gewählten Produkte."
+
+msgid "Primary contracts per other long contract"
+msgstr "Kontrakte des Hauptprodukts je weiterem Long-Kontrakt"
+
+msgid "Requirement"
+msgstr "Vorgabe"
+
+msgid "Delete this rule from futures targets?"
+msgstr "Diese Regel aus den Futures-Zielen löschen?"
+
+msgid "Save rule"
+msgstr "Regel speichern"
+
+msgid "Select at least one product."
+msgstr "Wählen Sie mindestens ein Produkt."
+
+msgid "Select at least one other product."
+msgstr "Wählen Sie mindestens ein weiteres Produkt."
+
+#, python-brace-format
+msgid "Advanced rules require {product} to hold at least {share:g}% of long exposure across {group}."
+msgstr "Laut den erweiterten Regeln muss {product} mindestens {share:g} % des Long-Exposures von {group} ausmachen."
+
+#, python-brace-format
+msgid "Advanced rules require at least {count} long contracts in {product} per long contract in {others}."
+msgstr "Die erweiterten Regeln verlangen mindestens {count} Long-Kontrakte in {product} je Long-Kontrakt in {others}."
+
+msgid "Maximum exposure share"
+msgstr "Höchstanteil am Exposure"
+
+msgid "Maximum share (%)"
+msgstr "Höchstanteil (%)"
+
+msgid "Caps the primary product’s share of combined long notional. The group may be empty."
+msgstr "Begrenzt den Anteil des Hauptprodukts am gesamten Long-Nominalwert. Die Gruppe darf leer sein."
+
+msgid "Maximum turnover"
+msgstr "Maximaler Handelsumfang"
+
+msgid "Maximum contracts traded"
+msgstr "Höchstzahl gehandelter Kontrakte"
+
+msgid "Counts buys and sells across all managed futures. Selling one and buying three counts as four."
+msgstr "Zählt Käufe und Verkäufe aller verwalteten Futures. Ein Verkauf und drei Käufe zählen als vier Kontrakte."
+
+msgid "Minimum improvement"
+msgstr "Mindestverbesserung"
+
+msgid "Minimum improvement (percentage points)"
+msgstr "Mindestverbesserung (Prozentpunkte)"
+
+msgid "Compares final leverage with keeping current contracts after the same contribution."
+msgstr "Vergleicht den endgültigen Hebel mit dem Hebel bei unveränderten Kontrakten und gleichem Beitrag."
+
+msgid "A change from 1.24× to 1.25× towards a 1.30× target improves the gap by one point. If keeping the contracts violates another hard constraint, corrective trades are allowed."
+msgstr "Bei einem Ziel von 1,30× verringert der Wechsel von 1,24× auf 1,25× den Abstand um einen Prozentpunkt. Verletzt der unveränderte Bestand eine andere feste Vorgabe, sind Korrekturtrades zulässig."
+
+msgid "All managed futures"
+msgstr "Alle verwalteten Futures"
+
+#, python-brace-format
+msgid "{product} ≤ {share:g}% of long exposure"
+msgstr "{product} ≤ {share:g} % des Long-Exposures"
+
+#, python-brace-format
+msgid "Contracts traded ≤ {count}"
+msgstr "Gehandelte Kontrakte ≤ {count}"
+
+#, python-brace-format
+msgid "Leverage improvement ≥ {points:g} pp"
+msgstr "Hebelverbesserung ≥ {points:g} Pp."
+
+#, python-brace-format
+msgid "Advanced rules limit total contracts traded to {count}, counting buys and sells."
+msgstr "Die erweiterten Regeln begrenzen Käufe und Verkäufe zusammen auf {count} Kontrakte."
+
+#, python-brace-format
+msgid "Advanced rules cap {product} at {share:g}% of long exposure across {group}."
+msgstr "Die erweiterten Regeln begrenzen {product} auf {share:g} % des Long-Exposures von {group}."
+
+#, python-brace-format
+msgid "Trading must reduce the distance to preferred leverage by at least {points:g} percentage points."
+msgstr "Ein Trade muss den Abstand zum Zielhebel um mindestens {points:g} Prozentpunkte verringern."

@@ -6,6 +6,7 @@ import pandas as pd
 import pytest
 
 from portfolio_app.market.metal_prices import SpotMetalProvider, fetch_spot_quote, parse_spot_quote
+from portfolio_app.market.acquisition import fresh_request
 from portfolio_app.performance.performance import position_performance
 from portfolio_app.portfolio.holdings import DataError, metadata_dimensions, parse_holdings
 from portfolio_app.portfolio.physical_assets import GRAMS_PER_TROY_OUNCE
@@ -94,28 +95,33 @@ def test_manual_physical_assets_are_not_automatically_repriced():
 
 @pytest.mark.parametrize('metal,symbol', [('gold', 'XAU'), ('silver', 'XAG'), ('platinum', 'XPT'), ('palladium', 'XPD')])
 def test_spot_adapter_preserves_metadata_and_delegates_other_requests(monkeypatch, metal, symbol):
+    from portfolio_app.market.feeds import public_feeds
+    monkeypatch.setattr(public_feeds().gateway, 'now', lambda: NOW)
     payload = dict(symbol=symbol, currency='USD', price=2000., updatedAt=NOW.isoformat())
     class Response:
         def __enter__(self): return self
         def __exit__(self, *args): pass
         def read(self, size): return json.dumps(payload).encode()
-    def fetch(request, timeout):
+    def fetch(request, timeout, **kwargs):
         assert request.full_url == f'https://api.gold-api.com/price/{symbol}'
         assert timeout == 10
         return Response()
-    monkeypatch.setattr('portfolio_app.market.metal_prices.urlopen', fetch)
+    monkeypatch.setattr('portfolio_app.market.transport._open', fetch)
     market = SyntheticProvider()
     provider = SpotMetalProvider(market)
-    assert provider.price(f'spot:{metal}:USD:troy_oz') == Quote(2000., 'USD', NOW)
+    quote = provider.price(f'spot:{metal}:USD:troy_oz')
+    assert quote.source.provider == 'gold-api'
+    assert quote == Quote(2000., 'USD', NOW, quote.source)
     assert provider.price('INVENTED').currency == 'USD'
     assert market.requests == ['INVENTED']
     assert provider.fx('USD').price == .8
     payload['currency'] = 'EUR'
-    with pytest.raises(ValueError):
-        fetch_spot_quote(symbol)
+    with fresh_request():
+        assert fetch_spot_quote(symbol) == quote
 
 
 @pytest.mark.parametrize('change', [dict(symbol='XAG'), dict(currency='EUR'), dict(price=-1),
+    dict(unit='oz'), dict(unit='gram'), dict(stale=True), dict(delayed_minutes=15),
     dict(price=True), dict(price=float('nan')), dict(updatedAt='2026-01-05')])
 def test_invalid_provider_quotes_are_rejected(change):
     with pytest.raises(ValueError):

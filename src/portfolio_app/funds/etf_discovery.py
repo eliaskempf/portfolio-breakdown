@@ -2,12 +2,13 @@
 from dataclasses import replace
 from functools import partial
 from datetime import date, datetime
-import json
 import math
 import re
 from urllib.parse import urlparse
 import xml.etree.ElementTree as ET
 
+from portfolio_app.market.provider_json import DuplicateField, decode_json
+from portfolio_app.funds.providers.provider_data import ConflictingField, checked_fields, product_link
 from portfolio_app.portfolio.holdings import DataError
 from portfolio_app.funds.providers import ishares; from portfolio_app.funds.providers import dws; from portfolio_app.funds.providers import amundi; from portfolio_app.funds.providers import vanguard; from portfolio_app.funds.providers import spdr
 
@@ -51,10 +52,10 @@ def ishares_metadata(product_id, fetch, *, german=False):
            f'&locale=en_GB&portfolioId={product_id}&targetSite=ishares-uk&userType=individual')
     if german:
         url = url.replace('locale=en_GB', 'locale=de_DE').replace('targetSite=ishares-uk', 'targetSite=de-ishares-v2')
-    doc = json.loads(fetch(url))
+    doc = decode_json(fetch(url))
     components = doc['componentsByNameMap']
-    facts = {item['name']: item.get('value') for item in walk(components.get('keyFundFacts', {}))
-             if 'name' in item and 'value' in item}
+    facts = checked_fields(((item['name'], item['value']) for item in walk(components.get('keyFundFacts', {}))
+                            if 'name' in item and 'value' in item), {'isin', 'wkn', 'assetClass', 'productStructure'})
     listings = {item['name']: item.get('value') for item in walk(components.get('listings', {}))
                 if 'name' in item and 'value' in item}
     suffixes = {'Deutsche Boerse Xetra': '.DE', 'Xetra': '.DE', 'London Stock Exchange': '.L',
@@ -91,11 +92,32 @@ def ishares_metadata(product_id, fetch, *, german=False):
     return str(facts.get('isin', '')), str(doc.get('fundName', '')), facts, summaries
 
 
+def _dws_facts(value):
+    return checked_fields(((x['key'], x['value']) for x in walk(value) if 'key' in x and 'value' in x),
+                          {'ISIN', 'WKN', 'Investment methodology'})
+
+
+def _dws_asset_class(header):
+    classes = set()
+    for item in header.get('tableValues', []):
+        if item.get('key') != 'Asset class':
+            continue
+        labels = ' '.join(x.get('text', '') for x in item.get('value', []) if isinstance(x, dict))
+        if 'Equit' in labels:
+            classes.add('equity')
+        if 'Fixed Income' in labels:
+            classes.add('fixed_income')
+        if 'Equit' not in labels and 'Fixed Income' not in labels:
+            classes.add('unknown')
+    if len(classes) > 1:
+        raise ConflictingField('Conflicting Xtrackers asset classes.')
+    return next(iter(classes), 'unknown')
+
+
 def source_from_url(url, fetch, *, expected_isin=''):
     from portfolio_app.funds.etf_sources import Source
+    url = product_link(url)
     parsed = urlparse(url)
-    if parsed.scheme != 'https' or parsed.username or parsed.password:
-        raise DataError('Supply an HTTPS official product page.')
     if parsed.hostname in {'www.ishares.com', 'www.blackrock.com'}:
         match = re.search(r'/(?:products|produkte|producten)/(\d+)(?:/|$)', parsed.path)
         if not match:
@@ -115,18 +137,14 @@ def source_from_url(url, fetch, *, expected_isin=''):
             raise DataError('Use an official Xtrackers product page containing its ISIN.')
         slug = match[1]
         base = 'https://etf.dws.com/api/pdp/en-gb/etf/' + slug + '/'
-        doc = json.loads(fetch(base + 'pdpMetaTagsTealium'))['pdpResult']
+        doc = decode_json(fetch(base + 'pdpMetaTagsTealium'))['pdpResult']
         header = doc['pageFrame']['productHeader']
-        facts = {x['key']: x['value'] for x in walk(doc['pageSections'].get('keyFacts', {})) if 'key' in x and 'value' in x}
+        facts = _dws_facts(doc['pageSections'].get('keyFacts', {}))
         isin = str(facts.get('ISIN', ''))
         name = header['texts']['title']
         method = str(facts.get('Investment methodology', ''))
         replication = 'synthetic' if 'Swap' in method else 'physical' if 'Direct Replication' in method else 'unknown'
-        asset_class = 'unknown'
-        for item in header.get('tableValues', []):
-            if item.get('key') == 'Asset class':
-                labels = ' '.join(x.get('text', '') for x in item.get('value', []) if isinstance(x, dict))
-                asset_class = 'equity' if 'Equit' in labels else 'fixed_income' if 'Fixed Income' in labels else 'unknown'
+        asset_class = _dws_asset_class(header)
         basis = 'holdings'
         if isin == 'LU0290358497' and replication == 'synthetic':
             asset_class, basis = 'money_market', 'economic'
@@ -175,7 +193,7 @@ class Discovery:
                 return replace(source, wkn=wkn)
         elif source.provider == 'Xtrackers':
             url = source.url.rsplit('/', 1)[0].replace('/en-gb/', '/de-de/') + '/pdpMetaTagsTealium'
-            facts = {x['key']: x['value'] for x in walk(json.loads(self.fetch(url))) if 'key' in x and 'value' in x}
+            facts = _dws_facts(decode_json(self.fetch(url)))
             if facts.get('ISIN') == isin and facts.get('WKN') == wkn:
                 summary = share_class_summary(isin, url, facts.get('Ertragsverwendung'),
                     facts.get('Klassifizierung Investmentsteuergesetz (Teilfreistellung)'))
@@ -186,9 +204,10 @@ class Discovery:
 
     def _resolve_identifier(self, identifier):
         """Search suggestions are only candidates; the issuer must confirm the identifier."""
-        from portfolio_app.market.instruments import CATALOG_BY_TICKER, lookup_isin_candidates
+        from portfolio_app.market.instruments import CATALOG_BY_TICKER, lookup_isin_candidates, verification_candidates
         wkn, ticker = identifier.get('wkn', ''), identifier.get('ticker', '')
-        if not wkn and not re.fullmatch(r'[A-Z0-9^=-]+\.[A-Z]{1,4}', ticker):
+        if (wkn and not re.fullmatch(r'[A-Z0-9]{6}', wkn)
+                or not wkn and not re.fullmatch(r'[A-Z0-9^=-]+\.[A-Z]{1,4}', ticker)):
             raise DataError('Supply an ISIN or connect an exchange-qualified listing in Positions → Connect live prices.')
         listing = CATALOG_BY_TICKER.get(ticker)
         candidates = [listing.isin] if listing and listing.isin and not wkn else []
@@ -197,7 +216,9 @@ class Discovery:
             if ticker.endswith('.DE'):
                 if self._german_catalog is None:
                     try:
-                        self._german_catalog = json.loads(self.fetch(ISHARES_GERMAN_CATALOG))
+                        self._german_catalog = decode_json(self.fetch(ISHARES_GERMAN_CATALOG))
+                    except DuplicateField:
+                        raise
                     except (OSError, ValueError):
                         self._german_catalog = {}
                 catalogues.append(self._german_catalog)
@@ -206,19 +227,22 @@ class Discovery:
         if not candidates:
             candidates = (self.identity_lookup or lookup_isin_candidates)(wkn or ticker)
         verified = {}
-        for candidate in dict.fromkeys(candidates[:3]):
+        for candidate in verification_candidates(candidates) or ():
             try:
-                candidate = str(candidate).strip().upper()
-                if not candidate:
-                    continue
                 isin, source = self._resolve_source(candidate, required_ticker='' if wkn else ticker)
+                if isin != candidate:
+                    raise DataError('Provider identity does not match the requested ISIN.')
                 if wkn:
                     if confirmed_source := self._confirm_wkn(isin, source, wkn):
                         verified[isin] = confirmed_source
                 elif not wkn and ticker in source.tickers:
                     verified[isin] = source
-            except (DataError, OSError, ValueError, KeyError, TypeError):
-                continue
+            except (DuplicateField, ConflictingField):
+                # Skipping a conflicting candidate could manufacture a unique match.
+                raise
+            except (OSError, ValueError, KeyError, TypeError, ET.ParseError) as exc:
+                # An unresolved lookup cannot rule out the competing share class.
+                raise DataError('No unique provider-confirmed ISIN found. Use Positions → Connect live prices or supply an official product page.') from exc
         if len(verified) != 1:
             raise DataError('No unique provider-confirmed ISIN found. Use Positions → Connect live prices or supply an official product page.')
         return next(iter(verified.items()))
@@ -246,7 +270,9 @@ class Discovery:
             return amundi.discover(self.fetch)
         if self._catalog is None:
             try:
-                self._catalog = json.loads(self.fetch(ISHARES_CATALOG))
+                self._catalog = decode_json(self.fetch(ISHARES_CATALOG))
+            except DuplicateField:
+                raise
             except (OSError, ValueError):
                 self._catalog = {}
         matches = [row for row in self._catalog.values() if isinstance(row, dict) and 'etf' in row.get('productView', [])
@@ -279,19 +305,23 @@ class Discovery:
                 if catalogue is None:
                     catalogue = provider.catalog(self.fetch)
                     setattr(self, attribute, catalogue)
+            except DuplicateField:
+                raise
             except (OSError, ValueError, KeyError, TypeError, ET.ParseError) as exc:
                 errors.append(str(exc))
                 continue
             if provider is spdr:
-                urls = {url for identifiers, url in catalogue if isin in identifiers}
+                urls = {product_link(url) for identifiers, url in catalogue if isin in identifiers}
             else:
-                urls = {url for profile, url in catalogue if vanguard.identity(profile).get('ISIN') == isin}
+                urls = {product_link(url) for profile, url in catalogue if vanguard.matches_isin(profile, isin)}
             if len(urls) > 1:
                 raise DataError('Ambiguous provider identity. Select an exact product page.')
             if urls:
                 return source_from_url(urls.pop(), self.fetch, expected_isin=isin)
         try:
             result = amundi.lookup(isin, self.fetch)
+        except DuplicateField:
+            raise
         except (OSError, ValueError, KeyError, TypeError) as exc:
             errors.append(str(exc))
         else:

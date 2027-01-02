@@ -6,6 +6,7 @@ snapshots; readers can continue using the previous snapshot during a download.
 from contextvars import copy_context
 from contextlib import ExitStack
 from datetime import datetime, timedelta, timezone
+from hashlib import sha256
 import json
 from pathlib import Path
 from portfolio_app.workspace.workspace_lock import document_write
@@ -16,17 +17,42 @@ from portfolio_app.workspace.locking import write_lock
 from portfolio_app.funds.etf import FundCatalog, matching_fund
 from portfolio_app.funds.etf_sources import SOURCES, download, install_snapshot, record_aliases, refresh_snapshot as refresh_provider
 from portfolio_app.funds.etf_discovery import Discovery
+from portfolio_app.funds.issuer_data import IssuerDocuments
 from portfolio_app.funds.providers.vaneck import refresh_snapshot as refresh_vaneck
 
 # Bump when provider fixes warrant an immediate retry of older failed attempts.
-ADAPTER_REVISION = 2
+ADAPTER_REVISION = 4
 FAILED_RETRY_INTERVAL = timedelta(minutes=5)
 FAILED_STATUSES = {'failed', 'unavailable'}
+INTERRUPTED_STATUSES = {'refreshing', 'discovering'}
 
 
 def supported(fund):
     return fund.provider != 'manual' and fund.manifest_path is not None and (fund.isin in SOURCES or fund.isin == 'IE00BMC38736'
                                               or bool(fund.provider and fund.product_url))
+
+
+def snapshot_key(fund):
+    """Bind a check to its source and publication without rereading constituents."""
+    identity = (fund.isin, fund.provider, fund.product_url, fund.source,
+                fund.breakdown_basis, fund.proxy_source, fund.as_of.isoformat(),
+                fund.manifest_revision, fund.holdings_revision, fund.basket_revision, fund.retrieved_at)
+    return sha256(json.dumps(identity, separators=(',', ':')).encode()).hexdigest()
+
+
+def current_record(fund, record):
+    """Older records without a binding can throttle, but cannot certify a source."""
+    if not supported(fund) or not isinstance(record, dict):
+        return {}
+    return record if record.get('snapshot') == snapshot_key(fund) else {}
+
+
+def resolved_discovery(key, funds):
+    """Use exactly the identifier originally requested, including ambiguous aliases."""
+    for column in ('ticker', 'wkn'):
+        if key.startswith(column + ':'):
+            return matching_fund({column: key[len(column)+1:]}, funds) is not None
+    return matching_fund({'isin': key}, funds) is not None
 
 
 def candidate_key(row):
@@ -37,22 +63,32 @@ def candidate_key(row):
     return ''
 
 
+def allows_breakdown(row):
+    return (row.get('shares', 1) > 0 and
+            row.get('instrument_type', '') not in
+            {'equity', 'crypto', 'physical', 'cash', 'bond', 'etc', 'future', 'option', 'liability'})
+
+
 def discovery_candidates(holdings, funds, *, proxy_isins=()):
     candidates = {candidate_key(row): row for row in holdings.to_dict('records')
-            if row.get('shares', 1) > 0 and matching_fund(row, funds) is None and candidate_key(row)
-            and row.get('instrument_type', '') not in {'equity', 'crypto', 'physical', 'cash', 'bond', 'etc', 'future'}}
+                  if allows_breakdown(row) and candidate_key(row) and matching_fund(row, funds) is None}
     for isin in sorted(set(proxy_isins) - {fund.isin for fund in funds}):
         candidates.setdefault(isin, {'isin': isin})
     return candidates
 
 
 def attempt_due(record, now):
+    if not isinstance(record, dict) or not isinstance(record.get('status', ''), str):
+        return True
     failed = record.get('status') in FAILED_STATUSES
     if failed and record.get('adapter_revision') != ADAPTER_REVISION:
         return True
     try:
         elapsed = now - datetime.fromisoformat(record['attempted_at'])
-        interval = FAILED_RETRY_INTERVAL if failed else timedelta(days=1)
+        # A daemon may have been interrupted after writing its start marker.
+        # The writer lock still prevents two overlapping downloads.
+        interrupted = record.get('status') in INTERRUPTED_STATUSES
+        interval = FAILED_RETRY_INTERVAL if failed or interrupted else timedelta(days=1)
         return elapsed < timedelta(0) or elapsed >= interval
     except (KeyError, ValueError, TypeError):
         return True
@@ -86,7 +122,10 @@ def save_preferences(data_dir, *, enabled, minimum_age_days):
 
 
 def due(fund, record, now, minimum_age_days=1):
-    if record.get('status') in FAILED_STATUSES:
+    if (not isinstance(record, dict) or not isinstance(record.get('status', ''), str)
+            or 'snapshot' in record and not current_record(fund, record)):
+        record = {}
+    if record.get('status') in FAILED_STATUSES or record.get('status') in INTERRUPTED_STATUSES:
         return attempt_due(record, now)
     if (now.date() - fund.as_of).days < minimum_age_days:
         return False
@@ -156,31 +195,47 @@ class RefreshCoordinator:
                     prior = records.get(fund.isin, {})
                     if not force and not due(fund, prior, self.now(), minimum_age_days):
                         continue
-                    record = {**prior, 'attempted_at': self.now().isoformat(), 'status': 'refreshing', 'error': '',
+                    record = {**current_record(fund, prior), 'snapshot': snapshot_key(fund),
+                              'attempted_at': self.now().isoformat(), 'status': 'refreshing', 'error': '',
                               'adapter_revision': ADAPTER_REVISION}
                     records[fund.isin] = record
                     write_json(cache / 'status.json', records)
                     try:
                         updated = self.refresh(fund)
-                        record.update(status='checked', checked_at=self.now().isoformat(), as_of=updated.as_of.isoformat())
+                        record.update(status='checked', checked_at=self.now().isoformat(),
+                                      as_of=updated.as_of.isoformat(), snapshot=snapshot_key(updated))
                     except Exception as exc:
                         record.update(status='failed', error=str(exc), as_of=fund.as_of.isoformat())
                     write_json(cache / 'status.json', records)
-                discover = self.discover or Discovery(download).resolve
+                discovery = Discovery(download)
+                discover = self.discover or discovery.resolve
                 for key, row in candidates.items():
                     current = catalog.load(directory / 'etfs')
                     if matching_fund(row, current) or (not force and not attempt_due(records.get(key, {}), self.now())):
                         continue
-                    record = {**records.get(key, {}), 'attempted_at': self.now().isoformat(),
+                    record = {'attempted_at': self.now().isoformat(),
                               'status': 'discovering', 'error': '', 'adapter_revision': ADAPTER_REVISION}
                     records[key] = record
                     write_json(cache / 'status.json', records)
                     try:
-                        isin, source = discover(row)
+                        from portfolio_app.market.service import market_scope
+                        # Share catalogues across this batch, candidate holdings
+                        # only between this position's discovery and install.
+                        discovery.fetch = IssuerDocuments(download)
+                        with market_scope(directory):
+                            isin, source = discover(row)
                         existing = next((fund for fund in current if fund.isin == isin), None)
+                        options = {'fetch': discovery.fetch} if self.install is install_snapshot else {}
                         updated = record_aliases(existing, source) if existing else self.install(
-                            directory / 'etfs', isin, source=source, today=self.now().date())
-                        record.update(status='checked', checked_at=self.now().isoformat(), as_of=updated.as_of.isoformat(), isin=isin)
+                            directory / 'etfs', isin, source=source, today=self.now().date(), **options)
+                        if existing is None:
+                            # A new installation checked the actual holdings.
+                            # Subsequent checks use the ISIN, even for an alias.
+                            record.update(status='checked', checked_at=self.now().isoformat(), as_of=updated.as_of.isoformat(),
+                                          isin=isin, snapshot=snapshot_key(updated))
+                            records[isin] = record.copy()
+                        else:
+                            record.update(status='linked', isin=isin)
                     except Exception as exc:
                         record.update(status='unavailable', error=str(exc))
                     write_json(cache / 'status.json', records)

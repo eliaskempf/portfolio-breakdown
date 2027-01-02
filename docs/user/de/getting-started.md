@@ -10,7 +10,7 @@ In der Übersicht sehen Sie die Aufteilung nach Kategorien. Unter **Exposure** k
 
 1. Wählen Sie **Eigenes Portfolio anlegen** und die Währung, in der Sie Ihr Portfolio auswerten möchten.
 2. Legen Sie auf Wunsch Kategorien an. Eine leere Zielgewichtung bedeutet, dass Sie noch kein Ziel festgelegt haben. Über **Einrichtung überspringen** können Sie direkt mit den Positionen beginnen.
-3. Erfassen Sie unter **Positionen → Position hinzufügen** Ihre erste Anlage. Einlagen auf Giro-, Spar- oder Festgeldkonten erfassen Sie als [Bankkonto](positions.md#cash-accounts).
+3. Mit **Transaktionen aus CSV importieren** können Sie vorhandene Buchungen übernehmen. Für einen einzelnen Kauf wählen Sie **Positionen → Position hinzufügen**. Das ursprüngliche Handelsdatum ermöglicht die Auswertung früherer Zeiträume. Fehlen die Kaufbelege, wählen Sie **Ohne Kaufhistorie erfassen**. Einlagen auf Giro-, Spar- oder Festgeldkonten erfassen Sie als [Bankkonto](positions.md#cash-accounts).
 4. Prüfen Sie in der Übersicht den Wert und die zugeordnete Kategorie. Bei fehlenden Kursen oder Wechselkursen zeigt die App an, welche Ergebnisse sich bereits berechnen lassen.
 
 ## Sprache und regionale Formate

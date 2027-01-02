@@ -87,10 +87,9 @@ if not event['acknowledged']:
 
 
 def launch(tmp_path, *, seed='INVENTED'):
-    import json
     service=monitoring_for(tmp_path,demo=True)
     spec=SeriesSpec('INVENTED','Invented security','', 'close','Yahoo Finance','Closing price')
-    service.series[json.dumps(vars(spec),sort_keys=True)]=service.market.get(spec)
+    service.series[(spec, 'direct')]=service.market.get(spec)
     app=AppTest.from_string('''
 from pathlib import Path
 import pandas as pd
@@ -102,7 +101,8 @@ held=pd.DataFrame([dict(position_id='invented',ticker='INVENTED',name='Invented 
 render_monitoring(root,held,Journal(),demo=True)
 ''',default_timeout=15)
     app.session_state.directory=str(tmp_path)
-    service.browse=lambda spec, **kwargs:service.market.get(spec)
+    from portfolio_app.monitoring.monitoring_market import select_series
+    service.browse=lambda spec, **kwargs:select_series(spec, service.market.get, mode=kwargs.get('mode','direct'))
     if seed:
         app.session_state['monitoring_seed_symbol']=seed
     return app.run()
@@ -119,6 +119,7 @@ def test_browse_save_edit_pause_delete_and_recorded_history(tmp_path):
     assert not app.exception
     doc,_=load_monitoring(tmp_path)
     assert len(doc['rules']) == 1 and doc['rules'][0]['window'] == 10
+    assert doc['rules'][0]['series']['source'] == ''
     assert doc['rules'][0]['period'] == 'months'
     assert app.session_state['monitoring_view'] == 'Tracked rules'
     assert 'strictly above -1.00%' in by_label(app.metric, 'Rule status').help
@@ -131,6 +132,7 @@ def test_browse_save_edit_pause_delete_and_recorded_history(tmp_path):
     by_label(app.button,'Save changes').click().run()
     assert not app.exception
     assert load_monitoring(tmp_path)[0]['rules'][0]['revision'] == 2
+    assert load_monitoring(tmp_path)[0]['rules'][0]['series']['source'] == ''
     assert 'strictly below -2.00%' in by_label(app.metric, 'Rule status').help
     by_label(app.button,'Pause rule').click().run()
     assert not load_monitoring(tmp_path)[0]['rules'][0]['enabled']
@@ -197,7 +199,8 @@ def test_switching_index_portfolio_and_crypto_keeps_price_bases_valid(tmp_path):
     app=launch(tmp_path)
     app.session_state['monitoring_seed_symbol']='MSCI:891800:NETR:USD'
     app.run()
-    assert by_label(app.selectbox,'Price basis').options==['Published index levels']
+    assert not any(control.label == 'History source' for control in app.selectbox)
+    assert any('IEMA.L' in item.value for item in app.caption)
     app.session_state['monitoring_seed_symbol']='INVENTED'
     app.run()
     assert 'Dividend-adjusted history' in by_label(app.selectbox,'Price basis').options
@@ -333,3 +336,67 @@ def test_account_rule_name_follows_account_and_metric_until_edited(tmp_path):
     by_label(app.selectbox, 'Account metric').set_value('ltv').run()
     assert name().value == 'My account alert'
     assert not app.exception
+
+
+def test_saved_index_requires_explicit_change_and_keeps_thresholds(tmp_path):
+    from portfolio_app.monitoring.monitoring import Rule
+    from portfolio_app.monitoring.monitoring_store import save_rule, rule_from_dict
+    from test_index_sources import WORLD
+
+    saved = Rule('monitor', 'Example', series=WORLD, window=140, threshold=-4.5,
+                 warning_band=2., comparison_window=8, enabled=False)
+    save_rule(tmp_path, saved)
+    app = launch(tmp_path, seed=None)
+    app.session_state['monitoring_route'] = saved.id
+    app.run()
+    by_label(app.button, 'Edit rule').click().run()
+    assert by_label(app.button,'Save changes').disabled
+    assert any('Alerts are paused' in item.value for item in app.warning)
+    by_label(app.checkbox, 'Use EUNL.DE for this rule').check().run()
+    assert rule_from_dict(load_monitoring(tmp_path)[0]['rules'][0]) == saved
+    by_label(app.button, 'Save changes').click().run()
+    assert not app.exception
+    revised = rule_from_dict(load_monitoring(tmp_path)[0]['rules'][0])
+    assert revised.source_mode == 'etf' and not revised.enabled
+    assert (revised.window,revised.comparison_window,revised.threshold,revised.warning_band) == (140,8,-4.5,2.)
+    by_label(app.button, 'Edit rule').click().run()
+    assert not any('Use EUNL.DE' in c.label for c in app.checkbox)
+
+
+def test_edit_retains_registration_and_displays_only_matching_event_and_chart_origins(tmp_path, monkeypatch):
+    from types import SimpleNamespace
+    from portfolio_app.interface.views.monitoring import monitoring_ui
+    from test_monitoring import history
+    from test_monitoring_provenance import OTHER
+
+    requested = []
+    def browse(spec, **kwargs):
+        requested.append(spec.source)
+        return history(source=OTHER, proxy_ticker='EUNL.DE')
+    monkeypatch.setattr(monitoring_ui, 'monitoring_for', lambda *a, **k: SimpleNamespace(browse=browse))
+    for provider in ('alternate', ''):
+        app = AppTest.from_string("""
+from pathlib import Path
+import streamlit as st
+from portfolio_app.monitoring.monitoring import Rule, SeriesSpec
+from portfolio_app.interface.views.monitoring.monitoring_ui import _browse, render_alert_event
+spec = SeriesSpec('MSCI:990100:NETR:EUR', 'MSCI World', 'EUR', 'close', st.session_state.pin, 'ETF closing price')
+rule = Rule('synthetic', 'Sample rule', series=spec, window=3, source_mode='etf')
+directory = Path(st.session_state.directory)
+_browse(directory, None, existing=rule)
+event = dict(id='sample', name=rule.name, observed_at='2026-10-12T12:00:00+00:00',
+             evaluation=dict(value=-9., price=80., reference=92.,
+                             inputs=dict(origin='Original publisher', provider='previous',
+                                         currency='EUR', proxy_ticker='EUNL.DE')))
+render_alert_event(directory, rule, event)
+""")
+        app.session_state.directory = str(tmp_path)
+        app.session_state.pin = provider
+        app.run()
+        assert not app.exception
+        assert requested[-1] == provider
+        assert any('EUNL.DE' in c.value and OTHER.origin in c.value for c in app.caption)
+        details = ' '.join(x.value for x in app.markdown)
+        assert 'Original publisher' in details
+        assert OTHER.origin in details
+        assert 'Yahoo Finance' not in details

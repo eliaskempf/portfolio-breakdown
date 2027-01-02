@@ -15,7 +15,7 @@ from portfolio_app.funds.etf_refresh import coordinator
 from portfolio_app.interface.views.funds.etf_refresh_ui import refresh_revision
 from portfolio_app.portfolio.holdings import DataError
 from portfolio_app.interface.views.positions.position_ui import (position_dialog_sources, render_position_editor,
-    render_position_dialog, request_position)
+    render_position_dialog, request_option_position, request_position)
 from portfolio_app.portfolio.positions import read_snapshot
 from portfolio_app.portfolio.rebalancing import RebalanceError
 from portfolio_app.interface.views.portfolio.rebalance_ui import render_rebalancing
@@ -196,13 +196,13 @@ def render_app(data_dir: Path, *, demo: bool = False, demo_dir: Path | None = No
         from portfolio_app.interface.shared.input_cache import current_account_state
         leverage_context = load_leverage_context(data_dir, reporting_currency)
         journal = leverage_context.journal
-        account_state = current_account_state(data_dir, journal, leverage_context.journal_revision) if journal and journal.accounts else None
+        account_state = current_account_state(data_dir, journal, leverage_context.journal_revision) if journal and journal.has_account_positions else None
     except DataError as exc:
         workspace_error(exc, data_dir, can_restore=can_restore)
         mark_view_ready()
         return
     sandbox, leverage = leverage_context.sandbox, leverage_context.settings
-    actual_active = bool(journal and journal.accounts)
+    actual_active = bool(journal and journal.has_account_positions)
     broker_workspace = journal.has_broker_workspace if journal else False
     security_active = bool(journal and any(b.active for b in journal.securities))
     from portfolio_app.interface.views.derivatives.settlement_archive_ui import watch_settlements
@@ -267,22 +267,28 @@ def render_app(data_dir: Path, *, demo: bool = False, demo_dir: Path | None = No
         (market_workspace, snapshot.revision, leverage_context.journal_revision),
         ValuationCostCache, immutable=True)
     with valuation_requests(price_service, historical) as valuation_history:
-        with st.spinner(tr('Valuing portfolio…')):
-            prepared = prepare_application(inputs, price_service, refresh=refresh,
-                reporting_currency=reporting_currency, historical=valuation_history, cost_cache=cost_cache)
-        valued, status = prepared.valued, prepared.status
-        ordinary_valued = valued
-        if actual_active:
-            from portfolio_app.portfolio.actual_portfolio import capital_plan_positions, journal_positions
-            from portfolio_app.derivatives.futures_valuation import load_valuations
-            try:
+        accounts = None
+        option_notice = ''
+        try:
+            if actual_active:
+                from portfolio_app.application import AccountInputs
+                from portfolio_app.portfolio.actual_portfolio import capital_plan_positions
+                from portfolio_app.derivatives.futures_valuation import load_valuations
                 valuations, manual_fx = load_valuations(data_dir, journal, state=account_state)
-                valued = journal_positions(valued, journal, price_service, reporting_currency=reporting_currency,
-                    valuations=valuations, fx_rates=manual_fx, state=account_state, index_proxies=leverage.index_proxies)
-            except DataError as exc:
-                workspace_error(exc, data_dir, can_restore=can_restore)
-                mark_view_ready()
-                return
+                option_marks = {}
+                if journal.option_series:
+                    from portfolio_app.interface.views.derivatives.option_refresh import portfolio_snapshot
+                    option_marks, option_notice = portfolio_snapshot(
+                        data_dir, journal, account_state, online=background_prices, force=refresh)
+                accounts = AccountInputs(journal, account_state, valuations, manual_fx, option_marks, leverage.index_proxies)
+            with st.spinner(tr('Valuing portfolio…')):
+                prepared = prepare_application(inputs, price_service, refresh=refresh, accounts=accounts,
+                    reporting_currency=reporting_currency, historical=valuation_history, cost_cache=cost_cache)
+            valued, status = prepared.valued, prepared.status
+        except DataError as exc:
+            workspace_error(exc, data_dir, can_restore=can_restore)
+            mark_view_ready()
+            return
     from portfolio_app.derivatives.index_proxies import proxy_isins
     coordinator.schedule(data_dir, holdings, funds, demo=offline_demo, proxy_isins=proxy_isins(valued))
     if notice := st.session_state.pop('currency_notice', None):
@@ -321,6 +327,8 @@ def render_app(data_dir: Path, *, demo: bool = False, demo_dir: Path | None = No
         display_valued = investment_positions(valued, journal, state=account_state)
     from portfolio_app.interface.views.monitoring.monitoring_ui import apply_monitoring_route
     apply_monitoring_route()
+    if st.session_state.pop('option_return_to_positions',False):
+        st.session_state.update(main_tabs='Positions', main_tab_navigation=('Overview',None))
     if actual_active and st.session_state.pop('accounts_open_requested', False):
         st.session_state['main_tabs'] = 'Futures'
     if st.session_state.get('main_tabs') != 'Futures':
@@ -352,6 +360,10 @@ def render_app(data_dir: Path, *, demo: bool = False, demo_dir: Path | None = No
 
     tabs = translated_tabs(tab_names, default=default_tab, key='main_tabs', on_change=remember_tab_click)
     overview, exposure, positions, rebalance = tabs[:4]
+    if option_notice:
+        for affected in (overview, exposure, positions):
+            if affected.open:
+                affected.caption(option_notice)
     if not overview.open:
         st.session_state.pop('import_complete', None)
     from portfolio_app.interface.views.monitoring.monitoring_ui import watch_monitoring, render_monitoring, render_alert_dialog
@@ -397,9 +409,14 @@ def render_app(data_dir: Path, *, demo: bool = False, demo_dir: Path | None = No
                 st.button(tr('Set up your portfolio'), on_click=start_setup, type='tertiary')
             render_position_editor(data_dir / 'holdings.csv', snapshot, funds, demo=offline_demo, embedded=True,
                                    allocation=allocation, valued=display_valued, hide_empty=hide_empty,
-                                   account_valued=valued, percent=percent, defer_dialog=True, journal=journal, has_accounts=broker_workspace, account_state=account_state)
+                                   account_valued=valued, percent=percent, defer_dialog=True, journal=journal, has_accounts=broker_workspace, account_state=account_state, exposure_result=exposure_result)
     def open_valued_position(position_id, *, editing=False):
         from portfolio_app.ledger.bank_accounts import bank_detail_position
+        if actual_active and str(position_id).startswith('leg:'):
+            leg = next((b for b in account_state.options.values() if b.id == position_id), None)
+            if leg:
+                request_option_position(leg.strategy, editing=editing)
+                return
         if actual_active and (bank_position := bank_detail_position(journal, position_id)):
             request_position(bank_position, editing=editing)
             return
@@ -449,7 +466,7 @@ def render_app(data_dir: Path, *, demo: bool = False, demo_dir: Path | None = No
                 def open_exposure_targets():
                     st.session_state.update(main_tabs='Rebalance', rebalance_tabs='Targets', exposure_target_mode='Exposure targets')
                 def open_capital_targets():
-                    st.session_state.update(main_tabs='Rebalance', rebalance_tabs='Targets', exposure_target_mode='Category targets')
+                    st.session_state.update(main_tabs='Rebalance', rebalance_tabs='Targets', exposure_target_mode='Category targets', targets_structure_open=False)
                 def invest_in_category(bucket):
                     st.session_state.update(main_tabs='Rebalance', rebalance_tabs='Plan',
                                             planning_destination=bucket, planning_objective='Contribution')
@@ -466,7 +483,7 @@ def render_app(data_dir: Path, *, demo: bool = False, demo_dir: Path | None = No
                                               edit_position=lambda position_id: open_valued_position(position_id, editing=True),
                                               analytics=lambda selected, scope, scoped_future, scoped: render_portfolio_analytics(
                                                   investment_risk_positions(selected, valued) if actual_active else selected, data_dir, funds, demo=offline_demo, scope=scope, future=scoped_future,
-                                                  allocation=overview_config, portfolio_result=overview_exposure if actual_active or sandbox or leverage.liabilities else None,
+                                                  journal=journal, allocation=overview_config, portfolio_result=overview_exposure if actual_active or sandbox or leverage.liabilities else None,
                                                   portfolio_net_equity=(overview_exposure.net_equity if overview_exposure is not None else
                                                       valued.loc[valued.shares.gt(0), 'current_value_reporting'].sum(skipna=False)), scoped=scoped,
                                                   current_view=current_analytics if view_sources and not supplied_prices else None))
@@ -516,31 +533,31 @@ def render_app(data_dir: Path, *, demo: bool = False, demo_dir: Path | None = No
                         st.session_state['exposure_target_mode'] = 'Category targets'
                     target_mode = 'Category targets'
                     if (leverage.enabled or broker_workspace) and leverage_supported:
-                        choices = ['Category targets', 'Exposure targets']
-                        if broker_workspace and journal.investments:
+                        managed = broker_workspace and journal.investments
+                        choices = ['Category targets']
+                        if managed:
+                            choices.append('Portfolio leverage')
+                        choices.append('Exposure targets')
+                        if managed:
                             choices.extend(['Futures targets', 'Funding'])
+                        labels = {'Category targets': tr(policies['capital']), 'Exposure targets': tr('Exposure mix'),
+                                  'Portfolio leverage': tr('Portfolio leverage'), 'Futures targets': tr('Futures targets'),
+                                  'Funding': tr('Funding')}
+                        if st.session_state.get('exposure_target_mode') not in choices:
+                            st.session_state['exposure_target_mode'] = (
+                                'Exposure targets' if leverage.active_basis == 'exposure' else 'Category targets')
                         target_mode = st.segmented_control(tr('Targets to edit'), choices,
-                            format_func={'Category targets': tr(policies['capital']), 'Exposure targets': tr(policies['exposure']), 'Futures targets': tr('Futures targets'), 'Funding': tr('Funding')}.__getitem__, required=True,
-                            default='Exposure targets' if leverage.active_basis == 'exposure' else 'Category targets',
-                            key='exposure_target_mode', help=tr('Viewing another set of targets leaves the active plan unchanged.'))
-                    if target_mode in ('Futures targets', 'Funding'):
+                            format_func=labels.__getitem__, required=True, key='exposure_target_mode',
+                            help=tr('Viewing another set of targets leaves the active plan unchanged.'))
+                    if target_mode in ('Portfolio leverage', 'Futures targets', 'Funding'):
                         from portfolio_app.interface.views.derivatives.strategy_policy_ui import render_editor
                         render_editor(data_dir, journal, account_state, allocation, leverage_context.journal_revision,
                                       section=target_mode)
                     elif target_mode == 'Exposure targets':
-                        objective = 'Exposure mix'
-                        if broker_workspace and journal.investments:
-                            objective = st.segmented_control(tr('Exposure settings'), ['Exposure mix', 'Portfolio leverage'],
-                                        format_func=tr, required=True, default=objective, key='planning_exposure_section')
-                        if objective == 'Portfolio leverage':
-                            from portfolio_app.interface.views.derivatives.strategy_policy_ui import render_editor
-                            render_editor(data_dir, journal, account_state, allocation, leverage_context.journal_revision,
-                                          section=objective)
-                        else:
-                            render_exposure_targets(data_dir, allocation, exposure_result, holdings=holdings, active_basis=leverage.active_basis)
+                        render_exposure_targets(data_dir, allocation, exposure_result, holdings=holdings, active_basis=leverage.active_basis)
                     else:
                         render_allocation_editor(data_dir / 'holdings.csv', snapshot, allocation)
-                    if target_mode == 'Exposure targets' and leverage_supported:
+                    if target_mode in ('Exposure targets', 'Portfolio leverage') and leverage_supported:
                         render_leverage_editor(data_dir, valued, future=actual_future,
                             include_liabilities=not broker_workspace and reporting_currency == 'EUR')
             if plan_tab.open:

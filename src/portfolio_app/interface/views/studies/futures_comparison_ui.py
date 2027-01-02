@@ -9,6 +9,7 @@ import plotly.graph_objects as go
 import streamlit as st
 from portfolio_app.interface.shared.money import euros
 from portfolio_app.interface.shared.charts import chart_config
+from portfolio_app.interface.views.studies.benchmark_notices import estr_inputs, with_input_notice
 
 from portfolio_app.studies.futures_comparison import comparison_dates
 from portfolio_app.studies.futures_rolling import simulate_holding
@@ -66,7 +67,9 @@ def render_comparison(position, settings, provenance, base_value):
         st.caption(format_message('{rolling_years} years · {schedule_count} planned quarterly rolls if funded throughout. Risk '
             'accumulates across the entire period; cash and P&L carry forward, with no top-ups or re-entry.',
             rolling_years=rolling_years, schedule_count=len(schedule)))
-    st.caption(format_message('Financing source: {financing_label}', financing_label=provenance['financing_label']))
+    notice = estr_inputs(settings, provenance.get('dated_reference'))
+    st.caption(format_message('Financing source: {financing_label}', financing_label=provenance['financing_label']),
+               help=notice or None)
     st.caption(format_message('Model assumptions: index drift {index_return}/year · financing {financing:.2%}/year · '
         'volatility {volatility:.1f}%/year · margin {description}. These are constant scenario inputs, '
         'not forecasts.',
@@ -152,8 +155,9 @@ def render_comparison(position, settings, provenance, base_value):
         with st.expander(tr('Planned roll dates')):
             st.dataframe(schedule, hide_index=True, width='stretch')
     with st.expander(tr('Collateral details & end values')):
-        st.dataframe(result[['Collateral (EUR)', 'Opening status', 'Notional / collateral (x)', 'Initial loss buffer (EUR)',
-                             'Adverse move to floor (%)', 'Initial floor price (points)', 'Margin breach (%)']],
+        margins = result[['Collateral (EUR)', 'Opening status', 'Notional / collateral (x)', 'Initial loss buffer (EUR)',
+                          'Adverse move to floor (%)', 'Initial floor price (points)', 'Margin breach (%)']]
+        st.dataframe(with_input_notice(margins, notice if settings.financing_source == 'ecb' else ''),
                      hide_index=True, width='stretch')
         st.caption(tr('The adverse move is a fall for a long, a rise for a short. It is the initial cash-only threshold before '
                    'interest, not a permanent liquidation price. An absent positive-price barrier is shown as blank. '
@@ -171,9 +175,9 @@ def render_comparison(position, settings, provenance, base_value):
         wealth.update_layout(height=340, xaxis_title='Same starting cash (€)', yaxis_title='End value (€)',
                              legend=dict(orientation='h', y=1.15), margin=dict(l=10, r=10, t=35, b=10))
         st.plotly_chart(chart_hover(wealth), width='stretch', config=chart_config(zoom=True))
-        st.dataframe(result[['Collateral (EUR)', 'Cash benchmark gain (EUR)', 'Futures median gain (EUR)',
-                             'Futures p05 end value (EUR)', 'Futures p95 end value (EUR)', 'Futures beat cash (%)']],
-                     hide_index=True, width='stretch')
+        gains = result[['Collateral (EUR)', 'Cash benchmark gain (EUR)', 'Futures median gain (EUR)',
+                        'Futures p05 end value (EUR)', 'Futures p95 end value (EUR)', 'Futures beat cash (%)']]
+        st.dataframe(with_input_notice(gains, notice), hide_index=True, width='stretch')
         st.caption(tr('Futures values include the original collateral, cash interest and P&L after model exits; they are not notional values. '
                    'After exit, remaining cash earns the chosen futures cash yield and the model never re-enters. '
                    'Losses can exceed collateral; negative balances are not clipped. All results are before tax.'))

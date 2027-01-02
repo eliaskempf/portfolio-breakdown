@@ -1,9 +1,10 @@
 """In-memory source decimals for validating saved holding snapshots across parser releases."""
 from dataclasses import dataclass
 from functools import cached_property
-from types import MappingProxyType
 
 import pandas as pd
+
+from portfolio_app.portfolio.row_evidence import RowEvidence
 
 ATTRIBUTE = 'holding_csv_summaries'
 
@@ -22,33 +23,8 @@ class CsvSummary:
         return parser_fingerprints(self.tokens, self.integer_shares, self.integer_price)
 
 
-class CsvSummaries(str):
-    """An in-memory handle. JSON/Arrow exports see only the generic marker string."""
-    def __new__(cls, rows):
-        obj = super().__new__(cls, 'parsed CSV')
-        object.__setattr__(obj, '_rows', MappingProxyType(dict(rows)))
-        return obj
-
-    def __setattr__(self, key, value):
-        raise AttributeError('CSV source facts are immutable')
-
-    def get(self, position_id):
-        return self._rows.get(position_id)
-
-    def without(self, positions):
-        return CsvSummaries((key, source) for key, source in self._rows.items() if key not in positions)
-
-    def __eq__(self, other):
-        return self is other or isinstance(other, CsvSummaries) and self._rows == other._rows
-
-    def __ne__(self, other):
-        return not self == other
-
-    def __deepcopy__(self, memo):
-        return self
-
-    def __reduce__(self):
-        return type(self), (dict(self._rows),)
+class CsvSummaries(RowEvidence):
+    _marker = 'parsed CSV'
 
 
 class CostRow(dict):

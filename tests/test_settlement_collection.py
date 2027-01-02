@@ -113,3 +113,23 @@ def test_migration_manual_scan_and_canonical_review(tmp_path):
     assert fetch_archived(tmp_path,contract,'2026-01-02').price==1020
     assert len(archive.versions(contract,'2026-01-02'))==2
     assert ledger.load_journal(tmp_path)[0]==journal
+
+
+def test_cached_scan_cannot_hide_a_later_unaccepted_correction(tmp_path):
+    from dataclasses import replace
+    _, contract = workspace(tmp_path)
+    archive = SettlementArchive(tmp_path)
+    day = '2026-01-05'
+    original = quote(contract, day, 1010)
+    changed = replace(original, price=1020, observed_at='2026-01-07T12:01:00+00:00')
+    archive.record(contract, original)
+    archive.record(contract, changed)
+    now = datetime(2026, 1, 7, 12, 2, tzinfo=timezone.utc)
+    status = scan_dates(tmp_path, contract, [day], now=now, refresh=False, fetch=lambda *_: original)
+    assert archive.latest(contract, day) == changed
+    assert archive.load(contract, day) == original
+    assert status[day]['attempted_at'] == now.isoformat()
+    # A real later source revision can still restore the original price.
+    scan_dates(tmp_path, contract, [day], now=now,
+               fetch=lambda *_: replace(original, observed_at=now.isoformat()))
+    assert archive.latest(contract, day) == original

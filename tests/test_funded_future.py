@@ -5,6 +5,7 @@ import pytest
 from portfolio_app.studies.futures import FuturePosition, close_contract, funded_strategy_positions, futures_scenarios, summarize_future
 from portfolio_app.studies.futures_workspace import load_sandbox, save_sandbox
 from portfolio_app.portfolio.holdings import DataError
+from portfolio_app.interface.shared.account_scope import FUTURE_OVERLAY
 from portfolio_app.interface.views.positions.position_list import overview_position_rows
 from test_portfolio_exposure import CONFIG, invented, calculate
 from test_portfolio_exposure_ui import synthetic_workspace
@@ -140,8 +141,12 @@ def test_futures_beta_integration_category_and_account_filters(tmp_path):
     assert by_label(app.metric,'Subset beta').value!='—'
     contribution=next(item.value for item in app.caption if 'Portfolio contribution' in item.value)
     assert '—' not in contribution
-    accounts=by_label(app.multiselect,'Accounts')
-    accounts.set_value([x for x in accounts.value if not x.startswith('__future_overlay__')]).run()
+    accounts=by_label(app.get('button_group'),'Accounts')
+    assert accounts.value.count(FUTURE_OVERLAY) == 1
+    owners = [x for x in accounts.value if x != FUTURE_OVERLAY]
+    assert owners
+    accounts.set_value(owners).run()
     assert not app.exception
+    assert by_label(app.get('button_group'), 'Accounts').value == owners
     table=next(item.value for item in app.dataframe if 'Contribution to subset beta' in item.value)
     assert not table.Investment.str.contains('FMWN future').any()

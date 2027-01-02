@@ -5,7 +5,7 @@ functions do not fetch optional fundamentals or historical risk data.
 """
 from contextlib import contextmanager
 from dataclasses import dataclass, replace
-from typing import NamedTuple
+from typing import TYPE_CHECKING, NamedTuple
 
 import pandas as pd
 
@@ -17,7 +17,10 @@ from portfolio_app.funds.leverage_settings import LeverageSettings, load_leverag
 from portfolio_app.portfolio.portfolio import prepare_portfolio
 from portfolio_app.exposure.portfolio_exposure import calculate_portfolio_exposure
 from portfolio_app.portfolio.positions import HoldingsSnapshot
-from portfolio_app.market.prices import PriceService, StaticProvider, UnavailableProvider
+from portfolio_app.market.prices import PriceService, QuoteSnapshot, StaticProvider, UnavailableProvider
+
+if TYPE_CHECKING:
+    from portfolio_app.ledger.account_journal import Journal, JournalState
 
 
 class PortfolioInputs(NamedTuple):
@@ -48,7 +51,7 @@ class LeverageContext:
         future = self.future
         liabilities = tuple(item for item in self.settings.liabilities
                             if not self.journal or item.id not in self.journal.adopted_liability_ids)
-        use_display_currency = (future is None and not self.settings.liabilities) or bool(self.journal and self.journal.accounts)
+        use_display_currency = (future is None and not self.settings.liabilities) or bool(self.journal and self.journal.has_account_positions)
         return dict(future=future, liabilities=liabilities, fund_factors=self.settings.fund_factors,
                     reporting_currency=valued.attrs.get('reporting_currency', 'EUR') if use_display_currency else None)
 
@@ -59,7 +62,7 @@ def load_leverage_context(directory, reporting_currency):
     settings, _ = load_leverage_settings(directory, future=future)
     from portfolio_app.ledger.account_journal import load_journal
     journal, journal_revision = load_journal(directory)
-    actual = bool(journal.accounts)
+    actual = journal.has_account_positions
     legacy_debt = tuple(x for x in settings.liabilities if x.id not in journal.adopted_liability_ids)
     legacy_required = bool(legacy_debt or (sandbox is not None and not journal.has_broker_workspace))
     supported = reporting_currency == 'EUR' or not legacy_required
@@ -161,18 +164,48 @@ class PreparedPortfolio:
     status: ValuationStatus
 
 
-def prepare_application(inputs, prices, *, refresh=False, reporting_currency='EUR', historical=None, cost_cache=None):
+@dataclass(frozen=True)
+class AccountInputs:
+    journal: 'Journal'
+    state: 'JournalState'
+    valuations: dict
+    fx_rates: dict
+    option_marks: dict
+    index_proxies: tuple = ()
+
+
+def prepare_application(inputs, prices, *, refresh=False, reporting_currency='EUR', historical=None,
+                        cost_cache=None, accounts: AccountInputs | None = None):
     holdings = inputs.snapshot.holdings
     source = analysis_targets(holdings, inputs.allocation) if inputs.allocation else holdings
-    valued = prepare_portfolio(source, prices, refresh=refresh,
+    quotes = prices if accounts is None or isinstance(prices, QuoteSnapshot) else QuoteSnapshot(prices)
+    ordinary = source
+    if accounts is not None and accounts.journal.cash_links:
+        # An adopted balance is valued from the journal, with its own manual FX
+        # priority. Its opening snapshot is still required to validate the link.
+        adopted = {link.position_id for link in accounts.journal.cash_links}
+        ordinary = source.loc[~source.position_id.isin(adopted)]
+    valued = prepare_portfolio(ordinary, quotes, refresh=refresh,
                                reporting_currency=reporting_currency, historical=historical, cost_cache=cost_cache)
-    stale = valued.price_status.isin(['cached fallback', 'stale']) | valued.fx_status.isin(['cached fallback', 'stale'])
     from portfolio_app.performance.performance import cash_balance_only
     missing_cost = valued.shares.gt(0) & ~cash_balance_only(valued, cost_cache=cost_cache) & valued.unrealized_gain_reporting.isna()
-    problems = valued.loc[valued.shares.gt(0) & (missing_cost | valued.current_value_reporting.isna() | stale),
+    if accounts is not None:
+        from portfolio_app.portfolio.actual_portfolio import journal_positions
+        missing_ids = valued.loc[missing_cost, 'position_id']
+        valued = journal_positions(valued, accounts.journal, quotes, refresh=refresh,
+            source_holdings=source,
+            reporting_currency=reporting_currency, valuations=accounts.valuations, fx_rates=accounts.fx_rates,
+            state=accounts.state, index_proxies=accounts.index_proxies, option_marks=accounts.option_marks, historical=historical)
+        missing_cost = valued.position_id.isin(missing_ids)
+        if 'journal_managed' in valued:
+            missing_cost &= ~valued.journal_managed.eq(True)
+    stale = valued.price_status.isin(['cached fallback', 'stale']) | valued.fx_status.isin(['cached fallback', 'stale'])
+    missing = valued.current_value_reporting.isna() | valued.fx_status.eq('unavailable')
+    problems = valued.loc[valued.shares.gt(0) & (missing_cost | missing | stale),
                           ['name', 'performance_note', 'valuation_note']].copy()
+    problems.attrs = {}
     return PreparedPortfolio(valued, ValuationStatus(int(valued.cost_estimated.sum()),
-        int(missing_cost.sum()), int(valued.current_value_reporting.isna().sum()), int(stale.sum()), problems))
+        int(missing_cost.sum()), int(missing.sum()), int(stale.sum()), problems))
 
 
 def prepare_exposure(valued, funds, allocation, context):

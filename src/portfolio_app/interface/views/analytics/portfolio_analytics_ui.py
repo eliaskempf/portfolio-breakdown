@@ -1,10 +1,16 @@
 """Analytics within Overview's existing category navigation and visual style."""
 from portfolio_app.interface.shared.language import column_labels, format_message, tr
 from functools import cache
+from hashlib import sha256
 
 import pandas as pd
 import streamlit as st
 
+from portfolio_app.interface.shared.dialog_runtime import close_dialog_button
+from portfolio_app.interface.shared.listing_picker import literal_label
+from portfolio_app.interface.shared.account_scope import FUTURE_OVERLAY, account_labels, risk_accounts
+from portfolio_app.interface.shared.visible_choices import select_scope
+from portfolio_app.interface.views.analytics.risk_source_ui import history_notices, render_histories
 from portfolio_app.interface.shared.chart_hover import chart_hover
 from portfolio_app.interface.shared.charts import chart_config
 from portfolio_app.interface.shared.company_tables import render_company_sources, render_company_totals
@@ -27,31 +33,31 @@ def coverage(metric, universe):
             if metric.eligible_value > 0 else f'No valued {universe}')
 
 
-def render_portfolio_analytics(valued, data_dir, funds, *, demo=False, scope='Portfolio', future=None, portfolio_result=None, scoped=False, portfolio_net_equity=None, current_view=None, allocation=None):
+def render_portfolio_analytics(valued, data_dir, funds, *, demo=False, scope='Portfolio', future=None, portfolio_result=None, scoped=False, portfolio_net_equity=None, current_view=None, allocation=None, journal=None):
     key = context_key(data_dir, demo) + '_overview'
     with st.container(key='tour_risk'):
         with st.container(key='tour_risk_controls'):
-            heading, action, options = st.columns([4, 1, 1], vertical_alignment='center')
+            heading, action = st.columns([4, 1], vertical_alignment='center')
             heading.markdown(tr('**Historical risk**'))
-            with options, st.popover(tr('Risk settings'), help=tr('Choose the accounts, benchmark and time window for this analysis.'), icon=':material/tune:', width='stretch'):
-                accounts = sorted(valued.account.unique())
-                future_account = '__future_overlay__'
-                while future_account in accounts:
-                    future_account += '_'
-                if future is not None:
-                    accounts.append(future_account)
-                # Category changes must not retain selections from a different universe.
-                scope_key = key + '_' + str(tuple(accounts))
-                selected_accounts = st.multiselect(tr('Accounts'), accounts, default=accounts, key=scope_key + '_accounts',
-                    format_func=lambda value: 'Futures position · no account assigned' if value == future_account else value)
+            owners = risk_accounts(valued, journal)
+            account_names = account_labels(zip(owners, valued.account), overlay=future is not None)
+            # Changing categories can change the eligible owners. A rename
+            # alone must never transfer or reset a selection.
+            identities = sorted(account_names, key=repr)
+            scope_key = key + '_accounts_' + sha256(repr(identities).encode()).hexdigest()[:16]
+            with st.container(horizontal=True, vertical_alignment='top'):
                 benchmark, years = risk_settings(key)
-            selected = valued.loc[valued.account.isin(selected_accounts) & valued.shares.gt(0)].copy()
-            scope_active = scoped or set(selected_accounts) != set(accounts)
-            risk_future = future if future_account in selected_accounts else None
+                selected_accounts, _ = select_scope('Accounts', account_names, scope_key)
+            selected = valued.loc[owners.isin(selected_accounts) & valued.shares.gt(0)].copy()
+            from portfolio_app.derivatives.option_presentation import strategy_positions
+            selected = strategy_positions(selected)
+            filtered = len(selected_accounts) != len(account_names)
+            scope_active = scoped or filtered
+            risk_future = future if FUTURE_OVERLAY in selected_accounts else None
             if selected.empty and risk_future is None:
                 st.info(tr('No held positions in this category and account selection.'))
                 return
-            if set(selected_accounts) != set(accounts):
+            if filtered:
                 heading.caption(format_message('{scope} · Account filter active', scope=scope))
             benchmark_slot = heading.container()
             from portfolio_app.interface.views.onboarding.tour import active
@@ -162,30 +168,24 @@ def render_company_exposure(load_details, allocation):
 def render_benchmark(symbol, years):
     label = benchmark_name(symbol) or tr('No benchmark selected')
     period_title = '{label} · {reporting_currency} · 1 year' if years == 1 else '{label} · {reporting_currency} · {years} years'
-    with st.popover(format_message(period_title,
-        label=label, reporting_currency=reporting_currency(), years=years), help=tr('Benchmark and return methodology')):
-        st.markdown(f'**{label}**')
-        if symbol.startswith('MSCI:892400:NETR'):
-            st.write(tr('Direct MSCI ACWI net total return index levels in the portfolio reporting currency. '
-                     'Dividends are reinvested after index-assumed withholding taxes; ETF fees and personal taxes are not deducted.'))
-            st.link_button(tr('MSCI ACWI index'), 'https://www.msci.com/indexes/index/892400/msci-acwi-index')
-        elif symbol == 'IUSQ.DE':
-            st.caption(tr('iShares MSCI ACWI UCITS ETF USD (Acc) · IUSQ.DE'))
-            st.write(tr('Adjusted ETF history, including fund costs and tracking differences. '
-                     'The ETF tracks the MSCI ACWI Net Return index; these are ETF returns, not direct index levels.'))
-        st.write(format_message('Weekly returns in {reporting_currency}. Currency conversion does not hedge currency risk. At '
-            'least 52 common weekly observations are required.',
-            reporting_currency=reporting_currency()))
+    help_text = format_message('Weekly returns in {reporting_currency}. Currency conversion does not hedge currency risk. At '
+        'least 52 common weekly observations are required.', reporting_currency=reporting_currency())
+    if symbol == 'IUSQ.DE':
+        help_text = (tr('iShares MSCI ACWI UCITS ETF USD (Acc) · IUSQ.DE') + '\n\n' +
+                     tr('Adjusted ETF history, including fund costs and tracking differences. '
+                        'The ETF tracks the MSCI ACWI Net Return index; these are ETF returns, not direct index levels.') +
+                     '\n\n' + help_text)
+    st.caption(format_message(period_title, label=literal_label(label), reporting_currency=reporting_currency(),
+                              years=years), help=help_text)
 
 
 def render_risk_details(result, status, names, *, scoped=False):
     """Keep exclusions and calculation basis one action from the status line."""
-    st.markdown(tr('**Risk coverage & sources**'))
     if result.note:
         st.write(result.note)
-    denominator = ('modeled weight amounts (absolute)' if result.integrated else
-                   'portfolio value' if result.valuation_complete else
-                   'known valued assets; whole-portfolio coverage unavailable')
+    denominator = (tr('modeled weight amounts (absolute)') if result.integrated else
+                   tr('portfolio value') if result.valuation_complete else
+                   tr('known valued assets; whole-portfolio coverage unavailable'))
     st.caption(format_message('Coverage basis: {denominator}.', denominator=denominator))
     if result.start:
         st.caption(format_message('{observations} common weekly returns · {start} to {end}',
@@ -204,7 +204,7 @@ def render_risk_details(result, status, names, *, scoped=False):
     if result.excluded:
         st.dataframe(pd.DataFrame([(names.get(key, key), reason) for key, reason in result.excluded.items()],
                                   columns=['Investment', 'Reason']), column_config=column_labels('Investment', 'Reason'), hide_index=True, width='stretch')
-    st.dataframe(status, hide_index=True, width='stretch')
+    render_histories(status)
 
 
 def render_risk_dashboard(result, status, holdings, *, future=None, scoped=False, current_view=None):
@@ -227,20 +227,23 @@ def render_risk_dashboard(result, status, holdings, *, future=None, scoped=False
         columns[2].metric(tr('Benchmark correlation'), '—' if result.correlation is None else f'{result.correlation:.2f}',
             help=tr('Co-movement with the benchmark, from −1 to +1. Uses the same selected return series and common sample.'))
         ratio = result.covered_value / result.known_value if result.known_value > 0 else None
-        state = {'partial': ':orange[●] Partial estimate', 'unavailable': 'Estimate unavailable'}.get(result.status, 'Historical estimate')
-        parts = [state, f'{ratio:.0%} coverage' if ratio is not None else 'Coverage unavailable']
+        state = {'partial': ':orange[●] ' + tr('Partial estimate'),
+                 'unavailable': tr('Estimate unavailable')}.get(result.status, tr('Historical estimate'))
+        parts = [state, format_message('{ratio} coverage', ratio=f'{ratio:.0%}') if ratio is not None else tr('Coverage unavailable')]
         if not result.valuation_complete:
-            parts.append('Incomplete valuation')
+            parts.append(tr('Incomplete valuation'))
         if result.excluded:
-            parts.append(f'{len(result.excluded)} excluded')
-        if status.attrs.get('benchmark_fallback'):
-            parts.append('ETF benchmark fallback')
-        if status.Status.eq('stale').any():
-            parts.append('Cached fallback data')
+            parts.append(format_message('{excluded_count} excluded', excluded_count=len(result.excluded)))
+        parts.extend(history_notices(status))
         summary, details = st.columns([5, 1], vertical_alignment='center')
         summary.caption(' · '.join(parts))
-        with details.popover(tr('Details'), help=tr('Coverage, excluded holdings, methodology and sources'), width='stretch'):
-            render_risk_details(result, status, names, scoped=scoped)
+        if details.button(tr('Details'), help=tr('Coverage, excluded holdings, methodology and sources'), width='stretch'):
+            @st.dialog(tr('Risk coverage & sources'), width='large')
+            def inspect_sources():
+                render_risk_details(result, status, names, scoped=scoped)
+                close_dialog_button(tr('Close sources'), key='risk_sources_close')
+
+            inspect_sources()
         if result.status == 'unavailable':
             # A blocked estimate needs its reason without requiring exploration.
             st.caption(result.note)
@@ -270,12 +273,10 @@ def render_risk_holdings(result, names, scoped):
               'Risk share': 'Share of risk (%)', 'Beta contribution': 'Contribution to subset beta' if scoped else 'Beta contribution'}
     for field in ('Weight', 'Annual volatility', 'Volatility contribution', 'Risk share'):
         frame[field] *= 100
-    heading, options = st.columns([5, 1], vertical_alignment='center')
-    heading.markdown(tr('**Holdings risk**'), help=tr('Volatility contributions sum to the displayed estimate. Negative contributions indicate diversification.'))
-    with options.popover(tr('Columns'), width='stretch'):
-        visible = st.multiselect(tr('Risk columns'), [field for field in frame.columns if field != 'Investment'],
-            default=['Weight', 'Beta', 'Annual volatility', 'Risk share'], format_func=lambda field: labels.get(field, field),
-            key='analytics_risk_columns')
+    st.markdown(tr('**Holdings risk**'), help=tr('Volatility contributions sum to the displayed estimate. Negative contributions indicate diversification.'))
+    visible = st.pills(tr('Risk columns'), [field for field in frame.columns if field != 'Investment'],
+        default=['Weight', 'Beta', 'Annual volatility', 'Risk share'], selection_mode='multi', wrap=True,
+        format_func=lambda field: labels.get(field, field), key='analytics_risk_columns')
     frame = frame.rename(columns=labels)
     st.dataframe(frame, hide_index=True, width='stretch',
         column_order=['Investment', *[labels.get(field, field) for field in visible]],

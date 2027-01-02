@@ -79,7 +79,11 @@ def prepare_target_edit(directory, config, scope, *, market=False, exposure_resu
         files = (*FILES, 'futures-sandbox.json', 'leverage-settings.json') if market else FILES
         stamps = {name: revision(directory/name) for name in files}
         snapshot = read_snapshot(directory/'holdings.csv')
-        holdings = target_holdings(snapshot.holdings)
+        from portfolio_app.ledger.account_journal import load_journal
+        from portfolio_app.ledger.security_history import effective_holdings
+        journal, _ = load_journal(directory)
+        holdings = target_holdings(effective_holdings(snapshot.holdings, journal.securities)
+                                   if journal.securities else snapshot.holdings)
         current = load_allocation(directory/'allocation.yaml', holdings)
         legacy_view = current is None and (config is None or config == migration_preview(holdings)[0])
         empty_hierarchy = current is not None and not current.buckets and current == config and not scope
@@ -100,7 +104,7 @@ def prepare_target_edit(directory, config, scope, *, market=False, exposure_resu
             raise DataError('The category changed. Reopen the editor.')
         policy, _ = load_exposure_targets(directory, config) if market else (None, None)
         if policy and policy.universe != 'market' and not policy_settings:
-            raise DataError('The saved policy targets equity only. Review it under Rebalance → Targets → Exposure targets.')
+            raise DataError('The saved policy targets equity only. Review it under Rebalance → Targets → Exposure mix.')
         if policy and policy.weights == 'mixed':
             validate_source_membership(exposure_result, policy, config)
         requested = scope
@@ -146,7 +150,7 @@ def prepare_target_edit(directory, config, scope, *, market=False, exposure_resu
                 for pid, fraction in policy.members.get(scope,{}).items():
                     records.append(dict(identity=pid,kind='position',Investment=sources.loc[pid,'name'],Account=accounts.get(pid,''),Target=fraction*100))
             elif len(direct) and children:
-                raise DataError('Review the mixed allocation split under Rebalance → Targets → Exposure targets → Configure exposure targets.')
+                raise DataError('Review the mixed allocation split under Rebalance → Targets → Exposure mix → Configure exposure targets.')
         frame = pd.DataFrame(records,columns=['identity','kind','Investment','Account','Target'])
         frame['Target'] = pd.to_numeric(frame.Target)
         return TargetEdit(directory,config,scope,labels[scope],requested,market,policy,stamps,frame,holdings,exposure_result,
@@ -216,7 +220,7 @@ def save_target_edit(draft, edited, *, multiple=None, allow_partial=False):
                     leaves = draft.config.leaves(row.identity)
                     previous = sum(policy.composition.get(key,0.) for key in leaves)
                     if previous == 0 and fraction > 0 and len(leaves) > 1:
-                        raise DataError('Set the zero-budget branch under Rebalance → Targets → Exposure targets → Configure exposure targets → Edit whole-portfolio leaf shares.')
+                        raise DataError('Set the zero-budget branch under Rebalance → Targets → Exposure mix → Configure exposure targets → Edit whole-portfolio leaf shares.')
                     for leaf in leaves:
                         composition[leaf] = scope_weight*fraction*(policy.composition.get(leaf,0.)/previous if previous else 1. if len(leaves)==1 else 0.)
                 else:

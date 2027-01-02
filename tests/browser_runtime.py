@@ -17,6 +17,7 @@ import time
 from types import SimpleNamespace
 
 OWNER = ContextVar('synthetic_browser_owner', default=None)
+NETWORK_FAILURE = 'Synthetic server attempted external network access.'
 
 
 class Evidence:
@@ -25,6 +26,8 @@ class Evidence:
         self.destination = Path(destination) / sha256(nodeid.encode()).hexdigest()[:16] if destination else None
         self.temporary = TemporaryDirectory(prefix='portfolio-test-evidence-')
         self.root = Path(self.temporary.name)
+        self.network_marker = self.root / 'unexpected-network'
+        self.network_failure = False
         self.pool = None
         self.contexts = []
         self.processes = []
@@ -128,6 +131,9 @@ class Evidence:
             finally:
                 if handle:
                     handle.close()
+        self.network_failure = self.network_marker.exists()
+        if self.network_failure:
+            self.failures.append(dict(phase='teardown', error=NETWORK_FAILURE))
         if self.failures and self.destination:
             self.capture_logs()
             (self.root / 'lifecycle.json').write_text(json.dumps(list(self.events), indent=2), encoding='utf-8')
@@ -139,7 +145,17 @@ class Evidence:
                 nodeid=self.nodeid, failures=self.failures,
                 reproduce=['uv', 'run', 'pytest', self.nodeid, '-x', '-v'],
                 processes=[dict(pid=p.pid, returncode=p.poll()) for p, _ in self.processes]), indent=2), encoding='utf-8')
-        self.temporary.cleanup()
+        # A Windows venv launcher can exit just before its interpreter
+        # releases the server log. Retry only that brief sharing violation.
+        for delay in (.02, .05, .1, .25, None):
+            try:
+                self.temporary.cleanup()
+                break
+            except PermissionError as exc:
+                if getattr(exc, 'winerror', None) != 32 or delay is None:
+                    raise
+                time.sleep(delay)
+                self.network_failure |= self.network_marker.exists()
 
 
 class BrowserPool:
@@ -185,8 +201,11 @@ class BrowserPool:
         for browser in self.available.values():
             if browser.is_connected():
                 browser.close()
+        self.available.clear()
+        self.uses.clear()
         if self.runner:
             self.runner.stop()
+            self.runner = None
 
 
 class Browser:
@@ -261,23 +280,31 @@ def start_server(*args, **kwargs):
     """Retain synthetic child logs even if failure occurs before fixture yield."""
     owner = OWNER.get()
     handle = None
-    if owner:
-        for stream in ('stdout', 'stderr'):
-            path = getattr(kwargs.get(stream), 'name', None)
-            if isinstance(path, str) and Path(path) not in owner.logs:
-                owner.logs.append(Path(path))
-        if kwargs.get('stdout') in (None, subprocess.DEVNULL):
-            handle = (owner.root / f'server-{len(owner.processes)}.log').open('w', encoding='utf-8')
-            kwargs['stdout'] = handle
-        if kwargs.get('stderr') in (None, subprocess.DEVNULL):
-            kwargs['stderr'] = subprocess.STDOUT
+    if owner is None:
+        raise RuntimeError('Synthetic servers need a test-scoped browser fixture.')
+    # pytest monkeypatches do not survive a fresh interpreter. Propagate
+    # the same local-only rule to supervisors and the servers they spawn.
+    supplied = kwargs.get('env')
+    environment = dict(os.environ if supplied is None else supplied)
+    guard = str(Path(__file__).resolve().with_name('browser_guard'))
+    environment['PYTHONPATH'] = os.pathsep.join(filter(None, (guard, environment.get('PYTHONPATH'))))
+    environment['PORTFOLIO_TEST_NETWORK_MARKER'] = str(owner.network_marker)
+    kwargs['env'] = environment
+    for stream in ('stdout', 'stderr'):
+        path = getattr(kwargs.get(stream), 'name', None)
+        if isinstance(path, str) and Path(path) not in owner.logs:
+            owner.logs.append(Path(path))
+    if kwargs.get('stdout') in (None, subprocess.DEVNULL):
+        handle = (owner.root / f'server-{len(owner.processes)}.log').open('w', encoding='utf-8')
+        kwargs['stdout'] = handle
+    if kwargs.get('stderr') in (None, subprocess.DEVNULL):
+        kwargs['stderr'] = subprocess.STDOUT
     try:
         process = subprocess.Popen(*args, **kwargs)
     except BaseException:
         if handle:
             handle.close()
         raise
-    if owner:
-        owner.processes.append((process, handle))
-        owner.event('process-start', pid=process.pid)
+    owner.processes.append((process, handle))
+    owner.event('process-start', pid=process.pid)
     return process

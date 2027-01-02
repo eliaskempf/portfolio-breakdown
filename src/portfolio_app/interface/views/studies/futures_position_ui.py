@@ -8,6 +8,7 @@ import streamlit as st
 from portfolio_app.interface.shared.charts import chart_config
 
 from portfolio_app.interface.shared.charts import style_figure
+from portfolio_app.interface.views.studies.benchmark_notices import source_detail
 from portfolio_app.studies.futures import CONTRACTS
 from portfolio_app.derivatives.futures_presentation import future_details, future_name
 from portfolio_app.studies.futures_returns import load_return_history
@@ -47,7 +48,8 @@ def render_index_chart(future, directory):
     figure.update_layout(height=280, margin=dict(l=8, r=8, t=24, b=12), showlegend=False,
                          yaxis_title='Rebased to 100', xaxis_title=None)
     st.plotly_chart(chart_hover(figure), key='future_position_index_chart', width='stretch', config=chart_config())
-    st.caption(format_message('MSCI World ETF proxy · EUNL.DE · adjusted EUR prices through {end:%d %b %Y}', end=end))
+    st.caption(format_message('MSCI World ETF proxy · EUNL.DE · adjusted EUR prices through {end:%d %b %Y}', end=end),
+               help=source_detail(prices.attrs.get('price_provenance')))
 
 
 def render_future_position(future, directory=None):

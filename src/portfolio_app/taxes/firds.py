@@ -4,21 +4,31 @@ For ISO 10962 CE (ETF), the fourth character is the distribution policy.
 The asset attribute has no German tax meaning. Keep ambiguous and conflicting
 policies distinct from a missing record. Never extract archive paths to disk.
 """
-from dataclasses import dataclass, field
+from dataclasses import asdict, dataclass, field
 from datetime import date, timedelta
 from io import BytesIO
 import json
 from pathlib import Path
 import re
 from urllib.error import HTTPError
-from urllib.request import urlopen
 import xml.etree.ElementTree as ET
 from zipfile import ZipFile
 
+from portfolio_app.market.acquisition import (
+    Coverage, Capability, Failure, Provenance, Unavailable, read_source,
+)
+from portfolio_app.market.feeds import ESMA, public_feeds
+from portfolio_app.market.instruments import valid_isin
+from portfolio_app.market.transport import get_bytes
 from portfolio_app.workspace.atomic_file import staged_text, replace_when_readers_close
+from portfolio_app.workspace.storage import revision
+from portfolio_app.workspace.workspace_lock import workspace_lock
 
 REGISTER = 'https://registers.esma.europa.eu/publication/searchRegister?core=esma_registers_firds_files'
 _CODES = {'G': 'Accumulating', 'I': 'Distributing', 'J': 'Mixed'}
+# ISO 10962 CE attributes. X is unspecified. Do not infer a payout from
+# position four alone when the remaining classification is malformed.
+_ETF_CLASS = re.compile('CE[CMOX][GIJX][BCDEFKLMRVX][SUX]')
 _POLICIES = {*_CODES.values(), 'Unknown', 'Conflict'}
 _MAX_DOWNLOAD = 24 * 1024 * 1024
 _MAX_XML = 256 * 1024 * 1024
@@ -45,22 +55,35 @@ def parse_archive(payload: bytes, day: date) -> dict[str, str]:
         with archive.open(member) as stream:
             # Namespace revisions differ between years. Only read the general
             # instrument attributes, never underlying or trading venue IDs.
-            report = None
+            report, ns, parents = None, '', []
             for event, node in ET.iterparse(stream, events=('start', 'end')):
                 if event == 'start':
                     if node.tag.endswith('}FinInstrmRptgRefDataRpt'):
+                        if report is not None:
+                            raise ValueError('Multiple FIRDS reports')
                         report = node
+                        ns = node.tag.removesuffix('FinInstrmRptgRefDataRpt')
+                    parents.append(node)
                     continue
-                if node.tag.endswith('}RptgPrd'):
-                    stamp = node.findtext('{*}Dt')
-                elif node.tag.endswith('}RefData') and report is not None:
-                    ns = node.tag.removesuffix('RefData')
-                    facts = node.find(ns + 'FinInstrmGnlAttrbts')
-                    if facts is None:
-                        raise ValueError('Missing FIRDS attributes')
-                    isin = facts.findtext(ns + 'Id', '')
-                    code = facts.findtext(ns + 'ClssfctnTp', '')
-                    if code.startswith('CE') and len(code) == 6 and re.fullmatch('[A-Z]{2}[A-Z0-9]{9}[0-9]', isin):
+                parents.pop()
+                if node.tag == ns + 'RptHdr':
+                    if stamp is not None or not parents or parents[-1] is not report:
+                        raise ValueError('Unexpected FIRDS report header')
+                    period, = node.findall(ns + 'RptgPrd')
+                    published, = period.findall(ns + 'Dt')
+                    stamp = published.text
+                    if stamp != day.isoformat():
+                        raise ValueError('Mismatched FIRDS report date')
+                elif node.tag.endswith('}RefData'):
+                    if not parents or parents[-1] is not report or node.tag != ns + 'RefData' or not stamp:
+                        raise ValueError('Unexpected FIRDS record')
+                    facts, = node.findall(ns + 'FinInstrmGnlAttrbts')
+                    identity, = facts.findall(ns + 'Id')
+                    classification, = facts.findall(ns + 'ClssfctnTp')
+                    isin, code = identity.text or '', classification.text or ''
+                    if code.startswith('CE') and isin and valid_isin(isin) == isin:
+                        if not _ETF_CLASS.fullmatch(code) or len(identity) or len(classification):
+                            raise ValueError('Invalid FIRDS ETF classification')
                         policy = _CODES.get(code[3], 'Unknown')
                         previous = policies.get(isin, 'Unknown')
                         if previous == 'Unknown':
@@ -73,12 +96,35 @@ def parse_archive(payload: bytes, day: date) -> dict[str, str]:
     return policies
 
 
+def _check_same_publication(previous, current):
+    """A repeat of a Saturday file must preserve coverage and known disagreements."""
+    if not previous.keys() <= current.keys():
+        raise Unavailable(Failure.INCOMPLETE)
+    for isin, earlier in previous.items():
+        if earlier not in ('Unknown', current[isin]) and current[isin] != 'Conflict':
+            raise Unavailable(Failure.CONFLICT)
+
+
+def _publication(day):
+    if day.weekday() != 5 or day > date.today():
+        raise ValueError('Expected a published FIRDS Saturday.')
+
+    def load():
+        payload = get_bytes(archive_url(day), hosts={'firds.esma.europa.eu'}, limit=_MAX_DOWNLOAD, timeout=25)
+        return parse_archive(payload, day)
+
+    def compare(source, policies, key, saved):
+        if key == ('fund-policy', day):
+            _check_same_publication(saved.value, policies)
+        return False
+
+    return public_feeds().read(Capability.REGISTER, 'fund-policy', day, 'CFI distribution policy',
+                               {ESMA: load}, validate=lambda _: Coverage(published=day.isoformat()),
+                               ttl=86400, timeout=55, size=lambda rows: len(rows)*160 + 128, copy=dict, compare=compare)
+
+
 def download(day):
-    with urlopen(archive_url(day), timeout=25) as response:
-        payload = response.read(_MAX_DOWNLOAD + 1)
-    if len(payload) > _MAX_DOWNLOAD:
-        raise ValueError('FIRDS archive too large')
-    return parse_archive(payload, day)
+    return _publication(day).require()
 
 
 @dataclass(frozen=True)
@@ -86,6 +132,7 @@ class Snapshot:
     as_of: date | None = None
     policies: dict[str, str] = field(default_factory=dict)
     failed_on: date | None = None
+    source: Provenance | None = None
 
 
 def cache_path(directory, year):
@@ -99,10 +146,14 @@ def read_snapshot(directory, year):
         failed = date.fromisoformat(raw['failed_on']) if raw['failed_on'] else None
         policies = raw['policies']
         if (stamp and (stamp.year != year or stamp.weekday() != 5 or stamp > date.today())
+                or failed and failed > date.today()
                 or not isinstance(policies, dict) or bool(policies) != bool(stamp)
                 or any(value not in _POLICIES for value in policies.values())):
             return Snapshot()
-        return Snapshot(stamp, policies, failed)
+        source = read_source(raw.get('source'))
+        if source and (source.provider != ESMA.id or source.coverage.published != str(stamp)):
+            return Snapshot()
+        return Snapshot(stamp, policies, failed, source)
     except (OSError, ValueError, TypeError, KeyError):
         return Snapshot()
 
@@ -113,35 +164,61 @@ def job_key(year):
 
 def request_snapshot(directory, year, cached, *, today=None, force=False, jobs=None, fetch=download):
     """One background job per workspace/year. Retain the last good reference on failure."""
-    from portfolio_app.market.market_data import coordinator
+    from portfolio_app.market.market_data import Refreshable, coordinator
     jobs = jobs or coordinator
     today = today or date.today()
     stamp = publication(year, today)
     path = cache_path(directory, year)
     key = job_key(year)
     if jobs.pending(directory, key):
+        if force:
+            jobs.refresh_pending(directory, key)
         return True
     if stamp.year != year or (not force and (cached.as_of == stamp or cached.failed_on == today)):
         return False
 
-    def work():
-        updated = Snapshot(cached.as_of, cached.policies, today)
+    def resolve(day, failed=None):
+        if fetch is not download:
+            return Snapshot(day, fetch(day), failed)
+        result = _publication(day)
+        return Snapshot(day, result.require(), failed, result.source)
+
+    def work(refresh):
+        expected = revision(path)
+        previous_snapshot = read_snapshot(directory, year)
+        if (previous_snapshot.as_of and previous_snapshot.as_of > stamp
+                or not refresh and (previous_snapshot.as_of == stamp or previous_snapshot.failed_on == today)):
+            return False
+        updated = Snapshot(previous_snapshot.as_of, previous_snapshot.policies, today, previous_snapshot.source)
         try:
-            updated = Snapshot(stamp, fetch(stamp))
-        except HTTPError as exc:
+            incoming = resolve(stamp)
+            if stamp == previous_snapshot.as_of:
+                _check_same_publication(previous_snapshot.policies, incoming.policies)
+            updated = incoming
+        except (HTTPError, Unavailable) as exc:
             # Publication can lag behind the scheduled Saturday. Bound retries
             # and never replace fresher evidence with an older publication.
             previous = stamp - timedelta(days=7)
-            if (exc.code == 404 and previous.year == year
-                    and (not cached.as_of or cached.as_of < previous)):
+            missing = exc.code == 404 if isinstance(exc, HTTPError) else exc.reason == Failure.MISSING
+            if (missing and previous.year == year
+                    and (not previous_snapshot.as_of or previous_snapshot.as_of < previous)):
                 try:
-                    updated = Snapshot(previous, fetch(previous), today)
+                    updated = resolve(previous, today)
                 except Exception:
                     pass
         except Exception:
             pass
-        path.parent.mkdir(parents=True, exist_ok=True)
-        with staged_text(path, lambda handle: json.dump(vars(updated), handle, default=str)) as temp:
-            replace_when_readers_close(temp, path)
+        body = dict(vars(updated), source=asdict(updated.source) if updated.source else None)
+        with workspace_lock(directory):
+            actual = revision(path)
+            if actual != expected:
+                # Another process finished first. Only a strictly newer
+                # successful publication may supersede its snapshot.
+                current = read_snapshot(directory, year)
+                if actual is None or updated.failed_on or current.as_of and current.as_of >= updated.as_of:
+                    return False
+            path.parent.mkdir(parents=True, exist_ok=True)
+            with staged_text(path, lambda handle: json.dump(body, handle, default=str)) as temp:
+                replace_when_readers_close(temp, path)
 
-    return jobs.request(directory, key, work) or jobs.pending(directory, key)
+    return jobs.request(directory, key, Refreshable(work, force)) or jobs.pending(directory, key)

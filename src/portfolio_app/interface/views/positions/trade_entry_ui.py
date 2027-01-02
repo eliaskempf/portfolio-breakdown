@@ -71,7 +71,7 @@ def _current_quantity(directory, journal, revision, book):
                         lambda: current_trade_quantity(journal, book), immutable=True)
 
 
-def _opening_balance(directory, book, prefix, draft, quantity, expected):
+def _opening_balance(directory, book, prefix, draft, quantity, expected, cancel_button):
     from portfolio_app.ledger.trade_commands import save_opening_date
     st.markdown(format_message('**Opening balance** · {quantity:,f} units', quantity=quantity))
     stamp = st.date_input(format_message('Balance date (before {trade_date})', trade_date=draft['date']),
@@ -85,19 +85,22 @@ def _opening_balance(directory, book, prefix, draft, quantity, expected):
                          key=prefix+'save_opening')
         st.button(tr('Back to trade'), key=prefix+'back_to_trade',
                   on_click=draft.update, args=({'setting_opening': False},))
+        if cancel_button:
+            cancel_button()
     if save and stamp and not invalid:
         try:
-            revision = save_opening_date(directory, book.position_id, stamp, draft['date'],
+            revisions = save_opening_date(directory, book.position_id, stamp, draft['date'],
                 expected_holdings_revision=expected[0], expected_journal_revision=expected[1])
         except (DataError, OSError, ValueError) as exc:
             st.error(str(exc))
             return
-        st.session_state[prefix+'trade_revisions'] = (revision, expected[1])
+        st.session_state[prefix+'trade_revisions'] = revisions
         draft['setting_opening'] = False
         st.rerun()
 
 
-def render_trade(directory, snapshot, journal, revision, position_id, prefix, *, kind='buy', on_saved=None, on_review=None, on_another=None, reviewing=False):
+def render_trade(directory, snapshot, journal, revision, position_id, prefix, *, kind='buy', on_saved=None, on_review=None, on_another=None,
+                 reviewing=False, cancel_button=None, inputs_prefix=None, after_inputs=None):
     from portfolio_app.ledger.history_commands import book_for, save_history
     from portfolio_app.ledger.trade_commands import (
         TradeReviewRequired, default_to_history, overlaps_holding, pending_opening, preview_trade, save_trade,
@@ -108,6 +111,8 @@ def render_trade(directory, snapshot, journal, revision, position_id, prefix, *,
     expected = st.session_state.setdefault(prefix+'trade_revisions', (snapshot.revision, revision))
     if expected != (snapshot.revision, revision):
         st.warning(tr('History or holdings changed. Close and reopen this form before saving.'))
+        if cancel_button:
+            cancel_button()
         return
     sections = render_sections(prefix, 'fields', 'preview', 'actions')
     with sections['fields']:
@@ -116,9 +121,11 @@ def render_trade(directory, snapshot, journal, revision, position_id, prefix, *,
         if 'review' not in draft:
             draft['review'] = reviewing or default_to_history(book, opening_date=opening_date)
         if draft.get('setting_opening'):
-            _opening_balance(directory, book, prefix, draft, _current_quantity(directory, journal, revision, book), expected)
+            _opening_balance(directory, book, prefix, draft, _current_quantity(directory, journal, revision, book), expected, cancel_button)
             return
-        event, error = trade_inputs(prefix, journal, kind=kind, draft=draft)
+        event, error = trade_inputs(inputs_prefix or prefix, journal, kind=kind, draft=draft)
+        if after_inputs:
+            after_inputs()
         trade_date = draft['date']
         pending = pending_opening(book)
         covered = bool(trade_date and overlaps_holding(book, trade_date.isoformat(), opening_date))
@@ -127,6 +134,10 @@ def render_trade(directory, snapshot, journal, revision, position_id, prefix, *,
         needs_opening = not review and not book.active and not opening_date
         if pending and not reviewing:
             st.caption(tr('Opening balance pending review'))
+        elif review and not reviewing and not book.active and not opening_date:
+            st.caption(tr('This balance has no date. Review the trade before changing the balance.'))
+        elif covered and not reviewing:
+            st.caption(tr('This trade may already be included in the balance. Review it before applying.'))
         elif needs_opening:
             st.warning(format_message(
                 'Without a date for your {quantity:,f} units, we can’t tell whether this trade is already included.',
@@ -177,6 +188,8 @@ def render_trade(directory, snapshot, journal, revision, position_id, prefix, *,
                 st.button(alternative, key=prefix+kind+('_switch_to_trade' if review else '_switch_to_review'),
                           help=tr('Switch the preview without saving.'),
                           on_click=draft.update, args=({'review': not review},))
+            if cancel_button:
+                cancel_button()
         if not (save or another):
             return
         if error:

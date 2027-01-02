@@ -266,3 +266,50 @@ def test_identifier_validation_and_conflicting_cost_mappings():
     assert 'ISIN' in normalize_table(table, settings).issues[0]
     settings = replace(settings, mapping={'name': 'Name', 'shares': 'Units', 'acquisition_price': 'Cost', 'total_cost': 'Cost'})
     assert 'either' in normalize_table(table, settings).issues[0]
+
+@pytest.mark.parametrize('bad_kind', ['equity', 'crypto', 'etc', 'physical', 'custom'])
+def test_link_pricing_cannot_reclassify_another_account(tmp_path, bad_kind):
+    path = tmp_path / 'holdings.csv'
+    path.write_text('id,position_key,name,ticker,isin,instrument_type,shares,account,manual_price,manual_price_currency,'
+                    'manual_price_date,quantity_unit\n'
+                    'one,part1,Sample,OLD,IE00BMC38736,etf,2,A,12,EUR,2026-01-02,shares\n'
+                    f'one,part2,Sample,OLD,IE00BMC38736,{bad_kind},3,B,15,USD,2026-01-02,shares\n')
+    original = path.read_bytes()
+    snapshot = read_snapshot(path)
+    candidate = Instrument('NEW', 'Synthetic', 'Venue', 'ETF', 'IE00BMC38736', 'USD')
+    with pytest.raises(DataError, match='instrument type'):
+        link_listing(path, 'one', candidate, expected_revision=snapshot.revision, use_live_prices=True)
+    assert path.read_bytes() == original
+
+
+@pytest.mark.parametrize('saved', ['etf', 'ETF', 'unknown', ''])
+def test_reviewed_link_uses_normalized_account_ids_without_rewriting_custom_fields(tmp_path, saved):
+    path = tmp_path / 'holdings.csv'
+    path.write_text('id,position_key,name,ticker,isin,instrument_type,shares,account,manual_price,manual_price_currency,'
+                    'manual_price_date,quantity_unit,custom\n'
+                    f'  one ,a,Sample,OLD,IE00BMC38736,{saved},2,A,12,EUR,2026-01-02,shares,  untouched \n'
+                    ' one,b,Sample,OLD,IE00BMC38736,etf,3,B,15,USD,2026-01-02,shares,second\n'
+                    'other,c,Other,TAKEN,,equity,3,B,8,GBP,2026-01-02,shares,third\n')
+    before = pd.read_csv(path, dtype=str, keep_default_na=False)
+    snapshot = read_snapshot(path)
+    candidate = Instrument('NEW', 'Synthetic', 'Venue', 'ETF', 'IE00BMC38736', 'USD')
+    link_listing(path, 'one', candidate, expected_revision=snapshot.revision, use_live_prices=True)
+    after = pd.read_csv(path, dtype=str, keep_default_na=False)
+    assert after.ticker.tolist() == ['NEW', 'NEW', 'TAKEN']
+    assert after.manual_price.tolist() == ['', '', '8']
+    assert after.instrument_type.tolist() == ['etf', 'etf', 'equity']
+    assert after.loc[2].equals(before.loc[2])
+    for column in ('custom', 'id', 'shares', 'account', 'isin', 'name', 'position_key', 'quantity_unit'):
+        assert after[column].equals(before[column])
+
+
+@pytest.mark.parametrize('ticker,reason', [
+    (' taken ', 'another instrument'), ('   ', 'existing instrument'), ('0e2b.il', 'unreliable'),
+])
+def test_link_pricing_cannot_bypass_listing_checks_with_alternate_spelling(tmp_path, ticker, reason):
+    path = tmp_path / 'holdings.csv'
+    path.write_text('id,name,ticker,shares\none,Sample,OLD,2\nother,Other,TAKEN,3\n')
+    before = path.read_bytes()
+    with pytest.raises(DataError, match=reason):
+        link_listing(path, 'one', Instrument(ticker, 'Synthetic'), expected_revision=read_snapshot(path).revision)
+    assert path.read_bytes() == before

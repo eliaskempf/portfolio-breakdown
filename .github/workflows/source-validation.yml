@@ -14,10 +14,10 @@ jobs:
         include:
         - os: ubuntu-22.04
           platform: linux-x64
-          timeout_minutes: 55
+          timeout_minutes: 80
         - os: windows-2022
           platform: windows-x64
-          timeout_minutes: 60
+          timeout_minutes: 80
     runs-on: ${{ matrix.os }}
     timeout-minutes: ${{ matrix.timeout_minutes }}
     defaults:

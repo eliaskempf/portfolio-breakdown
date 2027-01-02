@@ -18,11 +18,40 @@ from portfolio_app.interface.shared.charts import hatch_foregrounds, hierarchy_c
 from portfolio_app.interface.shared.chart_navigation import sync_chart_category
 from portfolio_app.interface.views.positions.position_list import render_overview_positions
 from portfolio_app.interface.views.studies.futures_position_ui import render_future_position
+from portfolio_app.interface.shared.display_names import ambiguous_position_labels
 from portfolio_app.interface.shared.list_ui import ListColumn, frame_rows, render_list
 from portfolio_app.interface.shared.presentation import value_metric
 from portfolio_app.interface.shared.number_format import percentage, return_percent
 from portfolio_app.performance.performance import position_performance, summarize_performance
-from portfolio_app.portfolio.strategic import allocation_chart_nodes, bucket_paths, category_labels, bucket_positions, strategic_summary, strategic_tree, strategic_performance
+from portfolio_app.derivatives.option_presentation import option_combinations
+from portfolio_app.portfolio.strategic import allocation_positions, allocation_chart_nodes, bucket_paths, category_labels, bucket_positions, strategic_summary, strategic_tree, strategic_performance
+
+
+def _allocation_legs(selection, combinations, *, market):
+    """Show the signed inputs to each displayed total without assigning leg targets."""
+    if not combinations:
+        return {}
+    values = selection.current_value_reporting
+    total = values.sum() if values.notna().all() else None
+    legs = selection.loc[selection.instrument_type.eq('option')].set_index('position_id', drop=False)
+    amount = 'Exposure' if market else 'Value'
+    share = '% of exposure' if market else 'Current (%)'
+    result = {}
+    for parent, members in combinations.items():
+        if parent not in legs.index:
+            continue
+        rows = []
+        for pid in members:
+            leg = legs.loc[pid]
+            value = leg.current_value_reporting
+            value = float(value) if pd.notna(value) else None
+            quantity = leg.get('contracts', leg.shares)
+            rows.append({'id': 'contract:' + pid, 'position_id': pid,
+                         'Category': leg.get('option_contract', leg['name']),
+                         'subtitle': f'{tr("Contracts")} · {quantity:g}', amount: value,
+                         share: 100 * value / total if total and total > 0 and value is not None else None})
+        result[parent] = rows
+    return result
 
 
 def render_strategic_overview(valued, config, *, open_position=None, percent=False, on_toggle_gain=None, edit_position=None, position_context="overview", analytics=None, exposure_result=None, future=None, data_dir=None, leverage_enabled=True, open_exposure_targets=None, open_capital_targets=None, invest_in_category=None, current_valued=None, automatic_history=False, show_sold_positions=False, history_holdings=None, journal=None, observation_snapshot=None, input_revisions=None):
@@ -137,6 +166,8 @@ def render_strategic_overview(valued, config, *, open_position=None, percent=Fal
                 reasons = readable_reasons(data_dir, history['journal'], history['scope'],
                     history['view'].all_result.time_weighted_reasons)
                 twr_help = brief_reasons(reasons)
+            if percent and history and history['view'].all_result.twr_option_estimate:
+                twr_help = tr('Estimated TWR uses recorded option premiums where closing prices were missing.')
             if percent and performance.cash_only and not has_history:
                 twr_help = 'A cash balance alone cannot establish an investment return.'
             value_metric(exposure_result.net_equity if exposure_result is not None and not bucket else subtotal,
@@ -181,6 +212,17 @@ def render_strategic_overview(valued, config, *, open_position=None, percent=Fal
             detail = brief_reasons(readable_reasons(data_dir, history['journal'], history['scope'], reasons))
             st.caption(tr('History chart needs two dated valuations.'), help=detail or
                        'Review the selected holdings in Positions → History for missing transactions or valuations.')
+        if source and source.option_strategies:
+            from portfolio_app.interface.views.positions.position_ui import request_option_position
+            scope = config.descendants(bucket) if bucket and bucket != 'unassigned' else {''}
+            available = [s for s in source.option_strategies if not bucket or s.bucket_id in scope]
+            if available:
+                from portfolio_app.interface.shared.command_menu import command_menu
+                with command_menu(tr('Option strategies'), key='performance_options_menu'):
+                    period = (history['view'].requested_start, history['view'].today) if history else (None,None)
+                    for strategy in available:
+                        st.button(strategy.name,key='performance_option_'+strategy.id, width='stretch', on_click=request_option_position,
+                                  args=(strategy,), kwargs={'period': period})
         with st.container(key='tour_performance'):
             if history is None:
                 table = strategic_performance(valued, config, bucket)
@@ -251,8 +293,11 @@ def render_strategic_overview(valued, config, *, open_position=None, percent=Fal
                 scoped_rows = exposure_result.exposures.loc[exposure_result.exposures.source_position_id.isin(plotted_selection.position_id)]
                 render_exposure_coverage(scoped_rows, plotted)
                 st.caption(tr('Chart and Known exposure show only resolved contributions. Total exposure stays unavailable for affected rows.'))
+            combinations = option_combinations(valued)
+            plotted = allocation_positions(plotted, combinations)
+            chart_positions = allocation_positions(chart_positions, combinations, known_only=True) if partial else plotted
             with chart_column:
-                chart_selection = bucket_positions(chart_positions, config, bucket) if partial else plotted_selection
+                chart_selection = bucket_positions(chart_positions, config, bucket) if partial or combinations else plotted_selection
                 values = chart_selection.current_value_reporting
                 signed = values.lt(0).any()
                 has_chart = signed or values.gt(0).any()
@@ -276,7 +321,10 @@ def render_strategic_overview(valued, config, *, open_position=None, percent=Fal
                 elif has_chart:
                     tree = companion_nodes(sort_allocation_nodes(nodes), future)
                     figure = hierarchy_chart(tree, 'Sunburst', preserve_order=True)
-                    reference = allocation_tree if not market and not bucket else strategic_tree(valued, config)
+                    reference = allocation_tree
+                    if market or bucket:
+                        capital = allocation_positions(valued, combinations) if market else plotted
+                        reference = strategic_tree(capital, config)
                     colors = dict(zip(reference.node_id, strategic_colors(reference, config)))
                     position_colors = {json.loads(row.node_id)[2]: colors[row.node_id] for row in reference.itertuples() if row.kind == 'holding'}
                     linked_color = position_colors.get(future.proxy_position_id) if future else None
@@ -336,8 +384,15 @@ def render_strategic_overview(valued, config, *, open_position=None, percent=Fal
                         st.button(tr('Edit targets'), icon=':material/edit:', key='overview_capital_targets',
                                   on_click=edit_targets, type='tertiary', help=tr('Edit targets for this category.'))
                 if not market and invest_in_category and bucket in config.descendants():
-                    st.button(tr('Invest in this category'), key='strategic_invest_category', type='tertiary',
-                              on_click=invest_in_category, args=(bucket,))
+                    from portfolio_app.interface.shared.planning_ui import open_category_targets
+                    with st.container(horizontal=True):
+                        st.button(tr('Invest in this category'), key='strategic_invest_category', type='tertiary',
+                                  on_click=invest_in_category, args=(bucket,))
+                        if config.flexible(bucket):
+                            st.button(tr('Buy and sell priorities'), type='tertiary',
+                                      on_click=open_category_targets, args=(bucket,))
+                        st.button(tr('Category settings'), type='tertiary', on_click=open_category_targets,
+                                  args=(bucket,), kwargs={'settings': True})
                 table = strategic_summary(plotted, config, bucket,
                     flat=flat, hierarchy=not flat, identities=True,
                     known_exposure=chart_positions.set_index('position_id').current_value_reporting if partial else None)
@@ -352,7 +407,8 @@ def render_strategic_overview(valued, config, *, open_position=None, percent=Fal
                     from portfolio_app.exposure.exposure_target_presentation import TARGET_COLUMN_HELP, render_market_target_summary
                     target_table = render_market_target_summary(exposure_result, config, data_dir, bucket,
                                                                 open_targets=edit_targets if open_exposure_targets is not None else None, controls=target_controls,
-                                                                composition_table=table, open_composition=edit_targets if open_capital_targets is not None else None, flat=flat)
+                                                                composition_table=table, combinations=combinations,
+                                                                open_composition=edit_targets if open_capital_targets is not None else None, flat=flat)
                     if target_table is not None:
                         table = target_table
                         target_help = {**TARGET_COLUMN_HELP, 'Target (%)': 'Saved target share within this scope. A percentage comparison does not require a total exposure multiple.'}
@@ -363,12 +419,6 @@ def render_strategic_overview(valued, config, *, open_position=None, percent=Fal
                 if not show_sold_positions:
                     sold = set(valued.loc[valued.shares.eq(0), 'position_id'])
                     table = table.loc[~table.position_id.isin(sold)].copy()
-                if 'Account' in table:
-                    accounts = table.Account.astype('string').str.strip().fillna('')
-                    if not flat:
-                        distinct = accounts.ne('') & accounts.str.casefold().ne(table.Category.astype('string').str.casefold())
-                        accounts = ('Account: ' + accounts).where(distinct, '')
-                    table['Account'] = accounts
                 identity_columns = {'row_id', 'parent_id', 'position_id', 'category_id'}
                 for col in table:
                     if col not in {'Category', 'Status', 'Assigned category', 'Account'} | identity_columns:
@@ -381,13 +431,27 @@ def render_strategic_overview(valued, config, *, open_position=None, percent=Fal
                     'Empty': 'No current holdings.'})
                 columns = [column for column in table if column not in {'Status', 'Row details'} | identity_columns |
                            ({'Target exposure', 'Gap'} if market else set()) |
-                           ({'Assigned category'} if flat else {'Account'})]
+                           {'Assigned category', 'Account'}]
                 rows = frame_rows(table, id_column='row_id')
-                children = None if flat else {}
+                # Resolve only visible positions, after filtering sold holdings.
+                qualified = ambiguous_position_labels(
+                    (r['id'], r['Category'], r['Category'], r.get('Account'))
+                    for r in rows if r['position_id'])
+                legs = _allocation_legs(plotted_selection, combinations, market=market)
+                children = {}
                 roots, positions = [], {}
                 for row in rows:
                     if row['position_id']:
+                        if row['id'] in qualified:
+                            row['Category'] = qualified[row['id']]
+                        elif row.get('Account') and row['Account'] != row['Category']:
+                            row['Row details'] = ' · '.join(filter(None, (row['Row details'], row['Account'])))
+                        row['subtitle'] = row.get('Assigned category', '')
                         positions[row['id']] = row['position_id']
+                        if contracts := legs.get(row['position_id']):
+                            row['openOnSelect'] = True
+                            children[row['id']] = contracts
+                            positions.update({leg['id']: leg['position_id'] for leg in contracts})
                     if not flat and row['parent_id']:
                         children.setdefault(row['parent_id'], []).append(row)
                     else:
@@ -399,12 +463,12 @@ def render_strategic_overview(valued, config, *, open_position=None, percent=Fal
                     elif pid and open_position:
                         open_position(pid)
                 render_list(roots, [ListColumn(column, 'Investment' if flat and column == 'Category' else f'% of {scope}' if column == 'Current (%)' else column,
-                            tooltip='Row details' if column == 'Category' else '',
-                            secondary=('Assigned category' if flat else 'Account') if column == 'Category' else '',
-                            help=target_help.get(column, column_help(column, scope=scope)), numeric=column not in {'Category', 'Status', 'Assigned category', 'Account'}, signed=column in {'Gap', 'Gap (pp)'}, color_signed=False) for column in columns],
+                            wrap=column == 'Category', tooltip='Row details' if column == 'Category' else '',
+                            secondary='subtitle' if column == 'Category' else '',
+                            help=target_help.get(column, column_help(column, scope=scope)), numeric=column != 'Category', signed=column in {'Gap', 'Gap (pp)'}, color_signed=False) for column in columns],
                             key='strategic_allocation_table', context=f'{position_context}_{bucket}_{measure}_{flat}',
                             title=title, default_sort='% of exposure' if market else 'Value',
-                            children=children, on_open=open_allocation_row)
+                            children=children or None, on_open=open_allocation_row)
     st.subheader(tr('Positions'))
     visible = selected if show_sold_positions else selected.loc[selected.shares.ne(0)]
     render_overview_positions(visible, config, context=f'overview_{position_context}_{bucket}', scope=scope,

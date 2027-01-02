@@ -59,5 +59,4 @@ def instrument_fields(listing, asset):
     if listing is None:
         return dict(name=asset, instrument_type='unknown', ticker='', isin='')
     name = listing.name.removesuffix(' '+listing_currency(listing)) if listing.kind == 'CRYPTOCURRENCY' else listing.name
-    return dict(name=name, ticker=listing.ticker, isin=listing.isin,
-                instrument_type={'EQUITY':'equity', 'ETF':'etf', 'ETC':'etc', 'CRYPTOCURRENCY':'crypto'}.get(listing.kind, 'unknown'))
+    return dict(name=name, ticker=listing.ticker, isin=listing.isin, instrument_type=listing.instrument_type)

@@ -1,4 +1,5 @@
 """Streamlit controls and presentation; calculations live in pure modules."""
+from portfolio_app.derivatives.option_presentation import option_filter_members, strategy_positions, strategy_sources
 from portfolio_app.interface.shared.language import guide_link, control_labels, format_message, option_labels, tr
 from portfolio_app.interface.shared.number_format import percentage, change_columns
 from portfolio_app.interface.shared.chart_hover import chart_hover
@@ -16,9 +17,9 @@ from portfolio_app.interface.shared.charts import chart_config
 from portfolio_app.exposure.aggregation import aggregate, aggregate_dimension, dimension_measure, taxonomy_measure
 from portfolio_app.interface.shared.charts import bar_chart, hierarchy_chart, hierarchy_table, pie_chart, sort_allocation_nodes
 from portfolio_app.interface.shared.display_names import display_name, instrument_name, named_holdings
-from portfolio_app.funds.etf import matching_fund
-from portfolio_app.interface.views.funds.etf_refresh_ui import render_refresh_controls
-from portfolio_app.interface.views.funds.etf_selection import render_etf_choices, render_etf_toggle
+from portfolio_app.funds.etf import selected_breakdowns
+from portfolio_app.interface.views.funds.etf_refresh_ui import render_source_editor
+from portfolio_app.interface.views.funds.etf_selection import active_funds, render_etf_toggle
 from portfolio_app.interface.views.exposure.exposure_assets_ui import render_assets
 from portfolio_app.exposure.exposure_tables import complete_exposures
 from portfolio_app.portfolio.strategic import category_labels
@@ -28,12 +29,12 @@ from portfolio_app.interface.views.portfolio.group_ui import render_group_member
 from portfolio_app.portfolio.grouping import group_classifications, group_exposures
 from portfolio_app.interface.views.exposure.label_ui import render_label_comparison
 from portfolio_app.exposure.label_presentation import asset_badges, badge_column, taxonomy_colors
-from portfolio_app.market.metal_prices import SpotMetalProvider
 from portfolio_app.portfolio.holdings import DataError, metadata_dimensions
 from portfolio_app.portfolio.portfolio import prepare_portfolio
+from portfolio_app.interface.views.exposure.source_details import price_columns, show_details
 from portfolio_app.interface.views.portfolio.performance_ui import performance_column_config
 from portfolio_app.performance.performance_allocation import performance_exposures, add_performance_column
-from portfolio_app.market.prices import PriceService, StaticProvider, YahooProvider
+from portfolio_app.market.prices import PriceService, StaticProvider
 from portfolio_app.interface.shared.presentation import allocation_total, value_metric
 from portfolio_app.performance.performance import summarize_performance
 from portfolio_app.exposure.taxonomy import branches, describe, taxonomy_names
@@ -94,7 +95,8 @@ def render_analysis(data_dir, holdings, classifications, funds, *, demo, price_s
     view = st.session_state['exposure_view']
 
     with st.container(key='exposure_toolbar'):
-        scope_col, search_col, breakdown_col, filter_col, settings_col = st.columns([2, 2, 1.4, 1, 1.4], vertical_alignment='bottom')
+        scope_col, search_col, breakdown_col, sources_col, filter_col, settings_col = st.columns(
+            [2, 2, 1.4, 1.25, 1, 1.4], vertical_alignment='bottom')
         with scope_col:
             actions = {'': tr('Entire portfolio')}
             sources = category_paths if allocation else {name: name for name in sorted(set(holdings.portfolio) - {''})}
@@ -113,11 +115,13 @@ def render_analysis(data_dir, holdings, classifications, funds, *, demo, price_s
                              'Geography': 'Region, country, asset or ticker…'}.get(view, 'Search…')))
         with breakdown_col, st.container(key='tour_etf_breakdown'):
             lookthrough = render_etf_toggle(data_dir, futures=unified and holdings.instrument_type.eq('future').any())
+        source_holdings, source_funds = holdings, funds
+        expanded_funds = active_funds(holdings, funds, data_dir, enabled=lookthrough)
         with filter_col:
             filters = st.popover(tr('Filters'), help=tr('Choose which positions contribute and which assets to display.'), width='stretch')
         with settings_col:
-            settings_panel = (st.expander(tr('Data & settings'), expanded=True) if st.session_state.get('exposure_notification_sources') else
-                st.popover(tr('Data & settings'), help=tr('Configure fund breakdowns, refresh sources and exposure-specific settings.'), width='stretch'))
+            settings_panel = st.popover(tr('Data & settings'),
+                                        help=tr('Configure the exposure calculation and display.'), width='stretch')
     # Place results before the settings content in the page's document order.
     summary_area = st.container(key='exposure_summary')
     results_area = st.container(key='exposure_results')
@@ -144,16 +148,9 @@ def render_analysis(data_dir, holdings, classifications, funds, *, demo, price_s
             field = 'exposure_reporting' if basis == 'Equity only' else 'market_exposure_reporting'
         show_tickers = st.checkbox(tr('Show tickers'), help=tr('Display quote tickers alongside investment names.'), value=False, key='display_tickers')
         show_chart = st.checkbox(tr('Show largest exposures chart'), help=tr('Show a chart of the largest exposures in the current selection.'), key='exposure_show_chart')
-        expanded_funds = render_etf_choices(holdings, funds, data_dir, enabled=lookthrough)
         if unified and 'index_proxy_product' in holdings:
             from portfolio_app.interface.views.exposure.index_proxies_ui import render_index_proxies
             render_index_proxies(data_dir, holdings, funds, leverage_context)
-        if st.session_state.pop('exposure_notification_sources', False):
-            st.session_state['exposure_refresh_open'] = True
-        refresh_panel = st.expander(tr('ETF refresh & snapshots'), key='exposure_refresh_open', on_change='rerun')
-        if refresh_panel.open:
-            with refresh_panel:
-                render_refresh_controls(data_dir, holdings, funds, demo=demo)
         display_group = smh_group_control(holdings, funds)
         try:
             settings = load_settings(data_dir / 'company-merges.yaml')
@@ -179,7 +176,7 @@ def render_analysis(data_dir, holdings, classifications, funds, *, demo, price_s
                     lambda: plan.apply(listings, funds, classifications))
                 holdings = holdings.assign(analysis_asset_id=direct.analysis_asset_id, analysis_asset_name=direct.analysis_asset_name)
                 active_isins = {fund.isin for fund in expanded_funds}
-                expanded_funds = [fund for fund in funds if fund.isin in active_isins]
+                expanded_funds = selected_breakdowns(funds, active_isins)
         except DataError as exc:
             st.error(str(exc))
             return
@@ -212,8 +209,10 @@ def render_analysis(data_dir, holdings, classifications, funds, *, demo, price_s
                 )
                 if len(metadata[dimension]) < len(choices):
                     source_filters.append(_dimension_title(dimension))
-            ids = list(holdings["id"].unique())
-            labels = {row.id: (f"{instrument_name(row)} ({row.ticker or row.id.upper()})" if show_tickers else instrument_name(row)) for row in holdings.itertuples()}
+            choices = strategy_positions(holdings)
+            members = option_filter_members(holdings)
+            ids = list(choices["id"].unique())
+            labels = {row.id: (f"{instrument_name(row)} ({row.ticker or row.id.upper()})" if show_tickers and row.id not in members else instrument_name(row)) for row in choices.itertuples()}
             counts = Counter(labels.values())
             labels = {asset: f"{label} [{index + 1}]" if counts[label] > 1 else label for index, (asset, label) in enumerate(labels.items())}
             # Streamlit serializes multiselect options by their formatted text.
@@ -271,9 +270,8 @@ def render_analysis(data_dir, holdings, classifications, funds, *, demo, price_s
         summary_area.caption("Source filters · " + " · ".join(source_filters))
     if price_service is None:
         try:
-            from portfolio_app.market.market_data import provider_cache
-            provider = StaticProvider(data_dir / "demo_prices.json") if demo else SpotMetalProvider(YahooProvider(provider_cache()))
-            price_service = PriceService(provider, None if demo else data_dir / ".cache" / "prices.json")
+            from portfolio_app.market.market_data import services
+            price_service = PriceService(StaticProvider(data_dir / "demo_prices.json")) if demo else services(data_dir)[0]
         except (OSError, ValueError) as exc:
             st.error(format_message('Cannot load demo prices: {exc}', exc=exc))
             return
@@ -286,6 +284,8 @@ def render_analysis(data_dir, holdings, classifications, funds, *, demo, price_s
     valued = named_holdings(valued)
     if price_service.cache_warning:
         st.warning(price_service.cache_warning)
+    if members:
+        selected_ids = [identity for choice in selected_ids for identity in members.get(choice, (choice,))]
     selection = select_sources(valued, classifications, metadata=metadata, asset_ids=selected_ids,
                                taxonomy_branches=taxonomy_filters, scope=scope, allocation=allocation)
     selected = selection.positions
@@ -308,14 +308,9 @@ def render_analysis(data_dir, holdings, classifications, funds, *, demo, price_s
                              percent=performance_percent, key='exposure_value', on_toggle_gain=on_toggle_gain,
                              freshness=summarize_freshness(selected), freshness_rows=selected)
             second.metric(tr('Portfolio share'), percentage(100 * selected_total / total) if not missing and not all_missing and total else '—', help=tr('Current value of this selection divided by total portfolio value.'))
-    if lookthrough and refresh_panel.open:
-        with refresh_panel:
-            intact = sum(row.get('shares', 0) > 0 and row.get('instrument_type') == 'etf'
-                         and matching_fund(row, expanded_funds) is None for row in selected.to_dict('records'))
-            if intact:
-                st.caption(format_message('{intact} ETF(s) remain whole instruments · Breakdown unavailable or disabled in Individual '
-                    'ETFs',
-                    intact=intact))
+    with sources_col:
+        render_source_editor(data_dir, source_holdings, source_funds, demo=demo, selected=selected,
+                             lookthrough=lookthrough)
     if missing:
         results_area.warning(format_message('{missing} source position(s) missing prices. Their exposure is unavailable; full portfolio '
             'percentages are blank.',
@@ -325,6 +320,8 @@ def render_analysis(data_dir, holdings, classifications, funds, *, demo, price_s
             st.info(tr('No holdings match the selected filters.'))
         return valued
     def named_contributions(exposures):
+        if unified and measure == 'Funded value':
+            exposures = strategy_sources(exposures, selected, funded=True)
         names = {name: display_name(name) for name in exposures.asset_name.unique()}
         exposures['asset_name'] = exposures.asset_name.map(names)
         residual = exposures.source_type.eq('etf_other')
@@ -448,36 +445,44 @@ def render_analysis(data_dir, holdings, classifications, funds, *, demo, price_s
         from portfolio_app.interface.views.exposure.portfolio_exposure_ui import render_company_move
         if measure == 'Market exposure':
             render_company_move(result, exposures)
-        provenance_area = settings_panel if companies_only else st
-        provenance = provenance_area.expander(tr('Exposure provenance & unresolved coverage'), key='exposure_provenance_open', on_change='rerun')
-        if provenance.open:
-            with provenance:
-                fields = {'source_position_id': 'Source', 'asset_name': 'Asset', 'value': measure_label,
-                    'market_exposure_reporting': 'Total market exposure', 'exposure_reporting': 'Equity exposure',
-                    'status': 'Coverage', 'method': 'Method', 'as_of': 'As of'}
-                details = exposures[[column for column in fields if column in exposures]].copy()
-                details['source_position_id'] = details.source_position_id.map(valued.set_index('position_id').name)
-                # Selected amount and the two analytical bases can have the same
-                # display label; present each measure once.
-                details = details.rename(columns=fields)
-                st.dataframe(details.loc[:, ~details.columns.duplicated()], hide_index=True, width='stretch')
-                st.caption(tr('Futures proxy weights approximate index composition. Dates and unresolved amounts remain explicit; notional is never wealth.'))
+        if st.checkbox(tr('Exposure provenance & unresolved coverage'), key='exposure_provenance_open'):
+            fields = {'source_position_id': 'Source', 'asset_name': 'Asset', 'value': measure_label,
+                'market_exposure_reporting': 'Total market exposure', 'exposure_reporting': 'Equity exposure',
+                'status': 'Coverage', 'method': 'Method', 'as_of': 'As of'}
+            details = exposures[[column for column in fields if column in exposures]].copy()
+            details.attrs = {}
+            details['source_position_id'] = details.source_position_id.map(valued.set_index('position_id').name)
+            # Selected amount and the two analytical bases can have the same
+            # display label; present each measure once.
+            details = details.rename(columns=fields)
+            st.dataframe(details.loc[:, ~details.columns.duplicated()], hide_index=True, width='stretch')
+            st.caption(tr('Futures proxy weights approximate index composition. Dates and unresolved amounts remain explicit; notional is never wealth.'))
     with settings_panel:
         if display_group is not None:
             render_group_members(selected, display_group)
-        source_panel = st.expander(tr('Source positions & price details'), key='exposure_sources_open', on_change='rerun')
-        if source_panel.open:
-            with source_panel:
-                if unified:
-                    totals = exposures.groupby('source_position_id').value
-                    amounts = totals.sum().mask(totals.count() < totals.size())
-                    sources = selected[['position_id', 'name', 'account']].copy()
-                    sources[measure] = sources.position_id.map(amounts)
-                    if measure == 'Market exposure':
-                        sources['% of portfolio equity'] = sources[measure] * 100 / equity if complete and equity else float('nan')
-                    st.dataframe(sources.drop(columns='position_id'), hide_index=True, width='stretch')
-                else:
-                    render_source_positions(selected, valued, names, saved_classifications, show_tickers, performance_percent, dimensions, allocation=allocation)
+    if st.checkbox(tr('Source positions & price details'), key='exposure_sources_open'):
+        if unified:
+            totals = exposures.groupby('source_position_id').value
+            amounts = totals.sum().mask(totals.count() < totals.size())
+            # Contract-level evidence needs a row per quote. Keep the summary netted.
+            detailed = show_details()
+            projected = selected.assign(current_value_reporting=selected.position_id.map(amounts))
+            if not detailed:
+                projected = strategy_positions(projected)
+            sources = projected[['position_id', 'name', 'account']].copy()
+            sources.attrs = {}
+            sources[measure] = projected.current_value_reporting
+            if measure == 'Market exposure':
+                sources['% of portfolio equity'] = sources[measure] * 100 / equity if complete and equity else float('nan')
+            if detailed:
+                evidence = selected.copy()
+                fields = ['quote_currency', 'fx_to_reporting', *price_columns(evidence, valued)]
+                sources[fields] = evidence[fields]
+            st.dataframe(sources.drop(columns='position_id'), hide_index=True, width='stretch',
+                         column_config={'quote_currency': tr('Currency'), 'fx_to_reporting': tr('Exchange rate')})
+        else:
+            render_source_positions(selected, valued, names, saved_classifications, show_tickers, performance_percent,
+                                    dimensions, allocation=allocation)
     return valued
 
 
@@ -615,6 +620,7 @@ def render_theme_view(exposures, selected, holdings, classifications, names, dim
 def render_source_positions(selected, valued, names, classifications, show_tickers, performance_percent, dimensions, *, allocation=None):
     displayed_classifications = ['labels'] if 'labels' in names else names
     table = selected.sort_values("portfolio_weight", ascending=False, kind="stable", na_position="last").copy()
+    table.attrs = {}
     if 'within_bucket_target' in table:
         bucket_values = valued.groupby('bucket_id').current_value_reporting.agg(lambda values: values.sum() if values.notna().all() else float('nan'))
         if allocation is not None:
@@ -649,11 +655,9 @@ def render_source_positions(selected, valued, names, classifications, show_ticke
     if 'quantity_unit' in table and table.quantity_unit.ne('').any():
         columns += ['quantity_unit']
     manual = table.price_status.eq('manual')
-    if st.checkbox(tr("Show price details"), key="exposure_show_price_details", help=tr("Quote timestamps, FX status and valuation notes")):
-        if manual.any():
-            saved_dates = table.get('manual_price_date')
-            table.loc[manual, 'price_observed_at'] = saved_dates.loc[manual] if saved_dates is not None else ''
-        columns += ["price_status", "price_observed_at", "price_age_hours", "fx_status", "fx_observed_at", "fx_age_hours", "valuation_note"]
+    detailed = show_details()
+    if detailed:
+        columns += price_columns(table, valued)
     if 'bucket_id' in dimensions:
         paths = category_labels(allocation) if allocation else {}
         table['bucket_id'] = table.bucket_id.map(lambda value: _category_label(value, paths))
@@ -662,7 +666,7 @@ def render_source_positions(selected, valued, names, classifications, show_ticke
         'Current bucket %': st.column_config.NumberColumn(tr('Current (% of category)'), help=tr('Current position value divided by the current value of its category.'), format='%.2f %%'),
         'Target bucket %': st.column_config.NumberColumn(tr('Target (% of category)'), help=tr('Desired share of this position’s assigned category.'), format='%.2f %%'),
         'holdings_confirmed_on': 'Holdings last confirmed', 'quantity_unit': 'Quantity unit',
-        "quote_currency": "Currency", "fx_to_reporting": None,
+        "quote_currency": "Currency", "fx_to_reporting": tr("Exchange rate") if detailed else None,
         "price_observed_at": "Price observation date",
         "current_value_reporting": st.column_config.NumberColumn(tr("Current value"), help=tr('Current quantity multiplied by its price and converted to the portfolio currency where available.'), format=money_format()),
         "portfolio_weight": st.column_config.NumberColumn(tr("Selected weight (%)"), help=tr('Share of the currently selected exposure, normalized within that selection.'), format="%.2f %%"),

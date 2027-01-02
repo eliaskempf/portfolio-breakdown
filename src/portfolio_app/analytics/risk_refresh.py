@@ -5,7 +5,6 @@ from threading import Lock, RLock
 from time import monotonic
 from weakref import WeakKeyDictionary, WeakValueDictionary, ref
 
-from portfolio_app.analytics.analytics_cache import AnalyticsCache
 from portfolio_app.market.market_data import coordinator
 from portfolio_app.workspace.workspace_lock import write_context
 
@@ -90,10 +89,12 @@ def retry_deferred(cache, selection):
 
 
 def workspace_history_cache(workspace):
+    from portfolio_app.analytics.risk_data import RiskHistoryService
+
     with _lock:
         cache = _caches.get(workspace)
         if cache is None:
-            cache = _caches[workspace] = AnalyticsCache(workspace[0] / '.cache' / 'risk-history')
+            cache = _caches[workspace] = RiskHistoryService.make_cache(workspace[0] / '.cache' / 'risk-history')
         return cache
 
 

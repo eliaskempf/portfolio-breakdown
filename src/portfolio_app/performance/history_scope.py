@@ -11,7 +11,7 @@ def can_start_history_chart(journal, scope):
     from portfolio_app.ledger.security_history import selected_events, affected_positions
     books = {b.position_id: b for b in journal.securities if b.active}
     return (not scope.unresolved and set(scope.positions) <= books.keys()
-            and any(e.kind in {'buy', 'sell', 'swap', 'reward', 'asset_fee', 'transfer', 'inventory_in', 'inventory_out', 'checkpoint'}
+            and any(((e.kind == 'opening' and e.quantity > 0) or e.kind in {'buy', 'sell', 'swap', 'reward', 'asset_fee', 'transfer', 'inventory_in', 'inventory_out', 'checkpoint'})
                     and affected_positions(book,e).intersection(scope.positions)
                     for book in books.values() for e in selected_events(book)))
 
@@ -89,17 +89,30 @@ class CategoryHistoryScopes:
         if not bucket:
             positions = set(self.holdings.position_id) - self.linked
             positions.update(b.position_id for b in self.journal.securities)
-            return HistoryScope(tuple(positions), tuple(a.id for a in self.journal.accounts))
+            return HistoryScope(tuple(positions), self.journal.performance_ids)
         included = {''} if bucket == 'unassigned' else self.config.descendants(bucket)
         positions = set().union(*(self._positions.get(category, ()) for category in included))
         accounts, unresolved = [], []
+        # A category containing only the option treats premiums as flows. An
+        # included broker already owns its marks, so never add them a second time.
+        configured = {b.id for b in self.config.buckets}
+        separate = defaultdict(list)
+        excluded = set()
+        for strategy in self.journal.option_strategies:
+            category = strategy.bucket_id if strategy.bucket_id in configured else ''
+            if category in included:
+                separate[strategy.account_id].append(strategy.performance_id)
+            else:
+                excluded.add(strategy.account_id)
+        accounts.extend(separate[''])
         for account in self.journal.accounts:
             categories = self._accounts[account.id]
-            if categories.intersection(included):
-                if categories <= included:
-                    accounts.append(account.id)
-                else:
-                    unresolved.append(f'{account.name}: cash, debt or futures span categories; a dated category allocation is needed')
+            if not categories.intersection(included):
+                accounts.extend(separate[account.id])
+            elif categories <= included and account.id not in excluded:
+                accounts.append(account.id)
+            else:
+                unresolved.append(f'{account.name}: cash, debt or futures span categories; a dated category allocation is needed')
         if any(self._investment_categories.get(category, set()).difference(accounts) for category in included):
             unresolved.append('This category includes allocated futures capital; dated category capital history is not yet supported')
         return HistoryScope(tuple(positions), tuple(accounts), tuple(unresolved))

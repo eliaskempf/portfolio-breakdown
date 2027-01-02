@@ -28,6 +28,7 @@ input[type=checkbox]:disabled{opacity:.45;cursor:default}
 }
 tr[data-transaction-id]:hover{background:color-mix(in srgb,currentColor 5%,transparent)}
 tr[data-transaction-id]:focus{outline:2px solid var(--st-primary-color);outline-offset:-2px}
+tr[data-transaction-id] td.multiline{white-space:pre-line;line-height:1.55}
 .remove{margin-top:12px;padding:7px 12px;border-radius:5px;border:1px solid color-mix(in srgb,currentColor 20%,transparent);background:transparent;cursor:pointer}
 .remove:disabled{opacity:.45;cursor:default}td:last-child{width:60px}
 '''
@@ -40,9 +41,11 @@ export default function({parentElement, data, setTriggerValue}) {
   table.setAttribute('aria-label',data.labels.table);
   const removable=data.rows.filter(r=>r.removable);
   const remove=root.querySelector('.remove');
+  remove.hidden=!data.bulk;
   const send=(action,ids)=>setTriggerValue('action',{action,ids,revision:data.revision});
   const open=row=>{if(row.editable)send('edit',[row.id]);};
   const update=()=>{
+    if(!data.bulk)return;
     remove.textContent=data.labels.remove.replace('{count}',String(state.selected.size));
     remove.disabled=!state.selected.size;
     const all=head.querySelector('input');
@@ -55,7 +58,7 @@ export default function({parentElement, data, setTriggerValue}) {
     const header=document.createElement('tr'), checkCell=document.createElement('th'), all=document.createElement('input');
     all.type='checkbox';all.setAttribute('aria-label',data.labels.all);all.disabled=!removable.length;
     all.onchange=()=>{state.selected=new Set(all.checked?removable.map(r=>r.id):[]);update();};
-    checkCell.append(all);header.append(checkCell);
+    if(data.bulk){checkCell.append(all);header.append(checkCell);}
     data.columns.forEach((label,index)=>{
       const th=document.createElement('th');
       if(index===0){
@@ -72,7 +75,7 @@ export default function({parentElement, data, setTriggerValue}) {
     });
     rows.forEach(row=>{
       const tr=document.createElement('tr');tr.dataset.transactionId=row.id;tr.tabIndex=0;
-      tr.title=data.labels.hint;
+      if(row.editable)tr.title=data.labels.hint;
       tr.ondblclick=e=>{if(!e.target.closest('input,button'))open(row);};
       tr.onkeydown=e=>{if(e.key==='Enter' && e.target===tr){e.preventDefault();open(row);}};
       const cell=document.createElement('td');
@@ -82,9 +85,11 @@ export default function({parentElement, data, setTriggerValue}) {
         input.onchange=()=>{if(input.checked)state.selected.add(row.id);else state.selected.delete(row.id);update();};
         cell.append(input);
       }
-      tr.append(cell);
+      if(data.bulk)tr.append(cell);
       row.cells.forEach((text,index)=>{const td=document.createElement('td');td.textContent=text;
-        if([2,3,4].includes(index))td.className='number';tr.append(td);});
+        if(data.numeric.includes(index))td.classList.add('number');
+        if(!data.bulk)td.classList.add('multiline');
+        tr.append(td);});
       const action=document.createElement('td'),edit=document.createElement('button');edit.textContent=data.labels.edit;
       edit.disabled=!row.editable;edit.setAttribute('aria-label',row.editLabel);edit.onclick=()=>open(row);action.append(edit);tr.append(action);
       body.append(tr);
@@ -107,9 +112,15 @@ def render_transaction_list(records, frame, *, key, revision, on_edit, on_remove
         cells = values.to_dict()
         cells.update(Transaction=transaction, Status=tr(cells['Status']))
         rows.append(dict(id=event.id, date=event.date, sequence=event.sequence, order=index,
-                         removable=event.kind not in ('opening', 'checkpoint'), editable=True,
+                         removable=event.kind not in ('opening', 'checkpoint') or event.source == 'confirmed_replacement', editable=True,
                          selectLabel=format_message('Select {name}', name=label),
                          editLabel=format_message('Edit {name}', name=label), cells=list(map(str, cells.values()))))
+    render_transaction_rows(rows, frame.columns, key=key, revision=revision, on_edit=on_edit,
+                            on_remove=on_remove, numeric=[2, 3, 4])
+
+
+def render_transaction_rows(rows, columns, *, key, revision, on_edit, numeric, on_remove=None):
+    """Keep transaction ordering and edit gestures consistent across ledger types."""
     labels = dict(table=tr('Transactions'), edit=tr('Edit'), remove=tr('Remove selected ({count})'),
                   all=tr('Select all transactions'), hint=tr('Double-click to edit'))
 
@@ -124,7 +135,9 @@ def render_transaction_list(records, frame, *, key, revision, on_edit, on_remove
         chosen = [row for row in rows if row['id'] in identities]
         if event.get('action') == 'edit' and len(identities) == 1 and all(row['editable'] for row in chosen):
             on_edit(identities[0])
-        elif event.get('action') == 'remove' and all(row['removable'] for row in chosen):
+        elif on_remove and event.get('action') == 'remove' and all(row['removable'] for row in chosen):
             on_remove(identities)
     component = st.components.v2.component('portfolio_transaction_list', html=HTML, css=CSS, js=JS)
-    component(key=key, data=dict(rows=rows, columns=[tr(column) for column in frame.columns], labels=labels, revision=revision), on_action_change=act)
+    component(key=key, data=dict(rows=rows, columns=[tr(column) for column in columns],
+                                 labels=labels, revision=revision, numeric=numeric, bulk=on_remove is not None),
+              on_action_change=act)

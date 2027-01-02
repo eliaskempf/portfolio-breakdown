@@ -2,6 +2,9 @@
 
 ## Bewertung und Datenstand {#valuation}
 
+Die [Quellen der Marktdaten](market-sources.md) erläutern Tagesgrenzen,
+Abruflimits und Nutzungsbedingungen.
+
 Die Bewertung verwendet Stückzahl und Kurs in der Kurswährung. Für die Darstellung in der Berichtswährung wird bei Bedarf ein Wechselkurs benötigt. In den Details finden Sie Quelle, Stichtag und Hinweise auf fehlende oder geschätzte Werte. Ein fehlender Kurs unterscheidet sich von einem Kurs von null.
 
 ## Gewinn/Verlust und Rendite {#performance}
@@ -9,6 +12,12 @@ Die Bewertung verwendet Stückzahl und Kurs in der Kurswährung. Für die Darste
 **Gewinn/Verlust** ist ein Geldbetrag. **Rendite** drückt die Wertentwicklung im Verhältnis zu ihrer jeweiligen Bezugsgröße aus. Bei einer offenen Position können Sie den aktuellen Wert und die bekannten Anschaffungskosten vergleichen. Für bereits verkaufte Anteile sind realisierte Ergebnisse relevant.
 
 Einzahlungen und Entnahmen verändern den Kapitaleinsatz. Sie zählen für sich genommen nicht als Gewinn. Die zeitgewichtete Rendite (TWR) verknüpft die Renditen der Teilperioden. Die annualisierte geldgewichtete Rendite berücksichtigt die Zeitpunkte der Zahlungsströme und verwendet den gesamten erfassten Verlauf.
+
+Ohne verknüpftes Geldkonto zählt eine erhaltene Optionsprämie als Entnahme und die Zahlung beim Rückkauf als Einzahlung. Fehlt der Schlusskurs am Verkaufstag oder unmittelbar vor dem Rückkauf, kann die tägliche TWR die erfasste Prämie für die passenden Kontrakte als Schätzwert verwenden. Eine Nettoprämie gilt nur für die vollständige Kombination. Der Hinweis zur TWR kennzeichnet die Schätzung. Die Kurshistorie bleibt unverändert. Bei einem verknüpften Konto bleiben die Zahlungen innerhalb des Portfolios.
+
+Ein Beispiel mit 50 Stück zu je 150 € ohne Gebühren zeigt den Unterschied. Bei Schlusskursen von 180 € und 190 € beträgt der Endwert 9.500 € und der bekannte Gewinn 2.000 €. Beim Kauf aus einem leeren Bestand fließen 7.500 € ab. Der gesamte Gewinn fällt in den Zeitraum. Bei einem bestätigten Anfangsbestand zum ersten Schlusskurs sind bereits 1.500 € Gewinn enthalten. Der Zeitraum bringt weitere 500 €. Eine Zahlung entsteht dabei nicht.
+
+Fehlende historische Kurse oder Wechselkurse begrenzen die jeweils betroffene Berechnung. Ein späterer Bestandsabgleich beginnt einen neuen Zeitraum. Nach einem Teilverkauf kann der genaue Restwert der Anschaffungskosten ohne einzelne Kauflose unbekannt sein.
 
 ## Markt- und Portfolioverlauf {#history}
 

@@ -72,8 +72,8 @@ and [risk](analytics.md#risk) for calculation details.
    curated theme labels. Then choose **Geography** to explore regions and
    countries. Unknown geography stays explicit; overnight-rate exposure appears
    separately as **Money market**.
-4. Use **Data & settings → ETF refresh & snapshots** to check source dates and
-   coverage. **Individual ETFs** controls which available funds expand.
+4. Open **ETF sources**. Check dates under **Refresh** and coverage under
+   **Saved breakdowns**. **Individual ETFs** controls which funds expand.
 
 Offline World and Emerging Markets snapshots contain invented company weights
 and small Other remainders of 1–1.5%. Live coverage depends on issuer downloads.
@@ -144,17 +144,23 @@ form, you return to Overview and the optional tour prompt.
 
 ### Save a first holding, or import
 
-For a purchase, choose **Positions → Add position → New purchase**. Select the
-investment and enter trade date, quantity, unit price, currency and fees.
+If you have a transaction file, choose **Import transaction CSV** during guided
+setup or **Positions → Import** at any time. Review the [imported trades](import.md#transactions)
+before applying them.
+
+**Positions → Add position** opens the purchase form. Select the
+investment and enter the original trade date, quantity, unit price, currency and fees.
+The app can calculate performance before you first used it when the trades,
+market prices and exchange rates cover that period.
 **Save purchase** saves both the position and its transaction immediately.
 
-To enter a total you already hold, choose **Existing holding**. Search and select
+If the purchase records are missing, choose **Enter without purchase history**. Search and select
 the listing that matches your statement. If the investment is missing from search,
-choose **No match? Enter investment details** and enter its name. The ticker is optional.
+choose **Manual entry** and enter its name. The ticker is optional.
 Enter the quantity you currently hold and its **Holding as of** date. Buy-in cost
-and allocation targets are optional. **Save position** writes to the selected portfolio.
+and allocation targets are optional. **Save position** starts tracking that holding at the close of the confirmed day. Earlier performance requires earlier records.
 Check the saved row and its valuation status. A blank price is unknown, not zero. For an asset without a
-quote, provide a dated manual price under **Manual pricing**. For a physical holding,
+quote, choose **Valuation method → Manual pricing** and enter a dated price. For a physical holding,
 choose **Physical asset**. Gold spot is preselected. Choose the metal you own
 and enter its fine weight, or choose **Manual price** for an appraisal. [Physical assets](positions.md#physical-assets)
 

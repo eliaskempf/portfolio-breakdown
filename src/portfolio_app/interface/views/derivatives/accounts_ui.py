@@ -9,9 +9,9 @@ import pandas as pd
 import streamlit as st
 from portfolio_app.interface.shared.display_names import position_names
 
-from portfolio_app.derivatives.derivative_market import contract_product_label
+from portfolio_app.derivatives.derivative_market import next_maturity, product_label
+from portfolio_app.interface.views.derivatives.execution_ui import index_terms, method_input, method_label
 from portfolio_app.portfolio.holdings import DataError
-from portfolio_app.interface.shared.money import format_money
 from portfolio_app.interface.views.derivatives.future_entry_help import field_help
 
 
@@ -74,9 +74,9 @@ def _save_review(directory, journal, revision, candidate, key, *, holdings_revis
     if events:
         from portfolio_app.ledger.account_activity import ACTIONS, AMOUNT_KINDS
         contracts = {p.id: next(c for c in proposed.contracts if c.id == p.contract_id) for p in proposed.positions}
-        st.dataframe(pd.DataFrame([dict(Date=e.date, Action=ACTIONS.get(e.kind, e.kind),
+        st.dataframe(pd.DataFrame([dict(Date=e.date, Action=ACTIONS.get(e.kind, e.kind) + (' · ' + method_label(e.execution_method) if e.execution_method else ''),
             Contract=(contracts[e.position_id].product + ' ' + contracts[e.position_id].expiry) if e.position_id in contracts else '', Currency=e.currency,
-            Amount=str(e.amount) if e.kind in AMOUNT_KINDS else '', Quantity=e.quantity if e.kind in {'snapshot', 'trade'} else '',
+            Amount=str(e.amount) if e.kind in AMOUNT_KINDS else '', Quantity=str(e.quantity) if e.kind in {'snapshot', 'trade'} else '',
             Price=str(e.price or ''), Note=e.note) for e in events]), hide_index=True)
     from portfolio_app.interface.views.derivatives.investment_ui import investment_review_rows
     from portfolio_app.interface.views.derivatives.strategy_ui import strategy_review_rows
@@ -127,28 +127,32 @@ def _save_review(directory, journal, revision, candidate, key, *, holdings_revis
             if on_saved:
                 on_saved()
             else:
-                st.session_state['accounts_notice'] = 'Account changes saved.'
+                st.session_state['accounts_notice'] = tr('Account changes saved.')
                 st.session_state['position_edit_dialog'] = False
             st.rerun()
 
 
-def _account_choice(directory, journal, snapshot, valued, *, key, day, allow_funding=True, creating=False):
+def _account_choice(directory, journal, snapshot, valued, *, key, day, allow_funding=True, creating=False, account_box=st):
     """Return journal candidate and account ID; explicitly adopt or add cash."""
     ledger = _imports()
     candidate = journal
     if not creating:
         names = {a.id: a.name for a in journal.accounts if not a.cash_type}
-        selected = st.selectbox(tr('Account'), ['', *names], format_func=lambda x: names.get(x, 'Create account'),
+        selected = account_box.selectbox(tr('Account'), [*names, ''], index=None if names else 0,
+                                placeholder=tr('Choose an account'), format_func=lambda x: names.get(x, 'Create account'),
                                 key=key+'account', help=field_help('Account'))
+        if selected is None:
+            return candidate, None
         if selected:
             return candidate, selected
-    name = st.text_input(tr('Account name'), key=key+'account_name', help=field_help('Account name'))
-    currency = st.selectbox(tr('Opening cash currency'), ['EUR','USD','GBP'], format_func=option_labels(), key=key+'cash_currency', help=field_help('Opening cash currency'))
+    name_box, currency_box, source_box = st.columns([2, 1, 2], vertical_alignment='bottom')
+    name = name_box.text_input(tr('Account name'), key=key+'account_name', help=field_help('Account name'))
+    currency = currency_box.selectbox(tr('Opening cash currency'), ['EUR','USD','GBP'], format_func=option_labels(), key=key+'cash_currency', help=field_help('Opening cash currency'))
     linked = {x.position_id for x in journal.cash_links}
     cash_rows = valued.loc[valued.get('instrument_type', pd.Series('', index=valued.index)).eq('cash') & valued.position_id.isin(set(snapshot.holdings.position_id) - linked)]
     cash_rows = cash_rows.loc[cash_rows.quote_currency.eq(currency)] if 'quote_currency' in cash_rows else cash_rows.iloc[:0]
     options = {'': 'Enter cash not already included in holdings', **{r.position_id: f'Adopt existing cash: {r["name"]}' for _,r in cash_rows.iterrows()}}
-    source = st.selectbox(tr('Cash source'), list(options), format_func=options.get, key=key+'cash_source', help=field_help('Cash source'))
+    source = source_box.selectbox(tr('Cash source'), list(options), format_func=options.get, key=key+'cash_source', help=field_help('Cash source'))
     if source:
         existing = cash_rows.loc[cash_rows.position_id.eq(source)].iloc[0]
         amount = Decimal(str(existing.shares)) * Decimal(str(existing.current_price))
@@ -168,6 +172,8 @@ def _account_choice(directory, journal, snapshot, valued, *, key, day, allow_fun
         else:
             amount = _money_input('Cash balance (cash only, not account net liquidation value)', key+'cash', help=field_help('Cash balance (cash only, not account net liquidation value)'))
     if not name.strip():
+        if not creating:
+            return candidate, None
         raise DataError('Enter an account name to continue.')
     account_id = st.session_state.setdefault(key+'new_account_id', uuid4().hex)
     candidate = ledger.add_account(candidate, ledger.Account(account_id, name.strip()))
@@ -183,61 +189,133 @@ def _account_choice(directory, journal, snapshot, valued, *, key, day, allow_fun
     return candidate, account_id
 
 
-def render_future_entry(directory, snapshot, *, valued=None, allocation=None):
+def render_future_entry(directory, snapshot, *, valued=None, allocation=None, strategy=None, on_cancel=None):
     ledger = _imports()
     from portfolio_app.derivatives.derivative_types import ContractSpec
     from portfolio_app.derivatives.derivative_market import CATALOG, make_contract
     journal, revision = ledger.load_journal(directory)
-    key = _key(directory) + 'entry_'
+    key = _key(directory) + (strategy.id+'_' if strategy else '') + 'entry_'
     valued = snapshot.holdings if valued is None else valued
     from portfolio_app.interface.views.derivatives.future_entry_help import install_label_help
     install_label_help()
-    mode = st.radio(tr('Record'), ['New opening trade', 'Already-open position snapshot'], format_func=option_labels(), horizontal=True, key=key+'mode', help=field_help('Record'))
-    product = st.selectbox(tr('Futures product'), [*CATALOG, 'Manual contract'],
-        format_func=lambda code: f'{code} · {CATALOG[code].name}' if code in CATALOG else code, key=key+'product', help=field_help('Futures product'))
-    day = st.date_input(tr('Trade / snapshot date'), value=date.today(), max_value=date.today(), key=key+'date', help=field_help('Trade / snapshot date'))
+    def cancel_entry():
+        if on_cancel and st.button(tr('Cancel')):
+            for field in list(st.session_state):
+                if field.startswith(key):
+                    del st.session_state[field]
+            on_cancel()
+            st.rerun()
+
+    mode = st.segmented_control(tr('Record'), ['New opening trade', 'Already-open position snapshot'],
+        default='New opening trade', required=True, format_func=option_labels(), key=key+'mode',
+        help=field_help('Record'))
+    product_box, date_box, expiry_box = st.columns([2, 1, 1], vertical_alignment='bottom')
+    product = product_box.selectbox(tr('Futures product'), [*CATALOG, 'Manual contract'], index=None,
+        placeholder=tr('Search by product code or name'), format_func=product_label,
+        key=key+'product', help=field_help('Futures product'))
+    day = date_box.date_input(tr('Trade / snapshot date'), value=date.today(), max_value=date.today(),
+        key=key+'date', help=field_help('Trade / snapshot date'))
     from portfolio_app.interface.views.derivatives.contract_maturity_ui import maturity_input
-    expiry = maturity_input(product, key=key+'expiry_')
-    if expiry is None:
-        return
+    with expiry_box:
+        expiry = maturity_input(product, key=key+'expiry_')
+    spec = CATALOG.get(product)
+    currency = spec.currency if spec else None
+    manual = product == 'Manual contract'
+    if manual:
+        code_box, currency_box, multiplier_box, tick_box = st.columns(4, vertical_alignment='bottom')
+        code = code_box.text_input(tr('Product code'), key=key+'code', help=field_help('Product code'))
+        currency = currency_box.selectbox(tr('Settlement currency'), ['EUR','USD','GBP'],
+            format_func=option_labels(), key=key+'currency', help=field_help('Settlement currency'))
+        multiplier = multiplier_box.text_input(tr('Currency per index point'), key=key+'multiplier',
+            help=field_help('Currency per index point'))
+        tick = tick_box.text_input(tr('Price tick'), value='0.01', key=key+'tick', help=field_help('Price tick'))
+
+    contracts_box, price_box, fees_box = st.columns(3, vertical_alignment='bottom')
+    quantity = contracts_box.number_input(tr('Signed contracts (negative for short)'), value=1, step=1,
+        key=key+'quantity', help=field_help('Signed contracts (negative for short)'))
+    price_label = 'Fill price' if mode == 'New opening trade' else 'Last settled price / clearing basis'
+    fees_label = 'Opening fees' if mode == 'New opening trade' else 'New fees to record (exclude costs already in opening cash)'
+    fill = price_box.text_input(price_label, key=key+'price', help=field_help(price_label))
+    fees_text = fees_box.text_input(fees_label, value='0', key=key+'fees', help=field_help(fees_label))
+
+    method = ''
+    if spec:
+        terms = format_message('{currency} {multiplier} per point', currency=currency, multiplier=spec.multiplier)
+        if spec.index_code:
+            terms += ' · ' + index_terms(spec)
+        st.caption(terms)
+        if mode == 'New opening trade':
+            method = method_input(spec, key+'method')
+    if strategy:
+        category_box, proxy_box = st.columns(2)
+    else:
+        account_box, category_box, proxy_box = st.columns([2, 1, 1], vertical_alignment='bottom')
+    categories = allocation.descendants() if allocation else set()
+    labels = {b.id: b.name for b in allocation.buckets} if allocation else {}
+    bucket = category_box.selectbox(tr('Category (optional)'), ['', *sorted(categories)],
+        format_func=lambda x: labels.get(x, tr('Unassigned')), key=key+'bucket', help=field_help('Category'))
+    proxies = snapshot.holdings.loc[snapshot.holdings.get('instrument_type', pd.Series('', index=snapshot.holdings.index)).eq('etf')]
+    names = position_names(proxies)
+    default = tr('Use product settings') if spec else tr('No proxy')
+    proxy = proxy_box.selectbox(tr('Index holdings proxy (optional)'), ['', *names], disabled=not product,
+        format_func=lambda x: names.get(x, default), key=key+'proxy', help=field_help('Index holdings proxy (optional)'))
+
     try:
-        if product == 'Manual contract':
-            code = st.text_input(tr('Product code'), key=key+'code', help=field_help('Product code'))
-            currency = st.selectbox(tr('Settlement currency'), ['EUR','USD','GBP'], format_func=option_labels(), key=key+'currency', help=field_help('Settlement currency'))
-            multiplier = _money_input('Currency per index point', key+'multiplier', '', help=field_help('Currency per index point'))
-            tick = _money_input('Price tick', key+'tick', '0.01', help=field_help('Price tick'))
-            contract = ContractSpec(code, expiry.isoformat(), currency, multiplier, tick, source='Manual specification')
+        if strategy:
+            from portfolio_app.ledger.futures_strategy import investment_strategy
+            if strategy != investment_strategy(journal, strategy.members[0]):
+                raise DataError('Account records changed. Reopen this review.')
+            first = next(i for i in journal.investments if i.id == strategy.members[0])
+            if currency and currency != first.currency:
+                raise DataError('Choose investments with the same account and settlement currency.')
+            candidate, account = journal, first.account_id
+        else:
+            candidate, account = _account_choice(directory, journal, snapshot, valued, key=key, day=day,
+                allow_funding=mode == 'New opening trade', account_box=account_box)
+
+        from portfolio_app.derivatives.strategy_cash import strategy_members
+        from portfolio_app.ledger.futures_strategy import accounting_key
+        from portfolio_app.derivatives.derivative_types import decimal
+        available = {i.id for i in journal.investments if i.account_id == account and i.currency == currency}
+        groups = {}
+        if available:
+            groups = {i: name for i, (name, members) in strategy_members(journal).items() if members[0] in available}
+        parent = strategy.planning_key if strategy else ''
+        if groups and not strategy:
+            parent = st.selectbox(tr('Share capital with'), ['', *groups],
+                format_func=lambda i: groups.get(i, tr('Separate strategy')), key=key+'parent')
+        strategy_name = groups.get(parent, '')
+        parent = accounting_key(journal, parent)
+        capital = Decimal(0)
+        if product and (not manual or code.strip()):
+            name_box, capital_box = (st, None) if parent else st.columns([2, 1])
+            investment_name = name_box.text_input(tr('Investment name'), value=code if manual else product_label(product),
+                key=key+'investment_name_'+product, help=field_help('Investment name'))
+            if capital_box:
+                with capital_box:
+                    capital = _money_input(f'Initial allocated capital ({currency})', key+'investment_capital_'+currency,
+                        help=field_help('Initial allocated capital'))
+        if not product or not expiry or not day or not account or not fill.strip() or (
+            manual and (not code.strip() or not multiplier.strip() or not tick.strip())
+        ):
+            st.session_state.pop(key+'pending', None)
+            with st.container(horizontal=True):
+                st.button(tr('Review changes'), disabled=True, key=key+'review')
+                cancel_entry()
+            return
+        if manual:
+            contract = ContractSpec(code, expiry.isoformat(), currency, decimal(multiplier, 'Currency per index point'),
+                decimal(tick, 'Price tick'), source='Manual specification')
         else:
             contract = make_contract(product, expiry.isoformat())
-            st.caption(format_message('{currency} {multiplier} per point · exact maturity {expiry}',
-                currency=contract.currency, multiplier=contract.multiplier, expiry=contract.expiry))
-        quantity = st.number_input(tr('Signed contracts (negative for short)'), value=1, step=1, key=key+'quantity', help=field_help('Signed contracts (negative for short)'))
-        price = _money_input('Fill price' if mode == 'New opening trade' else 'Last settled price / clearing basis', key+'price', '', help=field_help('Fill price' if mode == 'New opening trade' else 'Last settled price / clearing basis'))
-        fees = _money_input('Opening fees' if mode == 'New opening trade' else 'New fees to record (exclude costs already in opening cash)', key+'fees', help=field_help('Opening fees' if mode == 'New opening trade' else 'New fees to record (exclude costs already in opening cash)'))
-        candidate, account = _account_choice(directory, journal, snapshot, valued, key=key, day=day,
-                                            allow_funding=mode == 'New opening trade')
-        investment_name = st.text_input(tr('Investment name'), value=contract_product_label(contract), key=key+'investment_name', help=field_help('Investment name'))
-        from portfolio_app.derivatives.strategy_cash import strategy_members
-        available = {i.id for i in journal.investments if i.account_id == account and i.currency == contract.currency}
-        groups = {i: name for i, (name, members) in strategy_members(journal).items() if members[0] in available}
-        parent = st.selectbox(tr('Share capital with'), ['', *groups], format_func=lambda i: groups.get(i, tr('Separate strategy')),
-                              key=key+'parent') if groups else ''
-        principal = next((s for s in journal.active_strategies if s.id == parent), None)
-        strategy_name = st.text_input(tr('Strategy name'), value=groups[parent], key=key+'pool_name') if parent and not principal else ''
-        capital = Decimal(0) if parent else _money_input(f'Initial allocated capital ({contract.currency})', key+'investment_capital', help=field_help('Initial allocated capital'))
-        categories = allocation.descendants() if allocation else set()
-        labels = {b.id: b.name for b in allocation.buckets} if allocation else {}
-        bucket = st.selectbox(tr('Category'), ['', *sorted(categories)], format_func=lambda x: labels.get(x, 'Unassigned'), key=key+'bucket', help=field_help('Category'))
-        proxies = snapshot.holdings.loc[snapshot.holdings.get('instrument_type', pd.Series('', index=snapshot.holdings.index)).eq('etf')]
-        names = position_names(proxies)
-        from portfolio_app.derivatives.index_proxies import listed_product
-        default = tr('Use product settings') if listed_product(contract) else tr('No proxy')
-        proxy = st.selectbox(tr('Index holdings proxy (optional)'), ['', *names], format_func=lambda x: names.get(x, default), key=key+'proxy', help=field_help('Index holdings proxy (optional)'))
+        price = decimal(fill, price_label)
+        fees = decimal(fees_text, fees_label)
         identity = st.session_state.setdefault(key+'position_id', uuid4().hex)
         candidate = ledger.add_contract(candidate, contract)
         candidate = ledger.add_position(candidate, ledger.PositionSpec(identity, account, contract.id, bucket, proxy))
         candidate = ledger.append_event(candidate, _event(candidate, 'trade' if mode == 'New opening trade' else 'snapshot', day,
-            account_id=account, currency=contract.currency, position_id=identity, quantity=int(quantity), price=price))
+            account_id=account, currency=contract.currency, position_id=identity, quantity=int(quantity), price=price,
+            execution_method=method))
         if fees:
             candidate = ledger.append_event(candidate, _event(candidate, 'fee', day, account_id=account,
                 currency=contract.currency, amount=fees, position_id=identity))
@@ -255,9 +333,19 @@ def render_future_entry(directory, snapshot, *, valued=None, allocation=None):
             candidate = add_new_member(candidate, parent, investment_id, day.isoformat(), pool_id, strategy_name.strip())
         if mode != 'New opening trade':
             st.caption(tr('Opening cash already includes previous settlements. Performance begins at this snapshot; earlier gains stay unknown.'))
-        _save_review(directory, journal, revision, candidate, key, holdings_revision=snapshot.revision)
+        def finish_product():
+            prefix = _key(directory)
+            st.session_state.pop(prefix + strategy.planning_key + '_strategy_add', None)
+            st.session_state['accounts_requested_position'] = investment_id
+            st.session_state['accounts_notice'] = tr('Account changes saved.')
+
+        _save_review(directory, journal, revision, candidate, key, holdings_revision=snapshot.revision,
+                     review_label=tr('Review changes'), on_saved=finish_product if strategy else None,
+                     cancel_button=cancel_entry if on_cancel else None)
     except (DataError, ValueError) as exc:
+        st.session_state.pop(key+'pending', None)
         st.info(str(exc))
+        cancel_entry()
 
 
 def render_actual_positions(directory, journal, *, valued=None, state=None):
@@ -367,7 +455,9 @@ def render_accounts(directory, snapshot, valued, *, allocation=None):
         render_account_margin(directory, journal, revision, snapshot.holdings, valued, reporting_currency(), load_observations(directory)[1])
         return
     from portfolio_app.interface.views.derivatives.investment_ui import render_investments
-    render_investments(directory, journal, revision, valued, key=key, allocation=allocation, state=state)
+    if render_investments(directory, journal, revision, valued, key=key, allocation=allocation, state=state,
+                          snapshot=snapshot):
+        return
     if not journal.investments:
         render_actual_positions(directory, journal, valued=valued)
     if state.positions:
@@ -395,7 +485,6 @@ def _claim_label(claim):
 
 def render_transaction(directory, journal, revision, *, position_ids=None, key_prefix=None):
     ledger = _imports()
-    from portfolio_app.derivatives.derivative_types import ContractSpec
     state = ledger.replay(journal)
     key = key_prefix or _key(directory)+'transaction_'
     choices = list(state.positions) if position_ids is None else list(position_ids)
@@ -442,6 +531,9 @@ def render_transaction(directory, journal, revision, *, position_ids=None, key_p
                 st.caption(tr('Optional payment entered by you; no tax calculation or liability estimate.'))
         else:
             price_label = 'Settlement price' if action in {'Record settlement', 'Final settlement / expiry'} else 'Execution price'
+            method = (method_input(contract, key+'method_'+identity,
+                                   label=tr('Closing execution method') if action == 'Roll position' else None)
+                      if price_label == 'Execution price' else '')
             price = _decimal_entry(price_label, key+'price', 'Enter price in points')
             if price is None:
                 return
@@ -449,7 +541,7 @@ def render_transaction(directory, journal, revision, *, position_ids=None, key_p
                 candidate = ledger.append_event(candidate, _event(candidate, 'settlement' if action == 'Record settlement' else 'final_settlement', day, price=price, **base))
             else:
                 quantity = -balance.quantity if action in {'Close position','Roll position'} else int(st.number_input(tr('Signed trade quantity'), value=1, step=1, key=key+'quantity'))
-                close_event = _event(candidate, 'trade', day, quantity=quantity, price=price, **base)
+                close_event = _event(candidate, 'trade', day, quantity=quantity, price=price, execution_method=method, **base)
                 if action != 'Roll position':
                     candidate = ledger.append_event(candidate, close_event)
                 if action == 'Roll position':
@@ -460,16 +552,17 @@ def render_transaction(directory, journal, revision, *, position_ids=None, key_p
                         return
                     if expiry.isoformat() <= contract.expiry:
                         raise DataError('Choose a new maturity later than the current contract.')
+                    new_method = method_input(contract, key+'next_method_'+identity, label=tr('Opening execution method'))
                     new_price = _decimal_entry('New contract execution price', key+'next_price', 'Enter price in points')
                     if new_price is None:
                         return
                     new_quantity = int(st.number_input(tr('New signed contracts'), value=balance.quantity, step=1, key=key+'next_quantity'))
-                    next_contract = replace(contract, expiry=expiry.isoformat(), last_trade_date='', final_settlement_date='')
+                    next_contract = next_maturity(contract, expiry.isoformat())
                     next_id = st.session_state.setdefault(key+'next_position_id_' + identity + '_' + expiry.isoformat(), uuid4().hex)
                     candidate = ledger.add_contract(candidate, next_contract)
                     candidate = ledger.add_position(candidate, ledger.PositionSpec(next_id, account, next_contract.id,
                         balance.spec.bucket_id, balance.spec.proxy_position_id, investment_id=balance.spec.investment_id))
-                    opening_event = _event(candidate, 'trade', day, account_id=account, currency=contract.currency, position_id=next_id, quantity=new_quantity, price=new_price)
+                    opening_event = _event(candidate, 'trade', day, account_id=account, currency=contract.currency, position_id=next_id, quantity=new_quantity, price=new_price, execution_method=new_method)
                     group = st.session_state.setdefault(key+'roll_group_' + identity + '_' + expiry.isoformat(), uuid4().hex)
                     candidate = ledger.roll(candidate, close=replace(close_event,group_id=group), opening=replace(opening_event,group_id=group,sequence=close_event.sequence+1))
                 fees = _money_input(f'Total transaction fees ({contract.currency})', key+'fees')

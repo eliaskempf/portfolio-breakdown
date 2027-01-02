@@ -186,8 +186,6 @@ def test_keep_only_top_buy_priority_in_editor(category_page, add_first):
     select_tab(page, 'Rebalance')
     select_tab(page, 'Targets')
     choose(page, 'Allocation category', 'Example sleeve › Example chips')
-    page.get_by_text('Manage categories', exact=True).click()
-    page.get_by_role('radio', name='Allocation method', exact=True).click()
     save = page.get_by_role('button', name='Save priorities', exact=True)
     save.wait_for()
     settle_layout(page)
@@ -206,7 +204,7 @@ def test_keep_only_top_buy_priority_in_editor(category_page, add_first):
         page.keyboard.press('Delete')
     settle(page)
     page.streamlit_reruns.click(page, save)
-    playwright.expect(page.get_by_text('Allocation saved.', exact=True)).to_be_visible()
+    playwright.expect(page.get_by_text('Priorities saved.', exact=True)).to_be_visible()
     saved = load_allocation(workspace/'allocation.yaml').buckets[1]
     assert saved.buy_priority == ('p1',)
     assert saved.sell_priority == ('p2', 'p1')
@@ -238,10 +236,9 @@ def test_flat_category_navigation_and_planning(category_page):
     select_tab(page,'Targets')
     choose(page,'Allocation category','Example sleeve')
     playwright.expect(page.get_by_text('100% assigned',exact=True)).to_be_visible()
-    choose(page,'Allocation category','Example sleeve › Example chips')
-    page.get_by_text('Manage categories',exact=True).click()
-    page.get_by_role('radio', name='Allocation method', exact=True).click()
-    playwright.expect(page.get_by_role('radio',name='Flexible',exact=True)).to_be_checked()
+    page.streamlit_reruns.click(page, page.get_by_role('button', name='Buy and sell priorities · Example chips'))
+    playwright.expect(page.get_by_role('button', name='Save priorities')).to_be_visible()
+    playwright.expect(page.get_by_role('combobox', name='Allocation category')).to_have_value('Example sleeve › Example chips')
     select_tab(page,'Plan')
     page.streamlit_reruns.click(page,page.get_by_role('button',name='Calculate plan',exact=True))
     playwright.expect(page.get_by_role('heading',name='Contribution breakdown',exact=True)).to_be_visible()
@@ -281,7 +278,7 @@ def test_expandable_allocation_keeps_chart_scope_and_opens_holdings(category_pag
     child = table.locator('tr[data-position-id="position:p1"]')
     assert child.locator('td').nth(2).inner_text() == '20.00'
     assert child.locator('td').nth(3).inner_text() == '—'
-    assert child.locator('.hierarchy-label').evaluate('el => el.style.paddingLeft') == '40px'
+    assert child.locator('.hierarchy-label').evaluate('el => getComputedStyle(el).paddingLeft') == '40px'
     assert page.locator('.js-plotly-plot').first.evaluate('el => Array.from(el.data[0].ids)') == chart_before
     # Sorting only siblings keeps descendants adjacent to their group.
     table.get_by_role('button', name='Category', exact=False).first.click()
@@ -312,12 +309,12 @@ def test_mixed_market_exposure_overview_targets_and_planning(category_page):
     flatten_groups(page)
     assert table.locator('tbody tr').count() == 3
     # Flat exposure keeps the explicit sibling target, without distributing the group target.
-    assert table.locator('tr[data-position-id="position:p3"] td').nth(4).inner_text() == '50.00'
+    assert table.locator('tr[data-position-id="position:p3"] td').nth(3).inner_text() == '50.00'
     page.streamlit_reruns.click(page,page.get_by_role('radio',name='Capital allocation',exact=True))
     playwright.expect(page.get_by_role('table',name='Allocation',exact=True)).to_be_visible()
     select_tab(page,'Rebalance')
     select_tab(page,'Targets')
-    target_view = page.get_by_role('radio',name='Exposure targets',exact=True)
+    target_view = page.get_by_role('radio',name='Exposure mix',exact=True)
     if not target_view.is_checked():
         page.streamlit_reruns.click(page,target_view)
     choose(page,'Target hierarchy','Example sleeve')
@@ -344,8 +341,9 @@ def test_create_category_and_return_to_flat_view(category_page):
     page,directory = category_page
     select_tab(page,'Rebalance')
     select_tab(page,'Targets')
-    page.get_by_text('Manage categories',exact=True).click()
-    page.get_by_role('button',name='Create category from selection',exact=True).click()
+    choose(page, 'Allocation category', 'Example sleeve')
+    page.get_by_role('button', name='Create category from selection', exact=True).click()
+    settle_layout(page)
     panel = page.get_by_test_id('stPopoverBody')
     for label in ('Invented investment 0 · Account 0', 'Invented investment 1 · Account 1'):
         panel.get_by_role('combobox',name='Investments to combine',exact=True).click()
@@ -354,7 +352,7 @@ def test_create_category_and_return_to_flat_view(category_page):
     page.streamlit_reruns.commit_text(page,panel.get_by_role('textbox',name='New category name',exact=True),'Invented combined')
     playwright.expect(panel.get_by_role('spinbutton',name='Combined target (% of parent)',exact=True)).to_have_value('50.00')
     page.streamlit_reruns.click(page,panel.get_by_role('button',name='Create category',exact=True))
-    page.keyboard.press('Escape')
+    playwright.expect(page.get_by_role('button', name='Save priorities')).to_be_visible()
     from portfolio_app.portfolio.allocation import load_allocation
     config = load_allocation(directory/'allocation.yaml')
     assert any(b.name == 'Invented combined' and b.allocation_mode == 'flexible' for b in config.buckets)
@@ -454,7 +452,7 @@ def test_parent_chart_toggle_persists_and_preserves_selected_group(category_page
     select_tab(page, 'Rebalance')
     select_tab(page, 'Targets')
     choose(page, 'Allocation category', 'Example sleeve › Example chips')
-    page.get_by_text('Manage categories', exact=True).click()
+    page.get_by_text('Category settings', exact=True).click()
     toggle = page.get_by_text('Show members individually in parent charts', exact=True)
     page.streamlit_reruns.click(page, toggle)
     select_tab(page, 'Overview')
@@ -474,3 +472,43 @@ def test_parent_chart_toggle_persists_and_preserves_selected_group(category_page
     playwright.expect(page.get_by_role('dialog')).to_contain_text('Invented investment 0')
     from portfolio_app.portfolio.allocation import load_allocation
     assert load_allocation(workspace / 'allocation.yaml').buckets[1].show_chart_members
+
+
+def test_overview_priority_and_chart_shortcuts(category_page):
+    page, workspace = category_page
+    choose(page, 'Category', 'Example sleeve › Example chips')
+    page.set_viewport_size({'width': 480, 'height': 850})
+    for name in ('Buy and sell priorities', 'Category settings'):
+        action = page.get_by_role('button', name=name, exact=True)
+        action.focus()
+        action.press('Enter')
+        save = page.get_by_role('button', name='Save priorities', exact=True)
+        playwright.expect(save).to_be_visible()
+        settle_layout(page)
+        playwright.expect(page.get_by_role('combobox', name='Allocation category')).to_have_value('Example sleeve › Example chips')
+        assert save.bounding_box()['x'] + save.bounding_box()['width'] <= 480
+        if name == 'Category settings':
+            playwright.expect(page.get_by_text('Show members individually in parent charts', exact=True)).to_be_visible()
+        else:
+            page.get_by_role('button', name='Edit parent split').click()
+            dialog = page.get_by_role('dialog')
+            playwright.expect(dialog.get_by_text('Example sleeve', exact=True)).to_be_visible()
+            page.keyboard.press('Escape')
+            playwright.expect(dialog).to_have_count(0)
+            playwright.expect(save).to_be_visible()
+        select_tab(page, 'Overview')
+
+
+@pytest.mark.parametrize('category_page', ['no-order'], indirect=True)
+def test_missing_priority_opens_the_group_from_plan(category_page):
+    page, workspace = category_page
+    original = (workspace/'allocation.yaml').read_bytes()
+    select_tab(page, 'Rebalance')
+    select_tab(page, 'Targets')
+    page.streamlit_reruns.click(page, page.get_by_role('button', name='Manage categories'))
+    select_tab(page, 'Plan')
+    page.streamlit_reruns.click(page, page.get_by_role('button', name='Calculate plan'))
+    page.streamlit_reruns.click(page, page.get_by_role('button', name='Set buy priority · Example chips'))
+    playwright.expect(page.get_by_role('combobox', name='Allocation category')).to_have_value('Example sleeve › Example chips')
+    playwright.expect(page.get_by_role('button', name='Save priorities')).to_be_visible()
+    assert (workspace/'allocation.yaml').read_bytes() == original

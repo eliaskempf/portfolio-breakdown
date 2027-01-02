@@ -180,7 +180,7 @@ def test_stock_return_and_as_traded_value_from_provider_are_distinct(monkeypatch
             assert not options['auto_adjust'] and options['actions']
             return frame
     monkeypatch.setattr(yf, 'Ticker', lambda ticker: Listing())
-    market = ContributionMarket(tmp_path, 'GBP')
+    market = ContributionMarket(tmp_path, 'GBP', start=DAY)
     assert market.price('INVENTED', DAY) == 2  # 100 pence, pre-split units doubled.
     assert market.change('INVENTED', DAY, DAY+timedelta(days=1)) == pytest.approx(91/90 - 1)
 

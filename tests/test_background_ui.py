@@ -75,8 +75,8 @@ def test_etf_completion_redraws_only_affected_views(tmp_path, monkeypatch, outco
     (tmp_path / 'etfs').mkdir()
     state['parsed_inputs'] = {'funds': (fund_sources(tmp_path), [])}
     if outcome in {'settings open', 'external check'}:
-        state.update(main_tabs='Exposure', exposure_refresh_open=True,
-                     etf_settings_observation=(str(tmp_path), ui.refresh_revision(tmp_path), outcome == 'settings open'))
+        state.update(main_tabs='Exposure', etf_setup_open=True,
+                     etf_setup_observation=(str(tmp_path), ui.refresh_revision(tmp_path), outcome == 'settings open'))
     ui.render_refresh_status(tmp_path, [], ui.refresh_revision(tmp_path), show_messages=False,
                              render_indicator=indicators.append)
     assert timers == [2] and not renders
@@ -96,7 +96,7 @@ def test_etf_completion_redraws_only_affected_views(tmp_path, monkeypatch, outco
     callbacks[0]()
     assert bool(renders) == rerenders
     if outcome == 'unavailable':
-        assert indicators[-1].failures == (('invented', 'unavailable', ''),)
+        assert indicators[-1].failures == (('invented', 'unavailable', '', ''),)
     elif outcome == 'worker error':
         assert indicators[-1].error == 'Invented failure'
 

@@ -1,6 +1,7 @@
 """Versioned dated valuation evidence and coverage attestations, never cash posts."""
 from collections import OrderedDict
-from dataclasses import asdict, dataclass, field, fields, replace
+from dataclasses import asdict, dataclass, fields, replace
+from datetime import datetime
 from decimal import Decimal
 from hashlib import sha256
 from functools import cached_property, lru_cache
@@ -16,6 +17,8 @@ from portfolio_app.derivatives.derivative_types import decimal, identifier
 from portfolio_app.portfolio.holdings import DataError
 from portfolio_app.ledger.security_history import day, denomination
 from portfolio_app.workspace.storage import save_document
+from portfolio_app.workspace.workspace_lock import workspace_lock
+from portfolio_app.performance import history_confirmations as confirmations
 
 FILE = 'history-observations.json'
 
@@ -88,6 +91,23 @@ class Observation:
     @property
     def key(self):
         return self.kind, self.subject, self.date, self.currency, self.target, self.side, self.boundary
+
+    @property
+    def manual(self):
+        return (self.source == 'manual' or self.source.startswith('manual: ')
+                or self.source == 'Manual option close' and self.kind == 'price' and self.subject.startswith('option:'))
+
+
+@dataclass(frozen=True, kw_only=True)
+class MarketObservation(Observation):
+    """Request time of the latest delivery confirming this close, independent of its date."""
+    confirmed: datetime
+
+    def __post_init__(self):
+        super().__post_init__()
+        if (self.kind not in ('price', 'fx') or self.side != 'close'
+                or not isinstance(self.confirmed, datetime) or self.confirmed.tzinfo is None):
+            raise DataError('Invalid historical market confirmation.')
 
 
 @dataclass(frozen=True)
@@ -198,13 +218,20 @@ class _ObservationIndex:
 
     @cached_property
     def reciprocal_closing_pairs(self):
-        """Currency pairs whose closing conversion may need the reciprocal check in rate()."""
+        """Either conversion direction needs validation when multiple closes exist."""
         reciprocal = set()
-        for day in self.fx.values():
-            if len(day) < 2:
+        for observations in self.fx.values():
+            if len(observations) < 2:
                 continue
-            pairs = {(o.currency, o.target) for o in day if o.side == 'close'}
-            reciprocal.update((source, target) for source, target in pairs if (target, source) in pairs)
+            seen = set()
+            for row in observations:
+                if row.side != 'close':
+                    continue
+                pair = row.currency, row.target
+                reverse = row.target, row.currency
+                if pair in seen or reverse in seen:
+                    reciprocal.update((pair, reverse))
+                seen.add(pair)
         return frozenset(reciprocal)
 
 
@@ -218,13 +245,28 @@ def index_observations(store):
     return index if index is not None else store.index
 
 
-def from_dict(raw, *, previous=()):
+def _read_rows(rows, runs, updates, previous):
+    validate_day = lru_cache(maxsize=4096)(day)
+    initial = confirmations.times(runs, len(rows))
+    checked = confirmations.times(updates, len(rows))
+    for i, (row, old, new) in enumerate(zip(rows, initial, checked, strict=True)):
+        stamp = new if new and (not old or new > old) else old
+        if i < len(previous):
+            observation = _saved_observation(row, previous[i], validate_day, stamp)
+        elif stamp is not None:
+            observation = MarketObservation(**row, confirmed=stamp)
+        else:
+            observation = Observation(**row)
+        if stamp is not None and observation.manual:
+            raise DataError('A manual value cannot be confirmed by a market download.')
+        yield observation
+
+
+def from_dict(raw, *, previous=(), updates=()):
     rows = raw.get('observations', ())
-    if previous:
-        # The local calendar can move backwards between loading and saving.
-        validate_day = lru_cache(maxsize=4096)(day)
-        validated = tuple(_saved_observation(row, cached, validate_day) for row, cached in zip(rows, previous))
-        observations = validated + tuple(Observation(**row) for row in rows[len(validated):])
+    runs = raw.get('market_confirmations', ())
+    if previous or runs != () or updates != ():
+        observations = tuple(_read_rows(rows, runs, updates, previous))
     else:
         observations = tuple(Observation(**row) for row in rows)
     return ObservationStore(
@@ -237,7 +279,7 @@ _parsed_stores = OrderedDict()
 _parsed_stores_lock = Lock()
 
 
-def _decode_observations(content, *, previous=()):
+def _decode_observations(content, *, previous=(), updates=()):
     # JSON shares object keys, but each close otherwise owns new copies of its
     # subject, date, currency and provenance. Keep the pool local to this read.
     @lru_cache(maxsize=8192)
@@ -254,6 +296,8 @@ def _decode_observations(content, *, previous=()):
         return row
 
     raw = json.loads(content, object_hook=share_row_text)
+    if updates != ():
+        return from_dict(raw, previous=previous, updates=updates)
     return from_dict(raw, previous=previous) if previous else from_dict(raw)
 
 
@@ -280,6 +324,13 @@ def load_observations(directory):
     try:
         content = path.read_bytes()
         revision = sha256(content).hexdigest()
+        # A damaged optional cache must not hide otherwise valid saved valuations.
+        try:
+            key, updates = confirmations.read(directory, revision)
+            if updates:
+                return _store_for_revision(key, lambda: _decode_observations(content, updates=updates)), revision
+        except (OSError, ValueError, TypeError, KeyError, OverflowError):
+            pass
         return _store_for_revision(revision, lambda: _decode_observations(content)), revision
     except (ValueError, TypeError, KeyError, OSError) as exc:
         raise DataError(f'Invalid historical observations; file retained: {exc}') from exc
@@ -292,18 +343,24 @@ _text_types = frozenset({str})
 
 
 def _observation_record(row):
-    if type(row) is Observation:
+    if type(row) in (Observation, MarketObservation):
         values = _observation_values(row)
         if _scalar_field_types.issuperset(map(type, values)):
             return dict(zip(_observation_fields, values))
     # Preserve recursive dataclass conversion for legacy or extended records.
-    return asdict(row)
+    record = asdict(row)
+    if type(row) is MarketObservation:
+        record.pop('confirmed')
+    return record
 
 
 def _observation_records(store):
     if type(store) is ObservationStore and store.observations:
         document = asdict(replace(store, observations=()))
         document['observations'] = [_observation_record(row) for row in store.observations]
+        runs = confirmations.runs(store.observations)
+        if runs:
+            document['market_confirmations'] = runs
         return document
     return asdict(store)
 
@@ -321,14 +378,18 @@ def _observation_document(store):
         return output.getvalue()
 
 
-def _saved_observation(raw, cached, validate_day):
+def _saved_observation(raw, cached, validate_day, confirmed=None):
     # Compare against the actual JSON read back from the encoder. Only ordinary
     # immutable rows can be shared. Decimal bounds depend on the active context.
-    if type(cached) is Observation and type(raw) is dict and _text_types.issuperset(map(type, raw.values())):
-        if raw == (vars(cached) | {'amount': str(cached.amount)}):
+    expected = MarketObservation if confirmed is not None else Observation
+    if type(cached) is expected and type(raw) is dict and _text_types.issuperset(map(type, raw.values())):
+        values = vars(cached) | {'amount': str(cached.amount)}
+        if values.pop('confirmed', None) == confirmed and raw == values:
             validate_day(raw['date'])
             decimal(raw['amount'], 'Observation')
             return cached
+    if confirmed is not None:
+        return MarketObservation(**raw, confirmed=confirmed)
     return Observation(**raw)
 
 
@@ -342,14 +403,97 @@ def _validated_update(content, store, expected_revision):
     return _decode_observations(content)
 
 
-def save_observations(directory, store, expected_revision):
+def _write_history(directory, store, expected_revision, cache_key):
     content = _observation_document(store)
-    validated = _validated_update(content, store, expected_revision)
+    validated = _validated_update(content, store, cache_key)
     revision = sha256(content.encode('utf-8')).hexdigest()
     save_document(Path(directory) / FILE, content, expected_revision)
     # Publish only after the guarded write succeeds. Readers of a different
     # file version continue to use the revision of the bytes they actually read.
     _store_for_revision(revision, lambda: validated)
+
+
+def same_observation(old, new):
+    """Compare every persisted field, including the exact decimal scale."""
+    return (old is new or (type(old) in (Observation, MarketObservation)
+            and type(new) in (Observation, MarketObservation)
+            and _observation_values(old) == _observation_values(new)
+            and old.amount.as_tuple() == new.amount.as_tuple()))
+
+
+def _reconcile_checks(previous, store):
+    """Merge checks of identical rows. A new confirmation can race an earlier correction."""
+    unchanged = (len(previous.observations) == len(store.observations)
+                 and previous.reviews == store.reviews and previous.classifications == store.classifications)
+    advances = False
+    kept = {}
+    for i, (old, new) in enumerate(zip(previous.observations, store.observations)):
+        if old is new:
+            continue
+        if not same_observation(old, new):
+            unchanged = False
+            continue
+        if isinstance(old, MarketObservation) and (
+                not isinstance(new, MarketObservation) or old.confirmed > new.confirmed):
+            kept[i] = old
+        elif isinstance(new, MarketObservation) and (
+                not isinstance(old, MarketObservation) or old.confirmed < new.confirmed):
+            advances = True
+    if kept:
+        rows = list(store.observations)
+        for i, old in kept.items():
+            rows[i] = old
+        store = replace(store, observations=tuple(rows))
+    if unchanged and (kept or advances):
+        return store if advances else previous, True
+    if kept:
+        latest = {row.id: row.confirmed for row in kept.values()}
+        for row in store.observations[len(previous.observations):]:
+            if (row.replaces in latest and not row.manual
+                    and (not isinstance(row, MarketObservation) or row.confirmed < latest[row.replaces])):
+                raise DataError('Downloaded history conflicts with previously verified observations.')
+    return store, False
+
+
+def _comparison_base(path, expected_revision, store):
+    def saved(updates=()):
+        content = path.read_bytes()
+        if sha256(content).hexdigest() != expected_revision:
+            raise DataError('Data changed since this editor was opened. Reload before saving.')
+        return _decode_observations(content, updates=updates)
+
+    try:
+        key, updates = confirmations.read(path.parent, expected_revision)
+        with _parsed_stores_lock:
+            previous = _parsed_stores.get(key)
+        if previous is None and (updates or any(isinstance(row, MarketObservation) for row in store.observations)):
+            previous = saved(updates)
+        return previous, key
+    except (OSError, ValueError, TypeError, KeyError, OverflowError):
+        # A broken receipt cannot authorize a price change. Independent
+        # manual additions and classification edits remain available.
+        original = saved()
+        length = len(original.observations)
+        if (store.observations[:length] != original.observations
+                or any(not row.manual for row in store.observations[length:])):
+            raise DataError('Invalid market confirmation cache.') from None
+        return original, expected_revision
+
+
+def save_observations(directory, store, expected_revision):
+    if expected_revision is None:
+        return _write_history(directory, store, None, None)
+    path = Path(directory) / FILE
+    with workspace_lock(directory):
+        previous, key = _comparison_base(path, expected_revision, store)
+        if previous is not None and type(store) is ObservationStore:
+            store, only_checks = _reconcile_checks(previous, store)
+            if only_checks:
+                if store is not previous:
+                    checked_key = confirmations.publish(path, expected_revision, store.observations)
+                    _store_for_revision(checked_key, lambda: store)
+                return
+        return _write_history(directory, store, expected_revision, key)
 
 
 def add_observation(store, observation):
@@ -361,19 +505,34 @@ def add_observation(store, observation):
     return replace(store, observations=(*store.observations, observation))
 
 
-def rate(store, source, target, stamp, *, side=None):
+def _rate_evidence(store, source, target, stamp, side):
     if source == target:
-        return Decimal(1)
+        return Decimal(1), ()
     index = _existing_index(store)
     values = (index.fx.get(stamp, ()) if index is not None else
               [o for o in active_observations(store) if o.kind == 'fx' and o.date == stamp])
-    if side is not None:
-        values = [o for o in values if o.side == side]
-    direct = [o for o in values if o.currency == source and o.target == target]
-    inverse = [o for o in values if o.currency == target and o.target == source]
+    direct, inverse = [], []
+    for row in values:
+        if row.side != side:
+            continue
+        if row.currency == source and row.target == target:
+            direct.append(row)
+        elif row.currency == target and row.target == source:
+            inverse.append(row)
+    # Legacy subjects can differ even when the economic pair is identical.
+    for rows in (direct, inverse):
+        if len(rows) > 1 and any(row.amount != rows[0].amount for row in rows[1:]):
+            raise DataError('Conflicting historical FX observations for the same currency pair.')
     if direct and inverse and abs(direct[0].amount*inverse[0].amount-1) > Decimal('1e-8'):
         raise DataError('Conflicting direct and inverse historical FX observations.')
-    return direct[0].amount if direct else 1/inverse[0].amount if inverse else None
+    if direct:
+        return direct[0].amount, direct
+    return (1/inverse[0].amount, inverse) if inverse else (None, ())
+
+
+def rate(store, source, target, stamp, *, side='close'):
+    """Flow-specific before and after values never supply a dated conversion."""
+    return _rate_evidence(store, source, target, stamp, side)[0]
 
 
 def lookup(store, kind, subject, stamp, *, side='close', boundary='', currency=None):
@@ -408,7 +567,19 @@ class ObservationFX:
 
     def get(self, source, target, stamp):
         from portfolio_app.market.fx import DatedRate
-        value = rate(self.store, source, target, stamp)
+        from portfolio_app.market.observation_sources import saved_origin
+        value, rows = _rate_evidence(self.store, source, target, stamp, 'close')
         if value is not None:
-            return DatedRate(float(value), stamp, 'Saved dated FX')
+            if not rows:
+                return DatedRate(1., stamp, 'Same currency')
+            pair = f'{rows[0].currency}/{rows[0].target}'
+            label = f'Saved {pair} close' if rows[0].currency == source else f'Inverse of saved {pair} close'
+            # Keep free-form notes in the original record. Only attribute
+            # the automatic download label when every selected row agrees.
+            if all(row.source == 'manual' or row.source.startswith('manual: ') for row in rows):
+                label += ' · Manual'
+            elif all(row.source == rows[0].source for row in rows):
+                if publisher := saved_origin('fx', rows[0].source):
+                    label += ' · ' + publisher
+            return DatedRate(float(value), stamp, label)
         return self.fallback.get(source, target, stamp) if self.fallback else DatedRate(note='Supply dated FX for cost comparison.')

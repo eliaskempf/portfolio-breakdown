@@ -13,6 +13,7 @@ from portfolio_app.workspace.storage import save_document
 FILE = 'display-preferences.json'
 WEEK_STARTS = ('Monday', 'Sunday')
 OVERVIEW_VIEWS = ('Allocation', 'Performance', 'Analytics')
+OPTION_CHARTS = ('Holdings', 'Premium', 'Underlying', 'Payoff')
 
 
 @dataclass(frozen=True)
@@ -23,6 +24,7 @@ class DisplayPreferences:
     allocation_view: str = 'By category'
     position_metrics: dict[str, list[str]] = field(default_factory=dict)
     minimum_purchases: dict[str, float] = field(default_factory=dict)
+    option_charts: dict[str, str] = field(default_factory=dict)
 
     def visible_metrics(self, view, choices, default):
         saved = self.position_metrics.get(view)
@@ -54,8 +56,11 @@ def load_preferences(directory):
             saved_minimums = {}
         minimums = {unit: float(value) for unit, value in saved_minimums.items()
                     if unit in REPORTING_CURRENCIES and _valid_minimum(value)}
+        saved_charts = raw.get('option_charts', {})
+        charts = ({identity: mode for identity, mode in saved_charts.items() if mode in OPTION_CHARTS}
+                  if isinstance(saved_charts, dict) else {})
         return DisplayPreferences(raw['week_start'], sha256(content).hexdigest(), raw.get('overview_view', ''),
-                                  raw.get('allocation_view', 'By category'), metrics, minimums)
+                                  raw.get('allocation_view', 'By category'), metrics, minimums, charts)
     except (OSError, ValueError, TypeError, AttributeError) as exc:
         raise DataError('Cannot read display preferences. Restore display-preferences.json from a backup.') from exc
 
@@ -81,9 +86,20 @@ def _write_preferences(directory, preferences, expected_revision):
                 'overview_view': preferences.overview_view, 'allocation_view': preferences.allocation_view}
     if preferences.position_metrics:
         document['position_metrics'] = preferences.position_metrics
+    if preferences.option_charts:
+        document['option_charts'] = preferences.option_charts
     if preferences.minimum_purchases:
         document['minimum_purchases'] = preferences.minimum_purchases
     save_document(Path(directory)/FILE, json.dumps(document)+'\n', expected_revision)
+
+
+def save_option_chart(directory, strategy_id, mode):
+    if mode not in OPTION_CHARTS:
+        raise DataError('Choose an available chart.')
+    preferences = load_preferences(directory)
+    if preferences.option_charts.get(strategy_id) != mode:
+        updated = {**preferences.option_charts, strategy_id: mode}
+        _write_preferences(directory, replace(preferences, option_charts=updated), preferences.revision)
 
 
 def save_overview_view(directory, view):

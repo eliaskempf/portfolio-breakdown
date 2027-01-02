@@ -3,6 +3,7 @@ import math
 import re
 from dataclasses import dataclass, field
 from datetime import date, datetime
+from decimal import Decimal
 from io import StringIO
 from numbers import Real
 from pathlib import Path
@@ -12,6 +13,8 @@ import pandas as pd
 
 from portfolio_app.portfolio.holdings import DataError, parse_holdings
 from portfolio_app.market.instruments import Instrument, valid_isin
+from portfolio_app.market.listing_quality import quote_issue
+from portfolio_app.portfolio.listing_identity import compatible_type
 from portfolio_app.portfolio.positions import read_snapshot
 from portfolio_app.workspace.storage import save_document
 
@@ -34,7 +37,7 @@ class ImportDraft:
     excluded: int
 
 
-def parse_number(value, decimal: str = ',') -> float:
+def parse_number(value, decimal: str = ',', *, exact=False):
     if isinstance(value, Real):
         number = float(value)
     else:
@@ -43,10 +46,10 @@ def parse_number(value, decimal: str = ',') -> float:
         pattern = rf'[+]?((\d{{1,3}}({re.escape(thousands)}\d{{3}})+)|\d+)({re.escape(decimal)}\d+)?'
         if not re.fullmatch(pattern, value):
             raise DataError('Use a nonnegative number in the selected number format (without currency symbols).')
-        number = float(value.replace(thousands, '').replace(decimal, '.'))
+        number = Decimal(value.replace(thousands, '').replace(decimal, '.'))
     if not math.isfinite(number) or number < 0:
         raise DataError('Quantity and amounts must be finite and nonnegative.')
-    return number
+    return Decimal(str(number)) if exact else float(number)
 
 
 def parse_date(value: str) -> str:
@@ -94,7 +97,8 @@ def normalize_table(table: pd.DataFrame, options: ImportOptions, *, source: str 
                 raise DataError('Instrument name is missing. Exclude blank or non-position rows.')
             if re.match(r'^(gesamt|summe|subtotal|total)(\b|:)', name, re.IGNORECASE):
                 raise DataError('Possible subtotal: explicitly exclude it or correct the instrument name.')
-            quantity = parse_number(get('shares'), options.decimal)
+            quantity = parse_number(get('shares'), options.decimal, exact=True)
+            stamp = get('holdings_confirmed_on')
             isin, wkn, ticker = get('isin').upper(), get('wkn').upper(), get('ticker').upper()
             if isin and not valid_isin(isin):
                 raise DataError('ISIN has an invalid format or check digit. Correct it or leave it blank.')
@@ -104,14 +108,19 @@ def normalize_table(table: pd.DataFrame, options: ImportOptions, *, source: str 
                       'account': get('account'), 'portfolio': '', 'bucket_id': '', 'within_bucket_target': '',
                       'acquisition_price': '', 'acquisition_currency': '', 'quantity_unit': options.quantity_unit,
                       'manual_price': '', 'manual_price_currency': '', 'manual_price_date': '',
-                      'import_source': 'snapshot', 'import_row': location}
+                      'import_source': 'snapshot', 'import_row': location,
+                      'holdings_confirmed_on': parse_date(stamp) if stamp else '', 'cost_basis_details': ''}
             cost, total = get('acquisition_price'), get('total_cost')
             if cost or total:
-                amount = parse_number(cost or total, options.decimal)
+                amount = parse_number(cost or total, options.decimal, exact=True)
                 if total and quantity == 0:
                     raise DataError('Total buy-in cannot be converted for zero quantity.')
                 values.update(acquisition_price=amount if cost else amount / quantity,
                               acquisition_currency=currency(get('acquisition_currency')))
+                if total:
+                    from portfolio_app.performance.cost_basis import component, encode_components
+                    parts = [component(quantity, amount, values['acquisition_currency'])]
+                    values['cost_basis_details'] = encode_components(parts, values, csv_values=True)
             price = get('price')
             if options.use_prices and price:
                 if options.quantity_unit not in {'shares', 'units'}:
@@ -136,6 +145,8 @@ def combine_drafts(drafts: list[ImportDraft]) -> ImportDraft:
     frame = pd.concat(frames, ignore_index=True) if frames else pd.DataFrame()
     issues = [issue for draft in drafts for issue in draft.issues]
     warnings = [warning for draft in drafts for warning in draft.warnings]
+    if not frame.empty:
+        frame['id'] = frame['position_key'] = ''
     identities, seen, names, tickers = {}, {}, {}, {}
     for index, row in frame.iterrows():
         # A listing distinguishes exchange/currency variants of the same ISIN.
@@ -160,7 +171,7 @@ def combine_drafts(drafts: list[ImportDraft]) -> ImportDraft:
     return ImportDraft(frame, issues, warnings, sum(d.included for d in drafts), sum(d.excluded for d in drafts))
 
 
-def save_import(path: Path, draft: ImportDraft, *, expected_revision: str | None, validate=None) -> None:
+def save_import(path: Path, draft: ImportDraft, *, expected_revision: str | None, validate=None, expected_journal_revision=...) -> None:
     if draft.issues or draft.positions.empty:
         raise DataError('Resolve all included-row errors before importing at least one position.')
     snapshot = read_snapshot(path)
@@ -173,7 +184,13 @@ def save_import(path: Path, draft: ImportDraft, *, expected_revision: str | None
     candidate = parse_holdings(content)
     if validate:
         validate(candidate)
-    save_document(path, content, expected_revision)
+    if 'holdings_confirmed_on' in candidate and candidate.holdings_confirmed_on.ne('').any():
+        from portfolio_app.ledger.holding_commands import publish_confirmations
+        selected = candidate.loc[candidate.holdings_confirmed_on.ne(''), 'position_id']
+        publish_confirmations(path, content, selected, source='holdings_import', expected_revision=expected_revision,
+                              expected_journal_revision=expected_journal_revision)
+    else:
+        save_document(path, content, expected_revision)
 
 
 def link_listing(path: Path, asset_id: str, listing: Instrument, *, expected_revision: str | None,
@@ -191,21 +208,27 @@ def link_listing(path: Path, asset_id: str, listing: Instrument, *, expected_rev
 def listing_content(content: str, asset_id: str, listing: Instrument, *, use_live_prices=False) -> str:
     """Validate and stage a listing without writing portfolio documents."""
     current = parse_holdings(content)
-    selected = current.loc[current.id.eq(asset_id)]
-    if selected.empty or not listing.ticker:
+    # Use the same normalized user ID for validation and update. The raw
+    # table preserves whitespace and custom columns in the saved document.
+    mask = current.id.eq(asset_id)
+    selected = current.loc[mask]
+    ticker = listing.ticker.strip().upper()
+    if selected.empty or not ticker:
         raise DataError('Select an existing instrument and a price listing.')
+    if issue := quote_issue(ticker):
+        raise DataError(issue)
     known_isin = selected.iloc[0]['isin']
-    if known_isin and listing.isin != known_isin:
+    isin = valid_isin(listing.isin)
+    if known_isin and isin != known_isin:
         raise DataError('The listing must have the same verified ISIN as the imported instrument.')
-    if listing.isin and not valid_isin(listing.isin):
+    if listing.isin and not isin:
         raise DataError('The listing ISIN is invalid.')
-    others = current.loc[current.id.ne(asset_id)]
-    if others.ticker.eq(listing.ticker).any():
+    if not compatible_type(selected, listing):
+        raise DataError('The listing conflicts with the saved instrument type. Check the type in Edit position.')
+    if current.loc[~mask, 'ticker'].eq(ticker).any():
         raise DataError('This listing belongs to another instrument already. Resolve the duplicate before linking.')
     raw = pd.read_csv(StringIO(content), dtype=str, keep_default_na=False)
-    mask = raw.id.eq(asset_id)
-    for column, value in {'ticker': listing.ticker, 'isin': listing.isin or known_isin,
-                          'instrument_type': {'EQUITY': 'equity', 'ETF': 'etf', 'ETC': 'etc', 'CRYPTOCURRENCY': 'crypto'}.get(listing.kind, 'unknown')}.items():
+    for column, value in {'ticker': ticker, 'isin': isin, 'instrument_type': listing.instrument_type}.items():
         if column not in raw:
             raw[column] = ''
         raw.loc[mask, column] = value

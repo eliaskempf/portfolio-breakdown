@@ -94,19 +94,21 @@ def open_initial_position(app):
 
 def transaction_rows(directory):
     from portfolio_app.ledger.account_journal import load_journal
-    from portfolio_app.interface.views.history.history_ui import _transaction_table, _visible_records
+    from portfolio_app.interface.views.history.history_ui import _transaction_table
+    from portfolio_app.ledger.security_history import current_records
     journal, _ = load_journal(directory)
     if not journal.securities:
         return _transaction_table([], None)
     book = journal.securities[0]
-    return _transaction_table(_visible_records(book), book)
+    return _transaction_table(current_records(book), book)
 
 
 def open_transaction_editor(app, directory):
     from portfolio_app.ledger.account_journal import load_journal
-    from portfolio_app.interface.views.history.history_ui import _key, _visible_records
+    from portfolio_app.interface.views.history.history_ui import _key
+    from portfolio_app.ledger.security_history import current_records
     book = load_journal(directory)[0].securities[0]
-    records = _visible_records(book)
+    records = current_records(book)
     event = next((e for e in records if e.kind != 'opening'), records[0])
     key = _key(directory, book.position_id)
     app.session_state[key+'edit_record'] = event.id
@@ -882,35 +884,35 @@ def test_transaction_details_keep_csv_reference_after_manual_corrections(tmp_pat
     assert not any('BROKER-42' in item.value for item in app.text)
 
 
-def test_balance_correction_requires_review_and_explicit_application(tmp_path):
+def test_balance_replacement_requires_review_and_explicit_application(tmp_path):
     from portfolio_app.ledger.account_journal import load_journal
     from portfolio_app.ledger.security_history import replay_securities
     fixture(tmp_path)
     original, revision = load_journal(tmp_path)
     app = launch(tmp_path, editing_position=True)
-    label(app.button, 'Correct balance').click().run()
+    label(app.button, 'Replace balance').click().run()
     label(app.text_input, 'Total quantity').set_value('').run()
-    assert not any(b.label == 'Review correction' for b in app.button)
+    assert not any(b.label == 'Review replacement' for b in app.button)
     label(app.text_input, 'Total quantity').set_value('12')
     label(app.text_input, 'Total acquisition cost').set_value('144').run()
-    label(app.button, 'Review correction').click().run()
+    label(app.button, 'Review replacement').click().run()
     assert not app.exception and not app.error
     assert balance_values(app, 'after') == ['12', '€144.00', '€12.00']
     assert not any('Quantity mismatch' in w.value for w in app.warning)
     label(app.button, 'Keep portfolio unchanged').click().run()
     assert load_journal(tmp_path)[1] == revision
-    label(app.button, 'Correct balance').click().run()
+    label(app.button, 'Replace balance').click().run()
     assert label(app.text_input, 'Total quantity').value == '10'
-    assert not any(button.label == 'Apply correction' for button in app.button)
+    assert not any(button.label == 'Apply replacement' for button in app.button)
     label(app.text_input, 'Total quantity').set_value('12')
     label(app.text_input, 'Total acquisition cost').set_value('144').run()
-    label(app.button, 'Review correction').click().run()
-    label(app.button, 'Apply correction').click().run()
+    label(app.button, 'Review replacement').click().run()
+    label(app.button, 'Apply replacement').click().run()
     assert not app.exception and not app.error
     book, = load_journal(tmp_path)[0].securities
     assert book.records[:-1] == original.securities[0].records
     assert replay_securities((book,)).positions[book.position_id].quantity == 12
-    assert list(transaction_rows(tmp_path).Transaction) == ['Opening position', 'Balance correction']
+    assert list(transaction_rows(tmp_path).Transaction) == ['Opening position', 'Balance checkpoint']
 
 
 def test_distribution_gross_net_and_charge_evidence():
@@ -1063,7 +1065,7 @@ def test_advanced_review_applies_the_selection_carried_from_the_holding(tmp_path
     assert replay_securities((saved,)).positions[saved.position_id].quantity == 1
 
 
-def test_german_opening_position_and_balance_correction(tmp_path):
+def test_german_opening_position_and_balance_replacement(tmp_path):
     import json
     from portfolio_app.localization import PresentationPreferences
     from portfolio_app.ledger.account_journal import load_journal
@@ -1074,10 +1076,10 @@ def test_german_opening_position_and_balance_correction(tmp_path):
     app.run()
     table = next(item for item in app.get('bidi_component') if item.proto.component_name == 'portfolio_transaction_list')
     assert json.loads(table.proto.json)['rows'][0]['cells'][1] == 'Einbuchung (Anfangsbestand)'
-    label(app.button, 'Bestand korrigieren').click().run()
+    label(app.button, 'Bestand ersetzen').click().run()
     label(app.text_input, 'Gesamtmenge').set_value('11').run()
-    label(app.button, 'Korrektur prüfen').click().run()
-    label(app.button, 'Korrektur übernehmen').click().run()
+    label(app.button, 'Ersatzbestand prüfen').click().run()
+    label(app.button, 'Ersatzbestand übernehmen').click().run()
     assert not app.exception and not app.error
     assert load_journal(tmp_path)[0].securities[0].records[-1].quantity == 11
 

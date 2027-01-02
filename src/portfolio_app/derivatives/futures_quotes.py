@@ -6,18 +6,41 @@ import json
 from pathlib import Path
 from threading import Lock, Thread
 
+from portfolio_app.market.acquisition import fresh_request
 from portfolio_app.ledger import account_journal as ledger
 from portfolio_app.workspace.atomic_file import staged_text
 from portfolio_app.derivatives.derivative_market import _known_product
 from portfolio_app.derivatives.derivative_types import ESTIMATE_KINDS, PriceObservation
-from portfolio_app.derivatives.eurex_quotes import fetch_quote
-from portfolio_app.derivatives.futures_clock import EXCHANGE_ZONE, business_date, instant, utc_now
+from portfolio_app.derivatives.eurex_quotes import fetch_quote, quote_terms
+from portfolio_app.derivatives.futures_clock import EXCHANGE_ZONE, available_by, business_date, instant, utc_now
 from portfolio_app.portfolio.holdings import DataError
 from portfolio_app.workspace.locking import write_lock
 from portfolio_app.workspace.workspace_lock import workspace_lock
 
 FILE = 'futures-quotes.json'
 QUOTE_KINDS = ESTIMATE_KINDS | {'mark'}
+TERMS_ERROR = 'Contract specifications differ from the saved delayed quotes.'
+
+
+def _check_terms(contract, item):
+    terms = quote_terms(contract)
+    if 'terms' in item and item['terms'] != terms:
+        raise DataError(TERMS_ERROR)
+    return terms
+
+
+def usable_quote(contract, quote, now):
+    """Manual marks and settlements have their own eligibility rules."""
+    if not isinstance(quote, PriceObservation) or not quote.quote_at or quote.kind not in QUOTE_KINDS:
+        return False
+    try:
+        _known_product(contract)
+    except DataError:
+        return False
+    stamp = instant(quote.quote_at)
+    return (quote.contract_id == contract.id and business_date(stamp).isoformat() == quote.date
+            and quote.date <= (contract.last_trade_date or contract.expiry)
+            and available_by(quote, stamp, now + timedelta(seconds=5)))
 
 
 @dataclass
@@ -26,6 +49,7 @@ class QuoteSnapshot:
     raw: dict
     latest: dict[str, dict[str, PriceObservation]] = field(default_factory=dict)
     disputed: set[PriceObservation] = field(default_factory=set)
+    issues: dict[str, str] = field(default_factory=dict)
 
     def observe(self, quote, stamp):
         by_kind = self.latest.setdefault(quote.contract_id, {})
@@ -51,8 +75,8 @@ class QuoteSnapshot:
                 yield cid, tuple(by_kind.values())
 
 
-def read_quote_snapshot(directory, *, now=None):
-    return _read(directory, index=True, now=now)
+def read_quote_snapshot(directory, *, now=None, contracts=None):
+    return _read(directory, index=True, now=now, contracts=contracts)
 
 
 def read_quotes(directory):
@@ -60,7 +84,7 @@ def read_quotes(directory):
     return _read(directory, index=False).raw
 
 
-def _read(directory, *, index, now=None):
+def _read(directory, *, index, now=None, contracts=None):
     path = Path(directory) / FILE
     if not path.exists():
         return QuoteSnapshot({'version': 1, 'contracts': {}})
@@ -70,7 +94,16 @@ def _read(directory, *, index, now=None):
             raise ValueError('Unsupported quotes format')
         snapshot = QuoteSnapshot(raw)
         cutoff = now + timedelta(seconds=5) if now else None
+        requested = {c.id: c for c in contracts} if contracts is not None else None
         for cid, item in raw['contracts'].items():
+            accept = index and (requested is None or cid in requested)
+            terms = None
+            if accept and requested is not None:
+                try:
+                    terms = _check_terms(requested[cid], item)
+                except DataError as exc:
+                    snapshot.issues[cid] = str(exc)
+                    accept = False
             # Older versions only read observations. Keep that list trade-only.
             for entries, kinds in ((item['observations'], ('mark',)), (item.get('estimates', []), ESTIMATE_KINDS)):
                 if not isinstance(entries, list):
@@ -82,7 +115,10 @@ def _read(directory, *, index, now=None):
                     stamp = instant(quote.quote_at)
                     if business_date(stamp).isoformat() != quote.date:
                         raise ValueError('Quote business date differs')
-                    if index and (cutoff is None or stamp <= cutoff):
+                    if accept and terms and quote.date > terms['last_trade_date']:
+                        # Old files have no binding. Do not mask an earlier valid trade.
+                        snapshot.issues[cid] = TERMS_ERROR
+                    elif accept and available_by(quote, stamp, cutoff):
                         snapshot.observe(quote, stamp)
             if item.get('attempted_at'):
                 instant(item['attempted_at'])
@@ -94,15 +130,16 @@ def _read(directory, *, index, now=None):
 
 
 def record_result(directory, contract, quote, error, *, attempted_at, now):
-    if quote is not None and (quote.contract_id != contract.id or quote.kind not in QUOTE_KINDS
-            or not quote.quote_at or instant(quote.quote_at) > now + timedelta(seconds=5)
-            or business_date(instant(quote.quote_at)).isoformat() != quote.date):
+    if quote is not None and not usable_quote(contract, quote, now):
         raise DataError('Refresh returned an invalid exact-contract quote.')
     path = Path(directory) / FILE
     with workspace_lock(directory):
         raw = read_quotes(directory)
         item = raw['contracts'].setdefault(contract.id, {'observations': [], 'failures': 0})
         if quote is not None:
+            # Keep v1 observation dictionaries readable by earlier versions.
+            # This constrains reuse and never changes a legacy observation.
+            item['terms'] = _check_terms(contract, item)
             entries = item['observations'] if quote.kind == 'mark' else item.setdefault('estimates', [])
             identity = (quote.kind, quote.quote_at, str(quote.price), quote.source)
             if not any((v['kind'], v['quote_at'], str(v['price']), v['source']) == identity for v in entries):
@@ -126,6 +163,18 @@ def quote_due(item, now):
         return now >= instant(item['next_attempt_at']) or now < instant(item['attempted_at'])
     except (KeyError, ValueError, TypeError):
         return True
+
+
+def _can_poll(contract, item, now, force):
+    if not force and not quote_due(item, now):
+        return False
+    try:
+        _check_terms(contract, item)
+    except DataError:
+        # Valuation reports the mismatch. The other contract's file, including
+        # its retry state, is not ours to change even on an explicit refresh.
+        return False
+    return True
 
 
 def active_contracts(journal, now, *, state=None):
@@ -163,8 +212,8 @@ class QuoteCollector:
         key = str(directory)
         try:
             saved = read_quotes(directory)['contracts']
-            if not any(force or quote_due(saved.get(cid, {}), self.now())
-                       for cid in active_contracts(journal, self.now(), state=state)):
+            if not any(_can_poll(contract, saved.get(cid, {}), self.now(), force)
+                       for cid, contract in active_contracts(journal, self.now(), state=state).items()):
                 return False
         except (DataError, OSError) as exc:
             with self._lock:
@@ -187,12 +236,13 @@ class QuoteCollector:
                 journal, _ = ledger.load_journal(directory)
                 saved = read_quotes(directory)['contracts']
                 for cid, contract in active_contracts(journal, self.now()).items():
-                    if not force and not quote_due(saved.get(cid, {}), self.now()):
+                    if not _can_poll(contract, saved.get(cid, {}), self.now(), force):
                         continue
                     attempted = self.now()
                     quote, error = None, ''
                     try:
-                        quote = self.fetch(contract)
+                        with fresh_request(force):
+                            quote = self.fetch(contract)
                     except (DataError, OSError, ValueError) as exc:
                         error = str(exc)
                     record_result(directory, contract, quote, error, attempted_at=attempted, now=self.now())

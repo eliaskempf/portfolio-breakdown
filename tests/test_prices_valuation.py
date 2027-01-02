@@ -121,10 +121,9 @@ def test_yahoo_provider_unadjusted_close_and_currency_subunits(monkeypatch, now)
     calls = []
 
     class Ticker:
-        history_metadata = {"currency": "GBp"}
-
         def __init__(self, ticker):
             calls.append(ticker)
+            self.history_metadata = {"currency": "EUR" if ticker.endswith('=X') else "GBp"}
 
         def history(self, **kwargs):
             assert kwargs["auto_adjust"] is False
@@ -135,7 +134,7 @@ def test_yahoo_provider_unadjusted_close_and_currency_subunits(monkeypatch, now)
     assert provider.price("EXAMPLE").price == 2
     assert provider.price("EXAMPLE").currency == "GBP"
     assert provider.fx("USD").currency == "EUR"
-    assert calls[-1] == "USDEUR=X"
+    assert calls[-1] == "EUR=X"
 
 
 def test_one_fx_observation_per_currency_for_manual_and_quoted_holdings(now):

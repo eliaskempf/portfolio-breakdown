@@ -104,6 +104,10 @@ def _account_components(state, accounts):
             contract = position.contract
             name = f'{contract.name or contract.product} · {contract.expiry}'
             components[account].append(AccountComponent(name, position.quantity, 'contracts'))
+    for leg in state.options.values():
+        owner = leg.strategy.performance_id if leg.strategy.performance_id in accounts else leg.strategy.scope_id
+        if owner in accounts and leg.quantity:
+            components[owner].append(AccountComponent(leg.contract.label, leg.quantity, 'contracts'))
     return components
 
 
@@ -126,11 +130,13 @@ def _statement(calculation, scope, stamp, currency):
     bank_starts = _portfolio_bank_starts(journal, scope, calculation)
     accounts = set(scope.accounts)
     components = _account_components(calculation.accounts(stamp), accounts) if accounts else {}
+    option_scopes = journal.option_scopes
     for identity in scope.accounts:
         if stamp < bank_starts.get(identity, '') or stamp < calculation._account_inceptions.get(identity, ''):
             continue
         value = calculation.value(HistoryScope(accounts=(identity,)), stamp, currency)
-        rows.append(HistoricalHolding(identity, 'Account equity', None, value, tuple(components.get(identity, ()))))
+        kind = 'Option' if identity in option_scopes else 'Account equity'
+        rows.append(HistoricalHolding(identity, kind, None, value, tuple(components.get(identity, ()))))
 
     value = calculation.value(scope, stamp, currency)
     gain = summarize_known_gain(journal, scope, calculation.observations, stamp, currency, calculation=calculation)
@@ -145,7 +151,8 @@ def _statement(calculation, scope, stamp, currency):
                     else recorded.negative_equity_dates)
         period = calculate_history(journal, scope, calculation.observations, start, stamp, currency,
                                    calculation=calculation, annualized=False, negative_dates=negative)
-        twr, notes, estimated = period.time_weighted, period.time_weighted_reasons, period.estimated
+        twr, notes = period.time_weighted, period.time_weighted_reasons
+        estimated = period.estimated or period.twr_option_estimate
     elif start == stamp:
         notes = ('A return needs an interval after the opening date.',)
     supported = [row.value.amount for row in rows if row.value.amount is not None]

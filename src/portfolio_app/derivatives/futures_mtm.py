@@ -5,6 +5,7 @@ import math
 
 import pandas as pd
 
+from portfolio_app.market.acquisition import fresh_request
 from portfolio_app.studies.futures import CONTRACTS
 from portfolio_app.studies.futures_market import fetch_contract_settlement
 from portfolio_app.portfolio.holdings import DataError
@@ -69,7 +70,8 @@ def refresh_settlements(directory, position, *, fetch=fetch_contract_settlement,
         if stamp in quotes and not refresh:
             continue
         try:
-            quote = fetch(day.date(), date.fromisoformat(position.contract_expiry))
+            with fresh_request(refresh):
+                quote = fetch(day.date(), date.fromisoformat(position.contract_expiry))
             validate_quote(quote, position.contract_expiry)
             if quote['quote_date'] != stamp:
                 raise ValueError('Requested settlement date was not returned')

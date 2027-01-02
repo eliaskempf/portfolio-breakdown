@@ -53,7 +53,9 @@ detail.history_for=lambda _:InventedHistory()
 refresher.request=lambda *a,**k:RefreshStatus()
 apply_style()
 st.button('Open position',on_click=request_position,args=('position-0',))
-render_position_dialog(root/'holdings.csv',read_snapshot(root/'holdings.csv'),{},demo=False)
+from portfolio_app.market.prices import PriceService, UnavailableProvider
+render_position_dialog(root/'holdings.csv',read_snapshot(root/'holdings.csv'),{},demo=False,
+                       prices=PriceService(UnavailableProvider()))
 ''')
     script.write_text(script.read_text().replace('refresher.request=lambda *a,**k:RefreshStatus()',
         f'refresher.request=lambda *a,**k:RefreshStatus(pending={pending_refresh})\nrefresher.pending=lambda _: {pending_refresh}'))
@@ -120,6 +122,7 @@ render_position_dialog(root/'holdings.csv',read_snapshot(root/'holdings.csv'),{}
                 assert a['width'] == pytest.approx(b['width'], abs=2)
                 assert a['height'] == pytest.approx(b['height'], abs=2)
             assert (tmp_path/'calculations.txt').read_text().count('chart') == 1
+            assert not dialog.get_by_text('Correct market data', exact=True).count()
             dialog.get_by_role('radio', name='Holdings', exact=True).click()
             page.wait_for_timeout(200)
             # Returning to cached holdings must remove or hide the old price chart.
@@ -184,6 +187,9 @@ render_position_dialog(root/'holdings.csv',read_snapshot(root/'holdings.csv'),{}
             settle(page)
             assert metrics.all_text_contents() == saved_metrics
             assert visible_chart.evaluate('e=>e.data[0].name') == 'Price'
+            dialog.get_by_role('radio', name='Details', exact=True).click()
+            dialog.get_by_text('Correct market data', exact=True).click()
+            dialog.get_by_role('combobox', name='Correction', exact=True).wait_for(timeout=7000)
             assert not page.get_by_test_id('stException').count()
             dialog.get_by_role('button', name='Close', exact=True).first.click()
             playwright.expect(dialog).to_have_count(0)

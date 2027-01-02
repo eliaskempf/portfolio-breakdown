@@ -61,7 +61,7 @@ def _period_result(calculation, scope, target, dates, start, end, negative_dates
         latest = calculation.value(scope, dates[-1], target) if dates[-1] <= as_of else None
         reason = (HistoryIssue('The latest recorded event has no supported ending valuation', 'endpoint',
                                latest.reasons if latest is not None else ()),)
-        return replace(result, money_weighted=None, time_weighted=None,
+        return replace(result, money_weighted=None, time_weighted=None, twr_option_estimate=False,
                        money_weighted_reasons=reason, time_weighted_reasons=reason)
     return result
 
@@ -252,12 +252,13 @@ def history_view(journal, scope, observations, period='1Y', *, today=None, targe
             else:
                 invested, gain = calculation._get((scope, stamp, target), lambda: gain_point(stamp),
                                                   cache=calculation._chart_gains)
+        twr, option_estimate = returns.get(stamp, (None, False))
         points.append({'Date':stamp, 'Value':float(values[stamp]) if values[stamp] is not None else None,
             'Invested capital':float(invested) if invested is not None else None,
             'Total gain':float(gain) if gain is not None else None,
             'Price as of': ', '.join(valuations[stamp].carried_dates('price', stamp)),
             'FX as of': ', '.join(valuations[stamp].carried_dates('fx', stamp)),
-            'TWR':returns.get(stamp)})
+            'TWR':twr, 'TWR option estimate':option_estimate})
     # Rendering may join neighbors; missing observations stay missing in math.
     gaps = tuple((stamp,valuations[stamp].reasons) for stamp in stamps if start <= stamp <= end and values[stamp] is None)
     return HistoryView(first,last,start,end,tuple(points),result,all_start,all_end,all_result,useful,all_known,gaps)

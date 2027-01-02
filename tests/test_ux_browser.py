@@ -445,6 +445,11 @@ if not hasattr(allocation_ui, '_original_bucket_editor'):
         return allocation_ui._original_bucket_editor(*args, **kwargs)
     allocation_ui._bucket_editor = delayed_editor
 """
+    # Opening the form for a future requests maturities immediately. Exercise
+    # the manual-entry path without depending on the public product service.
+    setup += """from portfolio_app.interface.views.derivatives import contract_maturity_ui
+contract_maturity_ui.discover_contracts = lambda product: ()
+"""
     app.write_text(setup + 'from pathlib import Path\nfrom portfolio_app.interface.ui import render_app\n'
                    'render_app(Path(__file__).parent, demo=True)\n')
     with socket.socket() as sock:

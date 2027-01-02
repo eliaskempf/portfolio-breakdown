@@ -9,6 +9,7 @@ from hashlib import sha256
 import json
 from pathlib import Path
 
+from portfolio_app.derivatives.eurex_catalog import same_listed_maturity
 from portfolio_app.ledger.account_journal import effective_events
 from portfolio_app.workspace.atomic_file import staged_text
 from portfolio_app.derivatives.derivative_types import ContractSpec, PriceObservation, decimal, iso_date
@@ -61,7 +62,8 @@ def _economics(contract):
 
 
 def _same_contract(stored, requested):
-    if not isinstance(requested, ContractSpec) or _economics(stored) != _economics(requested):
+    if not isinstance(requested, ContractSpec) or (
+            _economics(stored) != _economics(requested) and not same_listed_maturity(stored, requested)):
         raise DataError('Contract specifications differ from the saved settlement archive.')
 
 

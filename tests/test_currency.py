@@ -314,6 +314,13 @@ def test_manual_value_and_native_gain_share_fallback_until_next_refresh():
     assert provider.attempts == 3
 
 
+def test_recently_retrieved_old_observation_cannot_be_frozen_as_latest_fx(prices):
+    from datetime import timedelta
+    prices.now = lambda: NOW + timedelta(days=8)
+    with pytest.raises(DataError, match='current FX lookup'):
+        estimate_missing([component(1, 100, 'USD')], 'EUR', prices)
+
+
 def test_stale_rates_cannot_be_confirmed_as_new_estimates(prices):
     from datetime import timedelta
     current_rate(prices, 'USD', 'EUR')

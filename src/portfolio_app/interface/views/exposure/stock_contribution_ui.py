@@ -101,7 +101,7 @@ def render_stock_contribution(asset, selected, holdings, funds, directory, *, de
         saved_price = saved_opening_prices(selected_books, observations, currency)
         if lifetime:
             estimates, as_of = _completed_lifetime(sources, journal.securities, end, market, saved_price)
-            _render_lifetime(estimates, sources, selected, as_of, requested=end)
+            _render_lifetime(estimates, sources, selected, as_of, requested=end, market_notes=market.notes)
             return
         result = estimate_contribution(
             sources, journal.securities, start, end, market, saved_price=saved_price)
@@ -206,7 +206,7 @@ def _render_period(result, sources, selected, missing, start, end, market_notes)
                    'Fund weights are carried forward for up to 31 days. Figures exclude fees and taxes.'))
 
 
-def _render_lifetime(estimates, sources, selected, end, *, requested=None):
+def _render_lifetime(estimates, sources, selected, end, *, requested=None, market_notes=()):
     from portfolio_app.exposure.contribution_lifetime import total_lifetime
     covered = [result for result in estimates.values() if result.gain is not None]
     incomplete = len(covered) < len(estimates)
@@ -267,6 +267,8 @@ def _render_lifetime(estimates, sources, selected, end, *, requested=None):
             result = estimates[source.position]
             if result.gain and result.reason:
                 st.caption(f'{names.loc[source.position]} · {tr(result.reason)}')
+        if market_notes:
+            st.caption(' '.join(tr(note) for note in sorted(market_notes)))
         st.caption(tr('Direct gain includes trade-price differences from the close. ETF gain starts at the purchase-day close. '
                    'Each fund purchase uses the stock weight on that date. Fund rebalancing adds no investor purchase cost. '
                    'All figures are gross of fees and taxes.'))

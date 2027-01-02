@@ -12,7 +12,7 @@ from portfolio_app.interface.views.derivatives.planning_listing_ui import planni
 from portfolio_app.derivatives.strategy_planning import Planner
 from portfolio_app.derivatives.strategy_policy import load_policy, save_policy
 from portfolio_app.exposure.exposure_targets import load_exposure_targets
-from portfolio_app.interface.shared.language import tr
+from portfolio_app.interface.shared.language import format_message, tr
 from portfolio_app.interface.views.derivatives.collateral_edit_ui import collateral_rows, review_collateral
 from portfolio_app.interface.views.derivatives.strategy_review_ui import (
     allocation_choices, contracts, dynamic_trades, excluded_allocation, funding_notes, impact_dialog, release_summary, review,
@@ -26,7 +26,7 @@ from portfolio_app.interface.views.portfolio.level_plan_ui import (
 from portfolio_app.ledger.bank_accounts import bank_position_ids
 from portfolio_app.portfolio.actual_portfolio import capital_plan_positions
 from portfolio_app.portfolio.holdings import DataError
-from portfolio_app.portfolio.reserve_planning import Ordinary
+from portfolio_app.portfolio.reserve_planning import Ordinary, missing_targets, ordinary_allocation
 from portfolio_app.workspace.storage import revision
 
 
@@ -89,6 +89,8 @@ def _render(directory, journal, state, allocation, valued, result, signature, po
     labels = {'': tr('Outside contribution'), **{i: a.name for i, a in banks.items()}}
     source = st.selectbox(tr('Funding source'), list(labels), format_func=labels.get, key=key+'source') if banks else ''
     rows = capital_plan_positions(valued)
+    saved_tree = allocation
+    allocation, inferred = ordinary_allocation(saved_tree, rows)
     options = dict(eligible_ids=())
     if not rows.empty and allocation and allocation.buckets:
         with right.popover(tr('Trade rules'), width='stretch'):
@@ -96,6 +98,25 @@ def _render(directory, journal, state, allocation, valued, result, signature, po
             options = dict(draft.solver, relative=draft.relative, max_trades=draft.max_trades)
     elif not rows.empty:
         st.caption(tr('Save category targets to include ordinary purchases.'))
+    if allocation and allocation.buckets:
+        from portfolio_app.interface.shared.planning_labels import planning_category_labels
+        from portfolio_app.interface.views.portfolio.target_dialog import request_target_edit, render_target_dialog
+
+        missing = missing_targets(allocation, rows, options['eligible_ids'])
+        if inferred or missing:
+            labels = planning_category_labels(allocation)
+        if inferred:
+            st.caption(format_message('100% of parent allocation assumed for {categories} in this plan.',
+                                      categories=', '.join(labels[i] for i in inferred)))
+        if missing:
+            for parent, paths in missing.items():
+                heading = labels[parent] if parent else tr('Portfolio')
+                st.warning(format_message('Missing targets in {parent} · {categories}', parent=heading,
+                                          categories=', '.join(labels[i] for i in paths)))
+                st.button(format_message('Edit targets in {parent}', parent=heading), key=key+'targets_'+parent,
+                          on_click=request_target_edit, args=(directory, saved_tree, parent))
+            render_target_dialog(directory)
+            return
     if source and any(p.account_id == banks[source].id and p.amount < 0 for p in state.pending.values()):
         raise DataError('Settle pending account payments before using internal funding.')
 

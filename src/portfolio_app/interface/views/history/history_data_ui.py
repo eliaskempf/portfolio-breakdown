@@ -13,6 +13,8 @@ import streamlit as st
 from portfolio_app.interface.shared.display_names import position_names
 
 from portfolio_app.ledger.account_journal import effective_events
+from portfolio_app.ledger.options import execution_cash
+from portfolio_app.performance.history_valuation import option_subjects
 from portfolio_app.performance.history_observations import (
     Observation, active_observations, add_observation, index_observations, lookup, rate, save_observations,
 )
@@ -50,6 +52,10 @@ def scope_names(directory, journal, scope, *, holdings=None):
     for account in journal.accounts:
         if account.id in scope.accounts:
             names[account.id] = account.name
+    names.update({key: s.name for key, s in journal.option_scopes.items() if key in scope.accounts})
+    if journal.option_series:
+        subjects = option_subjects(effective_events(journal), scope.accounts)
+        names.update({c.id: c.label for c in journal.option_series if c.id in subjects})
     contracts = {contract.id: contract for contract in journal.contracts}
     for position in journal.positions:
         if position.account_id in scope.accounts:
@@ -120,6 +126,7 @@ def brief_reasons(messages):
 def _subjects(journal, scope):
     return ({b.position_id for b in journal.securities if b.position_id in scope.positions}
             | {b.instrument_id for b in journal.securities if b.position_id in scope.positions}
+            | (option_subjects(effective_events(journal), scope.accounts) if journal.option_series else set())
             | {p.id for p in journal.positions if p.account_id in scope.accounts}
             | {p.contract_id for p in journal.positions if p.account_id in scope.accounts})
 
@@ -132,7 +139,7 @@ def _currencies(journal, scope, observations, target):
                 currencies.add(event.currency)
                 currencies.update(charge.currency for charge in event.charges)
                 currencies.update(cost.get('currency', '') for cost in event.costs)
-    currencies.update(e.currency for e in effective_events(journal) if e.account_id in scope.accounts)
+    currencies.update(e.currency for e in effective_events(journal) if e.in_scope(scope.accounts))
     subjects = _subjects(journal, scope)
     currencies.update(o.currency for o in active_observations(observations) if o.subject in subjects)
     currencies.update(c.currency for c in journal.contracts if c.id in subjects)
@@ -203,10 +210,12 @@ def missing_inputs(view, journal, scope, observations, target):
         if (cash.amount is not None and cash.amount != 0 and view.all_start <= cash.date <= view.today
                 and needs_fx(cash.currency, target, cash.date)):
             missing.add(MissingInput('fx', cash.currency+'/'+target, cash.date, cash.currency, target))
+    series = {c.id: c for c in journal.option_series}
     for event in effective_events(journal):
         if not view.all_start <= event.date <= view.today:
             continue
-        if event.account_id in scope.accounts and event.amount and event.currency:
+        amount = execution_cash(event, series) if event.kind == 'option_trade' and event.performance_id in scope.accounts else event.amount
+        if event.in_scope(scope.accounts) and amount and event.currency:
             if needs_fx(event.currency, target, event.date):
                 missing.add(MissingInput('fx', event.currency+'/'+target, event.date, event.currency, target))
         if event.other_account_id in scope.accounts and event.other_amount and event.other_currency:
@@ -444,6 +453,10 @@ def render_history_data(directory, journal, scope, observations, revision, view,
     if not panel.open:
         return
     with panel:
+        if view is None:
+            # Position details do not otherwise need a history chart.
+            from portfolio_app.interface.views.history.history_ui import prepared_history_view
+            view = prepared_history_view(directory, journal, scope, observations, revision, 'All', target=target)
         names = scope_names(directory, journal, scope)
         issues = missing_inputs(view, journal, scope, observations, target)
         options = (['Missing prices or rates'] if issues else []) + ['Correct a price', 'Correct an exchange rate', 'Advanced corrections']

@@ -12,7 +12,8 @@ from tempfile import TemporaryDirectory
 
 import yaml
 
-from portfolio_app.demo_data.demo import create_demo_data, csv_content, LIVE_EXAMPLES, OFFLINE_PRICES
+from portfolio_app.market.contracts import FXPair
+from portfolio_app.demo_data.demo import create_demo_data, csv_content, LIVE_EXAMPLES, OFFLINE_PRICES, synthetic_quote_time
 from portfolio_app.ledger.account_journal import Account, Event, Journal
 from portfolio_app.ledger.history_commands import book_for
 from portfolio_app.ledger.history_publication import publish_account_documents
@@ -103,8 +104,9 @@ def publish_history(directory, content, end):
 def _invented_prices(directory, start, end):
     path = directory / 'demo_prices.json'
     quotes = json.loads(path.read_text(encoding='utf-8'))
+    observed_at = synthetic_quote_time(end)
     for item in (*quotes['prices'].values(), *quotes['fx'].values()):
-        item['observed_at'] = end.isoformat() + 'T12:00:00+00:00'
+        item['observed_at'] = observed_at
     path.write_text(json.dumps(quotes), encoding='utf-8')
     holdings = parse_holdings((directory / 'holdings.csv').read_text(encoding='utf-8'))
     days = (end - start).days
@@ -122,7 +124,7 @@ def _invented_prices(directory, start, end):
     for currency, quote in quotes['fx'].items():
         observations.extend(Observation(f'{currency}-fx-{stamp}', 'fx', f'{currency}/EUR', stamp,
                                         Decimal(str(quote['price'])), currency, target='EUR',
-                                        listing=f'{currency}EUR=X', source='Invented demo FX') for stamp in dates)
+                                        listing=FXPair(currency).key, source='Invented demo FX') for stamp in dates)
     save_observations(directory, ObservationStore(tuple(observations)), None)
 
 

@@ -10,9 +10,80 @@ from urllib.request import urlopen
 import pytest
 
 from portfolio_app.portfolio.positions import read_snapshot
-from browser_support import StreamlitReruns, settle
+from portfolio_app.localization import catalog
+from browser_support import open_app, settle
+from synthetic_view import synthetic_view
 
 playwright = pytest.importorskip('playwright.sync_api')
+
+
+def _link_review():
+    from pathlib import Path
+    from unittest.mock import patch
+    import streamlit as st
+    from portfolio_app.interface.shared.presentation import apply_style
+    from portfolio_app.interface.views.ingestion.import_ui import render_listing_link
+    from portfolio_app.localization import PresentationPreferences
+    from portfolio_app.market.acquisition import Failure, Unavailable
+    from portfolio_app.market.instruments import Instrument, InstrumentSearch
+    from portfolio_app.portfolio.positions import read_snapshot
+
+    root = Path(__file__).parent
+    path = root / 'holdings.csv'
+    st.set_page_config(layout='wide')
+    st.session_state.app_presentation = PresentationPreferences(language=(root / 'language').read_text())
+    apply_style()
+    listings = [Instrument('SYN', 'Synthetic', 'Venue', 'ETF', 'DE0005933931')]
+    with patch.object(InstrumentSearch, 'search', return_value=listings), \
+            patch.object(InstrumentSearch, 'details', side_effect=Unavailable(Failure.CONFLICT)):
+        render_listing_link(path, read_snapshot(path), [], demo=False)
+
+
+@pytest.mark.parametrize('language,width', [('en', 1366), ('de', 390)])
+def test_link_review_rejects_a_changed_identity_by_keyboard(tmp_path, language, width):
+    tr = catalog(language).gettext
+    (tmp_path / 'language').write_text(language)
+    path = tmp_path / 'holdings.csv'
+    path.write_text('id,name,isin,shares,instrument_type\n'
+                    'sample,Duplicate,IE00BMC38736,2,etf\n'
+                    'other,Duplicate,DE0005933931,2,etf\n'
+                    + ''.join(f'item{i},Other {i},,1,equity\n' for i in range(6)))
+    before = path.read_bytes()
+    with synthetic_view(tmp_path, _link_review) as url, browser_session() as runner:
+        browser = runner.chromium.launch(executable_path=os.environ.get('PORTFOLIO_TEST_CHROMIUM'),
+            args=['--no-sandbox', '--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1'])
+        page = browser.new_page(viewport={'width': width, 'height': 950})
+        page.route('**/*', lambda route: route.continue_() if route.request.url.startswith(url + '/') else route.abort())
+        open_app(page, url)
+        local = page.get_by_role('textbox', name=f"{tr('Search')} · {tr('Instrument to link')}", exact=True)
+        local.fill('NO MATCH')
+        local.press('Enter')
+        playwright.expect(page.get_by_text(tr('No matching rows.'), exact=True)).to_be_visible()
+        local.fill('DE0005933931')
+        local.press('Enter')
+        chosen = page.get_by_role('radio', name='Duplicate · DE0005933931', exact=True)
+        chosen.press('Space')
+        playwright.expect(chosen).to_be_checked()
+        search = page.get_by_role('button', name=tr('Search listings'), exact=True)
+        search.press('Enter')
+        listing = page.get_by_role('radiogroup', name=tr('Price listing'), exact=True)
+        playwright.expect(listing.get_by_role('radio')).to_be_checked()
+        save = page.get_by_role('button', name=tr('Save listing'), exact=True)
+        playwright.expect(save).to_be_disabled()
+        confirm = page.get_by_role('checkbox',
+            name=tr('I confirm this is the same instrument/share class and intended exchange listing'), exact=True)
+        confirm.press('Space')
+        playwright.expect(save).to_be_enabled()
+        save.press('Enter')
+        message = tr('The listing details conflict. Check the identifier, currency and instrument type.')
+        playwright.expect(page.get_by_role('alert').filter(has_text=message)).to_be_visible()
+        playwright.expect(save).to_have_count(0)
+        search.press('Enter')
+        playwright.expect(save).to_be_disabled()
+        playwright.expect(confirm).not_to_be_checked()
+        assert path.read_bytes() == before and not page.locator('[data-testid="stException"]').count()
+        assert page.evaluate('document.documentElement.scrollWidth <= window.innerWidth')
+        browser.close()
 
 
 @pytest.fixture
@@ -80,9 +151,11 @@ render_app(Path(__file__).parent / 'synthetic-portfolio', demo=True,
         else:
             pytest.fail('Synthetic import preview did not start')
         with browser_session() as runner:
-            browser = runner.chromium.launch(executable_path=os.environ.get('PORTFOLIO_TEST_CHROMIUM'), args=['--no-sandbox'])
+            browser = runner.chromium.launch(executable_path=os.environ.get('PORTFOLIO_TEST_CHROMIUM'),
+                args=['--no-sandbox', '--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1'])
             page = browser.new_page(viewport={'width': 1440, 'height': 1000})
-            page.streamlit_reruns = StreamlitReruns(page, settle=settle)
+            url = f'http://127.0.0.1:{port}'
+            page.route('**/*', lambda route: route.continue_() if route.request.url.startswith(url + '/') else route.abort())
             page.delayed_navigation = delayed_navigation
             if delayed_navigation:
                 # Hold an outgoing navigation request without changing its
@@ -100,7 +173,7 @@ render_app(Path(__file__).parent / 'synthetic-portfolio', demo=True,
                         window.heldNavigation = [];
                     };
                 })()''')
-            page.goto(f'http://127.0.0.1:{port}')
+            open_app(page, url)
             page.get_by_role('button', name='Import', exact=True).wait_for()
             yield page, tmp_path / 'synthetic-portfolio' / 'holdings.csv'
             browser.close()
@@ -122,7 +195,7 @@ def test_statement_import_without_holdings_opens_position_entry(import_page):
     page.get_by_role('button', name='Add holding for statement', exact=True).click()
     playwright.expect(page.get_by_role('button', name='Back to positions', exact=True)).to_have_count(0)
     playwright.expect(page.get_by_role('dialog')).to_be_visible()
-    playwright.expect(page.get_by_role('dialog').get_by_role('radio', name='Existing holding', exact=True)).to_be_checked()
+    playwright.expect(page.get_by_role('dialog').get_by_role('textbox', name='Quantity held (total)', exact=True)).to_be_visible()
 
 
 @pytest.mark.parametrize('import_page', ['normal', 'delayed_navigation'], indirect=True)
@@ -181,9 +254,8 @@ def test_upload_review_chart_allocation_and_listing(import_page):
     page.get_by_role('button', name='More actions', exact=True).click()
     page.get_by_role('menuitem', name='Connect live prices', exact=True).click()
     page.get_by_role('button', name='Search listings', exact=True).click()
-    page.get_by_role('combobox', name='Price listing', exact=True).click()
-    page.get_by_role('combobox', name='Price listing', exact=True).fill('NVDA')
-    page.get_by_role('option', name='NVDA', exact=False).click()
+    listing = page.get_by_role('radiogroup', name='Price listing', exact=True)
+    listing.get_by_text('NVDA', exact=False).click()
     page.get_by_text('Switch to live prices and clear dated manual prices for this instrument', exact=True).click()
     page.get_by_text('I confirm this is the same instrument/share class and intended exchange listing', exact=True).click()
     page.get_by_role('button', name='Save listing', exact=True).click()

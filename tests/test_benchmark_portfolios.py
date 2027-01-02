@@ -66,7 +66,7 @@ def test_navigation_benchmark_portfolio(tmp_path, profile, positions, etfs, comp
         from portfolio_app.analytics.risk import DEFAULT_BENCHMARK
         cold = profile == 'multi-account'
         listings = fixture.prepare_risk_check(workspace, scenario='risk-cold' if cold else 'risk')
-        assert listings == [DEFAULT_BENCHMARK + ':EUR', *dict.fromkeys(holdings.ticker)]
+        assert listings == [DEFAULT_BENCHMARK, *dict.fromkeys(holdings.ticker)]
         assert read_snapshot(workspace / 'holdings.csv').holdings.manual_price.isna().all()
         cache = AnalyticsCache(workspace / '.cache' / 'risk-history')
         missing = [ticker for ticker in listings if cache.cached(f'adjusted-daily-v1:{ticker}:3')[1]]
@@ -228,3 +228,58 @@ def test_failed_reference_keeps_first_request_and_independent_candidate_results(
     assert (failure['variant'], failure['surface'], failure['pair']) == ('reference', 'native', 0)
     assert failure['market_chart']['server_events'] == [manual, *([automatic] * 24)]
     assert failure['market_chart']['state'] == {'requested': '5Y'}
+
+
+@pytest.mark.parametrize('event', ['unexpected_market_network', 'unexpected_market_fetch'])
+def test_frozen_trials_disable_updates_before_launch_and_reject_online_work(tmp_path, monkeypatch, event):
+    import json
+    from types import SimpleNamespace
+    from portfolio_app.runtime.updates import UpdateStore
+
+    directory = Path(__file__).resolve().parents[1] / 'tools/perf_benchmark'
+    monkeypatch.syspath_prepend(str(directory))
+    spec = spec_from_file_location('offline_comparison', directory / 'run.py')
+    comparison = module_from_spec(spec)
+    spec.loader.exec_module(comparison)
+    monkeypatch.setattr(comparison, 'prepare_market_chart', lambda _: {})
+    trial = tmp_path / 'trial'
+
+    def launch(args, *, env, **kwargs):
+        assert env['YF_DISABLE_CURL_CFFI'] == '1'
+        assert Path(env['PORTFOLIO_STATE_DIR']) == tmp_path / 'state'
+        assert UpdateStore(env['PORTFOLIO_STATE_DIR']).read()['enabled'] is False
+        (trial / 'window.json').write_text(json.dumps({'ready_at': 0}))
+        (trial / 'server.jsonl').write_text(json.dumps({'event': event}))
+        return SimpleNamespace(wait=lambda timeout: 0, poll=lambda: 0)
+
+    monkeypatch.setattr(comparison.subprocess, 'Popen', launch)
+    with pytest.raises(AssertionError, match='provider or network request'):
+        comparison.benchmark('synthetic', tmp_path / 'workspace', trial, 'candidate', 'native', 'market-chart')
+
+
+def test_synthetic_server_keeps_personal_history_local_and_prevents_network(monkeypatch):
+    import socket
+    import sys
+    from types import SimpleNamespace
+    from portfolio_app.performance.personal_history_refresh import refresher
+
+    fixture = Path(__file__).resolve().parents[1] / 'tools/perf_benchmark/instrumentation.py'
+    spec = spec_from_file_location('synthetic_instrumentation', fixture)
+    hooks = module_from_spec(spec)
+    spec.loader.exec_module(hooks)
+    registered, events = [], []
+    monkeypatch.setattr(sys, 'addaudithook', registered.append)
+    monkeypatch.setattr(refresher, 'download', None)
+    hooks._isolated_inputs(events.append)
+    synthetic = object()
+    assert refresher.download(None, None, None, synthetic, None, None, None) == (synthetic, ())
+    check, = registered
+    transport = SimpleNamespace(family=socket.AF_INET)
+    check('socket.connect', (transport, ('127.0.0.1', 1234)))
+    check('socket.getaddrinfo', ('localhost', 1234))
+    assert not events
+    with pytest.raises(OSError):
+        check('socket.getaddrinfo', ('remote.invalid', 443))
+    with pytest.raises(OSError):
+        check('socket.connect', (transport, ('192.0.2.1', 443)))
+    assert events == ['unexpected_market_network', 'unexpected_market_network']

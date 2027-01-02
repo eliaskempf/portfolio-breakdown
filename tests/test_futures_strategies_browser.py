@@ -48,8 +48,13 @@ def test_strategy_expansion_is_separate_from_opening_details(futures_page, tmp_p
         product.focus()
         page.keyboard.press('Enter')
         dialog.get_by_role('button', name='Back to Invented pair', exact=True).click()
+        dialog.get_by_text('History', exact=True).click()
+        playwright.expect(dialog.locator('.js-plotly-plot')).to_have_count(1)
+        dialog.get_by_text('1M', exact=True).click()
+        settle(page)
+        playwright.expect(dialog.locator('.js-plotly-plot')).to_have_count(1)
         dialog.get_by_text('Performance', exact=True).click()
-        dialog.get_by_role('button', name='Calculate performance').click()
+        playwright.expect(dialog.get_by_text('Custom', exact=True)).to_be_visible()
         playwright.expect(dialog.get_by_text('Cumulative TWR', exact=True)).to_be_visible()
         page.keyboard.press('Escape')
         dialog.wait_for(state='hidden')
@@ -74,20 +79,23 @@ def test_managed_product_settings_inside_strategy_details(futures_page, tmp_path
     table.locator('tr[data-position-id="strategy:pair"]').press('Enter')
     dialog = page.get_by_role('dialog')
     dialog.get_by_role('table', name='Products').locator('tr[data-position-id="second"]').press('Enter')
-    settings = dialog.get_by_role('button', name='Contract settings', exact=True)
+    edit_menu = dialog.get_by_test_id('stPopover').filter(has_text='Edit').get_by_role('button')
+    settings = page.get_by_role('menuitem', name='Contract settings', exact=True)
+    edit_menu.click()
     settings.click()
     target = dialog.get_by_role('spinbutton', name='Target contracts')
     target.fill('3')
     target.press('Enter')
     settle(page)
     dialog.get_by_role('button', name='Cancel', exact=True).click()
+    edit_menu.click()
     settings.click()
     playwright.expect(target).to_have_value('')
     target.fill('-2')
     target.press('Enter')
     settle(page)
     dialog.get_by_role('button', name='Save contract').click()
-    playwright.expect(settings).to_be_visible()
+    playwright.expect(edit_menu).to_be_visible()
     saved = load_policy(root)[0].reserve(POOL.id)
     assert saved.products == (reserve.products[0], replace(reserve.products[1], target=-2))
     assert load_journal(root)[0] == journal
@@ -312,9 +320,10 @@ def test_coverage_separates_strategies_and_opens_the_selected_contract(futures_p
     settle(page)
     contracts.last.locator('tr[data-position-id="second"]').press('Enter')
     expect(dialog.get_by_text('Other index', exact=True)).to_be_visible()
-    expect(dialog.get_by_role('button', name='Roll contracts')).to_be_visible()
+    expect(dialog.get_by_text('Trade', exact=True)).to_be_visible()
     settle(page)
-    dialog.get_by_role('button', name='Contract settings').click()
+    dialog.get_by_text('Edit', exact=True).click()
+    page.get_by_role('menuitem', name='Contract settings').click()
     expect(dialog.get_by_role('button', name='Remove', exact=True)).to_have_count(0)
     settle(page)
     expect(dialog).to_contain_text('Target contracts')
@@ -554,4 +563,201 @@ def test_edit_skip_and_restore_collateral_in_browser(futures_page):
     click('Restore proposed amount'+name)
     playwright.expect(table.locator('tr[data-position-id="category:extra"]')).to_contain_text('Skipped')
     assert (load_policy(root), load_journal(root)[1]) == original
+    playwright.expect(page.get_by_test_id('stException')).to_have_count(0)
+
+
+@pytest.mark.parametrize('language,width', [('en', 1440), ('de', 390)])
+def test_single_strategy_edit_performance_and_policy(futures_page, language, width):
+    from portfolio_app.derivatives.strategy_policy import Band, Product, Reserve, Policy, save_policy, load_policy
+    from portfolio_app.ledger.security_history import CapitalAllocation
+    from portfolio_app.localization import catalog, save_choice
+
+    page, root, journal, _ = futures_page
+    tr = catalog(language).gettext
+    save_choice('language', language)
+    from portfolio_app.ledger.account_journal import Event, append_events
+    item = journal.investments[0]
+    if language == 'de':
+        journal = replace(journal, version=2, capital_history=(
+            CapitalAllocation('start', item.id, '2026-01-02', item.allocated_capital),))
+    journal = append_events(journal, (
+        Event('first', '2026-01-02', 'settlement', position_id='p', price=1002),
+        Event('latest', '2026-01-05', 'settlement', position_id='p', price=1003)))
+    save_journal(root, journal, load_journal(root)[1])
+    reserve = Reserve(item.id, (Band('2026-01-03', .2, .25, .3),), (Product(item.id, margin=500),))
+    save_policy(root, Policy((reserve,), priority='target'), None)
+    policy = load_policy(root)
+    page.set_viewport_size(dict(width=width, height=920))
+    page.reload()
+    page.get_by_role('tab', name=tr('Futures'), exact=True).wait_for()
+    select_tab(page, tr('Futures'))
+
+    def click(text):
+        page.get_by_text(tr(text), exact=True).filter(visible=True).first.click()
+        settle(page)
+
+    click('Performance')
+    playwright.expect(page.get_by_text(tr('Since first trade'), exact=False)).to_be_visible()
+    playwright.expect(page.get_by_text(tr('Latest available close'), exact=False)).to_be_visible()
+    twr = page.get_by_test_id('stMetric').filter(has_text=tr('Cumulative TWR'))
+    playwright.expect(twr).to_contain_text('%')
+    assert load_journal(root)[0] == journal
+    click('Edit strategy')
+    name = page.get_by_role('textbox', name=tr('Strategy name'), exact=True)
+    name.fill('Invented overlay')
+    name.press('Enter')
+    settle(page)
+    click('Review strategy')
+    assert load_journal(root)[0] == journal
+    click('Save strategy')
+    playwright.expect(page.get_by_role('combobox', name=tr('Futures strategy'), exact=True)).to_have_value('Invented overlay')
+    saved = load_journal(root)[0]
+    assert saved.active_strategies[0].name == 'Invented overlay'
+    assert saved.investments == journal.investments and saved.events == journal.events
+    playwright.expect(twr).to_contain_text('%')
+    page.reload()
+    row = page.locator(f'tr[data-position-id="{saved.active_strategies[0].id}"]').first
+    playwright.expect(row).to_contain_text('Invented overlay')
+    select_tab(page, tr('Positions'))
+    playwright.expect(row).to_contain_text('Invented overlay')
+    select_tab(page,tr('Rebalance'))
+    select_tab(page,tr('Targets'))
+    click('Futures targets')
+    click('Collateral')
+    click('Collateral policy history')
+    playwright.expect(page.get_by_text(tr('Collateral policy history'), exact=True)).to_be_visible()
+    assert load_policy(root) == policy
+    playwright.expect(page.get_by_test_id('stException')).to_have_count(0)
+
+
+def test_combined_plan_only_child_and_missing_sibling_navigation(futures_page):
+    from portfolio_app.portfolio.allocation import Allocation, Bucket, allocation_content
+
+    page, root, _ = _combined_plan(futures_page)
+    path = root/'holdings.csv'
+    path.write_text(path.read_text().replace('units,extra,1', 'units,funds,1'))
+    allocation = root/'allocation.yaml'
+    categories = (Bucket('core', 'Core', target=.5), Bucket('extra', 'Satellites', target=.5),
+                  Bucket('funds', 'Fund selection', parent='extra'))
+    allocation.write_text(allocation_content(Allocation(categories)))
+    original = allocation.read_bytes()
+    page.reload()
+    select_tab(page, 'Rebalance')
+    playwright.expect(page.get_by_text('100% of parent allocation assumed', exact=False)).to_be_visible()
+    page.reruns.click(page, page.get_by_role('button', name='Calculate plan', exact=True))
+    playwright.expect(page.get_by_role('table', name='Contribution breakdown')).to_be_visible()
+    assert allocation.read_bytes() == original
+
+    allocation.write_text(allocation_content(Allocation((*categories, Bucket('other', 'Other funds', parent='extra')))))
+    original = allocation.read_bytes()
+    page.reload()
+    select_tab(page, 'Rebalance')
+    page.reruns.click(page, page.get_by_role('button', name='Edit targets in Satellites', exact=True))
+    dialog = page.get_by_role('dialog')
+    playwright.expect(dialog).to_contain_text('Fund selection')
+    playwright.expect(dialog).to_contain_text('Other funds')
+    page.keyboard.press('Escape')
+    dialog.wait_for(state='hidden')
+    assert allocation.read_bytes() == original
+    playwright.expect(page.get_by_test_id('stException')).to_have_count(0)
+
+
+def test_add_product_to_single_strategy_in_futures(futures_page):
+    from portfolio_app.ledger.account_journal import replay
+    from portfolio_app.ledger.security_history import CapitalAllocation
+
+    page, root, journal, _ = futures_page
+    item = journal.investments[0]
+    opening = CapitalAllocation('start', item.id, '2026-01-02', item.allocated_capital)
+    journal = replace(journal, version=2, capital_history=(opening,))
+    save_journal(root, journal, load_journal(root)[1])
+    page.reload()
+    select_tab(page, 'Futures')
+
+    def click(name):
+        page.reruns.click(page, page.get_by_role('button', name=name, exact=True))
+
+    click('Add product')
+    page.get_by_role('combobox', name='Futures product').click()
+    page.get_by_role('option', name='FMWN · MSCI World EUR').click()
+    settle(page)
+    page.get_by_role('combobox', name='Exact contract maturity').click()
+    page.get_by_role('option', name='2027-06-18').click()
+    settle(page)
+    price = page.get_by_role('textbox', name='Fill price')
+    price.fill('1000')
+    price.press('Enter')
+    settle(page)
+    click('Review changes')
+    assert load_journal(root)[0] == journal
+    click('Save reviewed changes')
+    saved = load_journal(root)[0]
+    strategy, = saved.active_strategies
+    assert strategy.start == opening.date
+    assert strategy.members == (item.id, saved.investments[1].id)
+    assert replay(saved).cash == replay(journal).cash
+    playwright.expect(page.get_by_role('combobox', name='Futures investment', exact=True)).to_have_value(
+        saved.investments[1].name)
+    playwright.expect(page.get_by_test_id('stException')).to_have_count(0)
+
+
+def test_futures_dialog_header_period_and_action_return(futures_page):
+    from portfolio_app.performance.history_observations import save_observations
+    from test_futures_strategies import observations
+
+    page, root, journal, _ = futures_page
+    save_observations(root, observations([('2026-01-02', 1002, None),
+        ('2026-02-02', 1005, None), ('2026-03-02', 1010, None)]), None)
+    # Both tabs have this row. Wait for the Positions rerun before pressing Enter.
+    page.reruns.click(page, page.get_by_role('tab', name='Positions', exact=True))
+    page.locator('tr[data-position-id="investment:synthetic"]').press('Enter')
+    dialog = page.get_by_role('dialog')
+    header = dialog.locator('.st-key-position_detail_header')
+    edit = header.get_by_text('Edit', exact=True)
+    trade = header.get_by_text('Trade', exact=True)
+    for control in (edit, trade):
+        playwright.expect(control).to_be_visible()
+    assert abs(edit.bounding_box()['y'] - trade.bounding_box()['y']) < 10
+    dialog.get_by_text('Performance', exact=True).click()
+    settle(page)
+    gain = dialog.get_by_test_id('stMetric').filter(has_text='Period gain')
+    playwright.expect(gain).to_contain_text('1,992.00')
+    dialog.get_by_text('1M', exact=True).click()
+    playwright.expect(gain).to_contain_text('1,000.00')
+    dialog.get_by_text('Custom', exact=True).click()
+    playwright.expect(dialog.get_by_text('Closing date', exact=True)).to_be_visible()
+    dialog.get_by_text('Details', exact=True).click()
+    playwright.expect(dialog.get_by_text('Realized P&L', exact=True)).to_be_visible()
+    from browser_support import check_menu_hover
+    trigger = header.locator('.st-key-futures_position_edit button')
+    trigger.press('Enter')
+    menu = page.get_by_role('menu')
+    items = menu.get_by_role('menuitem')
+    playwright.expect(items.first).to_be_focused()
+    check_menu_hover(page, items.nth(1))
+    page.keyboard.press('ArrowDown')
+    playwright.expect(items.nth(1)).to_be_focused()
+    page.keyboard.press('Escape')
+    playwright.expect(menu).to_have_count(0)
+    playwright.expect(trigger).to_be_focused()
+    edit.click()
+    page.get_by_role('menuitem', name='Strategy name & funding', exact=True).click()
+    playwright.expect(dialog.get_by_role('textbox', name='Strategy name')).to_be_visible()
+    header.get_by_role('button', name='Back to position').click()
+    playwright.expect(dialog.get_by_text('Realized P&L', exact=True)).to_be_visible()
+    viewport = page.viewport_size
+    page.set_viewport_size({'width': 390, 'height': 844})
+    trade.click()
+    close = menu.get_by_role('menuitem', name='Close', exact=True)
+    playwright.expect(close).to_be_visible()
+    bounds = menu.bounding_box()
+    assert abs(bounds['y'] + bounds['height'] - 844) < 2
+    close.click()
+    playwright.expect(menu).to_have_count(0)
+    playwright.expect(header.locator('.st-key-futures_position_trade button')).to_be_focused()
+    page.set_viewport_size(viewport)
+    trade.click()
+    page.get_by_role('menuitem', name='Roll contracts', exact=True).click()
+    playwright.expect(header.get_by_role('button', name='Back to position')).to_be_visible()
+    assert load_journal(root)[0] == journal
     playwright.expect(page.get_by_test_id('stException')).to_have_count(0)

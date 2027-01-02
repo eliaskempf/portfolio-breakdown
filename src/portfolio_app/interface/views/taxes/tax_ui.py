@@ -1,6 +1,7 @@
 """On-demand Vorabpauschale estimates; ordinary status stays beside results."""
 from portfolio_app.interface.shared.language import format_message, display_date, preferences, tr
 from copy import deepcopy
+from dataclasses import replace
 from datetime import date
 from decimal import Decimal
 from hashlib import sha256
@@ -14,11 +15,16 @@ from portfolio_app.interface.shared.list_ui import ListColumn, render_list
 from portfolio_app.interface.shared.input_cache import cached_input, file_stamp, observation_snapshot
 from portfolio_app.taxes import firds
 from portfolio_app.taxes.tax_evidence import (FILE, load_inputs, save_inputs, evidence_key, read_market,
-    request_market, cache_path)
+    request_market, cache_path, market_key, market_download_batch, consistent_conversions)
 from portfolio_app.taxes.tax_service import candidates, result_for, combined, observation_market, index_observations, distribution_evidence, issuer_profiles
 from portfolio_app.taxes.vorabpauschale import RULES, CHURCH_RATES, GUIDANCE, LAW, number, estimate_tax, cents
 
 from portfolio_app.interface.views.taxes.tax_editor import close_edit, edit_inputs, legacy_zero
+from portfolio_app.interface.shared.account_scope import account_labels
+from portfolio_app.interface.shared.visible_choices import select_scope
+from portfolio_app.interface.views.taxes.tax_sources import (
+    basiszins_source, export_sources, merge_market, quote_evidence, register_credit,
+)
 
 
 def money(value):
@@ -26,7 +32,7 @@ def money(value):
     return tr('Unavailable') if value is None else euros(cents(value))
 
 
-def _component_table(tax, basis_rate, count, total):
+def _component_table(tax, rule, count, total, include_sources):
     from portfolio_app.interface.shared.money import display_money
 
     # Streamlit downloads the underlying column names and cell values. Only
@@ -42,17 +48,26 @@ def _component_table(tax, basis_rate, count, total):
         canonical = display_money(rounded, 'EUR', missing='Unavailable', region='current')
         rows.append((label, canonical))
         display_amounts[canonical] = display_money(rounded, 'EUR', missing=tr('Unavailable'), region=presentation.region)
-    rate = f'{basis_rate:.2%}'
-    rows.append(('Basiszins', rate))
+    rate = f'{rule.basis_rate:.2%}'
+    # Keep both the publisher and the unchanged rate in a native CSV,
+    # including when the optional source column is off.
+    basis = 'Basiszins' if include_sources else 'Basiszins · Source: Deutsche Bundesbank'
+    rows.append((basis, rate))
     frame = pd.DataFrame(rows, columns=['Component', amount])
+    if include_sources:
+        frame['Source'] = [''] * len(components) + [basiszins_source(rule.year)]
     if presentation.language == 'en' and presentation.region == 'current':
         st.dataframe(frame, hide_index=True, width='stretch')
         return
-    display_amounts[rate] = format_message('{rate:.2%}', rate=basis_rate)
+    display_amounts[rate] = format_message('{rate:.2%}', rate=rule.basis_rate)
     heading = (tr('Amount') if count == total else
                format_message('Amount ({count}/{total} holdings calculated)', count=count, total=total))
-    st.dataframe(frame.style.format({'Component': tr, amount: display_amounts.__getitem__}),
-                 column_config={'Component': tr('Component'), amount: heading}, hide_index=True, width='stretch')
+    labels = {'Component': tr('Component'), amount: heading}
+    if include_sources:
+        labels['Source'] = tr('Source')
+    st.dataframe(frame.style.format({'Component': lambda label: 'Basiszins' if label == basis else tr(label),
+                                     amount: display_amounts.__getitem__}),
+                 column_config=labels, hide_index=True, width='stretch')
 
 
 def _poll(directory, signature, jobs):
@@ -172,35 +187,52 @@ def _fund_rows(prepared, labels, forecast, church):
     return fund_rows, display_rows
 
 
-def _scope_multiselect(label, options, key):
-    """Keep the chosen scope even while some holdings are temporarily ineligible."""
-    intent_key = 'tax_filter_intent_' + key
-    intent = st.session_state.get(intent_key)
-    visible = list(options) if intent is None else [value for value in intent if value in options]
-    # A remounted multiselect initializes its browser chips from default.
-    widget_key = key + '_' + sha256(repr(options).encode()).hexdigest()[:16]
+def _fund_csv(rows, columns, prepared, forecast, include_sources):
+    # Keep the original result columns first. Build the per-fund evidence only
+    # on download, without sending private source notes to the result list.
+    records = []
+    for row, (item, manual, market, inputs, *_) in zip(rows, prepared, strict=True):
+        record = {column.key: row[column.key] for column in columns}
+        if credit := register_credit(manual, market):
+            record['Status'] += ' · ' + credit
+        if include_sources:
+            record.update(export_sources(item, manual, market, inputs, forecast))
+        records.append(record)
+    return pd.DataFrame(records).to_csv(index=False)
 
-    def remember():
-        chosen = st.session_state[widget_key]
-        if chosen and len(chosen) == len(options):
-            st.session_state.pop(intent_key, None)
-        else:
-            st.session_state[intent_key] = {value: options[value] for value in chosen}
 
-    selected = st.multiselect(tr(label), list(options), default=visible, format_func=options.get,
-                              key=widget_key, on_change=remember)
-    unavailable = [name for value, name in (intent or {}).items() if value not in options]
-    return selected, unavailable
+def _market_evidence(directory, year, items):
+    signatures = {}
+
+    def load():
+        markets = {}
+        for key, (path, signature) in signatures.items():
+            _, _, instrument, ticker = key
+            markets[key] = cached_input('tax_market:' + path.stem, signature,
+                lambda: read_market(directory, year, instrument, ticker), immutable=True)
+        return consistent_conversions(markets)
+
+    today = date.today()
+    for item in items:
+        key = market_key(year, item.instrument, item.ticker)
+        if key not in signatures:
+            path = cache_path(directory, year, item.instrument, item.ticker)
+            signatures[key] = path, (today, file_stamp(path), file_stamp(cache_path(directory, year, item.instrument)))
+    return cached_input('tax_market_selection', signatures, load)
 
 
 def render_taxes(directory, holdings, journal, funds=(), valued=None, *, demo=False):
     try:
         raw, revision = cached_input('tax_inputs', file_stamp(directory/FILE), lambda: load_inputs(directory))
+        with st.container(horizontal=True, vertical_alignment='center'):
+            st.subheader(tr('Vorabpauschale'))
+            include_other = st.checkbox(tr('Include unclassified funds'), key='tax_include_other')
+            refresh_slot = st.container(width='content')
+        summary_slot = st.container()
         with st.container(key='tax_toolbar'):
-            title, year_slot, filter_slot, settings_slot, refresh_slot = st.columns([3, 1, 1.1, 1.3, 1], vertical_alignment='bottom')
-        title.subheader(tr('Vorabpauschale'))
+            year_slot, allowance_slot, church_slot = st.columns([2.4, 1.15, 1])
         years = [y for y in reversed(RULES) if y <= date.today().year]
-        year = year_slot.selectbox(tr('Calculation year'), years, key='tax_year', label_visibility='collapsed')
+        year = year_slot.radio(tr('Calculation year'), years, key='tax_year', horizontal=True)
         forecast = year == date.today().year
         boundary = min(f'{year}-12-31', date.today().isoformat())
         fingerprint = sha256(repr((journal, holdings.to_dict('records'))).encode()).hexdigest()
@@ -209,8 +241,8 @@ def render_taxes(directory, holdings, journal, funds=(), valued=None, *, demo=Fa
         fund_isins = frozenset((fund.isin, tuple(fund.tickers)) for fund in funds)
         all_items = cached_input('tax_candidates', (fingerprint, boundary, fund_isins),
             lambda: candidates(holdings, journal, boundary, funds, valued), immutable=True)
+        quote_sources = {}
         if forecast and valued is not None:
-            from dataclasses import replace
             prices = {r['position_id']: r for r in valued.to_dict('records')}
             refreshed = []
             for item in all_items:
@@ -220,22 +252,28 @@ def render_taxes(directory, holdings, journal, funds=(), valued=None, *, demo=Fa
                     price = number(price) if price is not None else None
                 except DataError:
                     price = None
+                if price is not None:
+                    quote_sources[item.key] = quote_evidence(quote, valued)
                 refreshed.append(replace(item, current_price=price, quote_date=str(quote.get('price_observed_at', ''))[:10]))
             all_items = tuple(refreshed)
+        accounts = account_labels((item.account_scope, item.account) for item in all_items)
+        all_items = tuple(replace(item, account=accounts[item.account_scope])
+                          if item.account != accounts[item.account_scope] else item for item in all_items)
         names = position_names(holdings, account='separate')
         labels = {item.key: next((names[pid] for pid in item.holding.positions if pid in names),
                                  compact_fund_name(item.name)) for item in all_items}
-        with filter_slot.popover(tr('Filter'), width='stretch'):
-            include_other = st.checkbox(tr('Include unclassified funds'), key='tax_include_other')
-            items = [c for c in all_items if include_other or c.is_fund or raw['funds'].get(evidence_key(year, c.instrument), {}).get('is_fund')]
-            eligible_count = len(items)
-            accounts = sorted({c.account for c in items})
-            workspace = sha256(str(directory.resolve()).encode()).hexdigest()[:16]
-            chosen_accounts, unavailable_accounts = _scope_multiselect('Broker / account',
-                {account: account for account in accounts}, 'tax_accounts_'+workspace)
-            items = [c for c in items if c.account in chosen_accounts]
-            options = {c.key: c for c in items}
-            selected, unavailable_funds = _scope_multiselect('ETFs',
+        items = [c for c in all_items if include_other or c.is_fund
+                 or raw['funds'].get(evidence_key(year, c.instrument), {}).get('is_fund')]
+        eligible_count = len(items)
+        eligible_accounts = {c.account_scope for c in items}
+        workspace = sha256(str(directory.resolve()).encode()).hexdigest()[:16]
+        account_slot, fund_slot = st.columns([1, 1.65])
+        with account_slot:
+            chosen_accounts, unavailable_accounts = select_scope('Broker / account',
+                {key: name for key, name in accounts.items() if key in eligible_accounts}, 'tax_accounts_'+workspace)
+        options = {c.key: c for c in items if c.account_scope in chosen_accounts}
+        with fund_slot:
+            selected, unavailable_funds = select_scope('ETFs',
                 {key: f'{labels[key]} · {item.account}' for key, item in options.items()}, 'tax_funds_'+workspace)
         items = [options[k] for k in selected]
         selection = (str(directory), year, tuple(selected))
@@ -244,11 +282,12 @@ def render_taxes(directory, holdings, journal, funds=(), valued=None, *, demo=Fa
             st.session_state['tax_allowance_reset'] = bool(st.session_state.get('tax_allowance'))
             st.session_state['tax_allowance_scope'] = selection
             st.session_state['tax_allowance'] = 0.
-        with settings_slot.popover(tr('Tax settings'), width='stretch'):
-            allowance = st.number_input(format_message('Available allowance · {year} (€)', year=year + 1), min_value=0., step=100., key='tax_allowance',
-                help=tr('Remaining allowance for the selected funds in the receipt year. Applied once; changing the scope resets it.'))
-            church = st.radio(tr('Church tax'), list(CHURCH_RATES), horizontal=True, index=CHURCH_RATES.index(Decimal(raw['settings'].get('church_rate', '0'))),
-                format_func=lambda r: f'{r:.0%}', key='tax_church')
+        allowance = allowance_slot.number_input(format_message('Available allowance · {year} (€)', year=year + 1),
+            min_value=0., step=100., key='tax_allowance',
+            help=tr('Remaining allowance for the selected funds in the receipt year. Applied once; changing the scope resets it.'))
+        church = church_slot.radio(tr('Church tax'), list(CHURCH_RATES), horizontal=True,
+            index=CHURCH_RATES.index(Decimal(raw['settings'].get('church_rate', '0'))),
+            format_func=lambda r: f'{r:.0%}', key='tax_church')
         if church != Decimal(raw['settings'].get('church_rate', '0')):
             update = deepcopy(raw)
             update['settings']['church_rate'] = str(church)
@@ -261,14 +300,14 @@ def render_taxes(directory, holdings, journal, funds=(), valued=None, *, demo=Fa
                            and manual_by_id[i.instrument].get('distribution_mode', 'Automatic') == 'Automatic'
                            and (i.holding.lots or i.holding.issues or evidence_key(year, i.key) in raw.get('ownership', {}))}
         can_refresh = bool(market_items or automatic_isins)
-        refresh_help = ('Select a fund with a linked ticker or ISIN in Filter to refresh tax data.'
+        refresh_help = ('Select a fund with a linked ticker or ISIN to refresh tax data.'
                         if not can_refresh else 'Demo prices and payouts are fixed.' if demo else 'Refresh prices, payouts and fund policies.')
         retry = refresh_slot.button(tr('Refresh'), icon=':material/refresh:',
             disabled=demo or not can_refresh, key='tax_refresh', help=tr(refresh_help))
         if allowance:
             st.session_state.pop('tax_allowance_reset', None)
         elif st.session_state.get('tax_allowance_reset'):
-            st.caption(tr('Allowance reset to €0 for this selection. Adjust it in Tax settings.'))
+            st.caption(tr('Allowance reset to €0 for this selection.'))
         unavailable = unavailable_accounts + unavailable_funds
         if unavailable:
             summary = ', '.join(unavailable[:2])
@@ -278,7 +317,7 @@ def render_taxes(directory, holdings, journal, funds=(), valued=None, *, demo=Fa
         if not items:
             if st.session_state.get('tax_edit_target'):
                 close_edit()
-            st.caption(tr('No funds selected · adjust Filter'))
+            summary_slot.caption(tr('Select an account and a fund to see estimates.'))
             return
         from portfolio_app.analytics.fundamentals import load_fee_overrides
         store, observation_revision = observation_snapshot(directory)
@@ -294,31 +333,37 @@ def render_taxes(directory, holdings, journal, funds=(), valued=None, *, demo=Fa
             cached, _ = _references(directory, year, {edited.isin}, demo=demo, retry=False, cached_only=True)
             references.update(cached)
         prepared, requested = [], set()
+        download = market_download_batch(refresh=retry)
+        markets = _market_evidence(directory, year, items)
         for item in items:
             manual = manual_by_id[item.instrument]
-            fetched = cached_input('tax_market:'+evidence_key(year, item.instrument), file_stamp(cache_path(directory, year, item.instrument)),
-                lambda: read_market(directory, year, item.instrument))
+            key = market_key(year, item.instrument, item.ticker)
+            fetched = markets[key]
             recorded = observation_market(item, observations, year, boundary)
             # A failed fetch must not hide valid observations already in history.
-            market = dict(recorded, **{k: v for k, v in fetched.items() if v is not None})
+            market = merge_market(recorded, fetched)
+            market.update(quote_sources.get(item.key, {}))
             market = distribution_evidence(item, market, policies, year=year, reference=references.get(item.isin),
                                            profile=profiles.get(item.isin or item.instrument))
             inputs, result, lots = result_for(item, year, manual, market, forecast=forecast,
                 override=raw.get('ownership', {}).get(evidence_key(year, item.key)), fingerprint=fingerprint)
             needs_market = inputs.start_price is None or inputs.end_price is None or inputs.distributions is None
+            needs_market |= any(fetched.get(field) is not None and manual.get(field) in (None, '')
+                                for field in ('start_price', 'end_price'))
             # Revalidate dated payout observations when no manual/policy evidence supplies them.
             mode = manual.get('distribution_mode', 'Automatic')
             needs_market |= (mode == 'Market history' or (mode == 'Distributing' and not manual.get('distributions'))
                              or (mode == 'Automatic' and (market.get('policy_assumed') or market.get('distribution_policy') != 'Accumulating')))
             if RULES[year].basis_rate <= 0 or (not lots and not item.holding.issues):
                 needs_market = False
-            if item.instrument not in requested and not demo and (needs_market or retry) and item.key in market_items:
-                requested.add(item.instrument)
-                if request_market(directory, year, item.instrument, item.ticker, force=retry, cached=fetched):
-                    jobs.add(('tax', year, item.instrument))
+            if key not in requested and not demo and (needs_market or retry) and item.key in market_items:
+                requested.add(key)
+                if request_market(directory, year, item.instrument, item.ticker, force=retry, cached=fetched,
+                                  download=download):
+                    jobs.add(key)
             prepared.append((item, manual, market, inputs, result, lots))
         gross, tax, count, total = combined([p[4] for p in prepared], Decimal(str(allowance)), church)
-        a, b, c = st.columns(3)
+        a, b, c = summary_slot.columns(3)
         a.metric(tr('Estimated tax') if count == total else tr('Partial tax subtotal'), money(tax.total) if count else '—',
             help=tr('Capital gains tax, solidarity surcharge and selected church tax, after the available allowance. No loss offsets.'))
         b.metric(tr('Vorabpauschale'), money(gross) if count else '—', help=tr('Fund amount before Teilfreistellung.'))
@@ -330,7 +375,7 @@ def render_taxes(directory, holdings, journal, funds=(), valued=None, *, demo=Fa
         bases = {inputs.basis for _, _, _, inputs, _, _ in prepared}
         basis = next(iter(bases)) if len(bases) == 1 else 'Mixed price bases'
         scope = format_message(' · {selected} of {total} fund holdings selected', selected=len(items), total=eligible_count) if len(items) < eligible_count else ''
-        st.caption(format_message('{mode} · {basis}{scope} · {count}/{total} calculated · receipt {day}',
+        summary_slot.caption(f'{year} · ' + format_message('{mode} · {basis}{scope} · {count}/{total} calculated · receipt {day}',
             mode=tr('Forecast' if forecast else 'Historical estimate'), basis=tr(basis), scope=scope,
             count=count, total=total, day=display_date(date.fromisoformat(RULES[year].receipt_date))))
         fund_rows, display_rows = _fund_rows(prepared, labels, forecast, church)
@@ -347,18 +392,21 @@ def render_taxes(directory, holdings, journal, funds=(), valued=None, *, demo=Fa
         list_key = f'tax_results_{st.session_state.get("tax_edit_generation", 0)}'
         render_list(display_rows, columns, title=tr('Fund tax estimates'), key=list_key, context=context,
                     on_open=review_holding, open_label=tr('Review inputs'))
-        with st.expander(tr('Calculation and sources')):
+        with st.container():
+            st.markdown('**' + tr('Calculation and sources') + '**')
+            include_sources = st.checkbox(tr('Include sources in CSV'), key='tax_export_sources')
             st.download_button(tr('Download fund estimates'),
-                data=lambda: pd.DataFrame(fund_rows, columns=[column.key for column in columns]).to_csv(index=False),
+                data=lambda: _fund_csv(fund_rows, columns, prepared, forecast, include_sources),
                 file_name=f'fund-tax-estimates-{year}.csv', mime='text/csv', on_click='ignore')
-            _component_table(tax, RULES[year].basis_rate, count, total)
-            if references:
-                st.markdown(format_message('[ESMA FIRDS]({url}) · payout policy derived from ETF classification codes', url=firds.REGISTER))
-                if any(ref.failed_on for ref in references.values()):
-                    st.caption(tr('Policy refresh failed · using available evidence'))
-            st.caption(tr('Current-year forecasts keep holdings and prices unchanged. Observed payouts plus any additional expected payouts are used. Market prices are estimates; no tax is posted.'))
+            _component_table(tax, RULES[year], count, total, include_sources)
+            st.caption(format_message('Basiszins {year} · **Source: Deutsche Bundesbank**', year=str(year)))
             st.markdown(format_message('[§18 InvStG]({law}) · [BMF guidance]({guidance}) · [Basiszins]({source})',
                 law=LAW, guidance=GUIDANCE, source=RULES[year].source))
+            if any(register_credit(manual, market) for _, manual, market, *_ in prepared):
+                st.markdown(format_message('[ESMA FIRDS]({url}) · payout policy derived from ETF classification codes', url=firds.REGISTER))
+            if any(isin in automatic_isins and ref.failed_on for isin, ref in references.items()):
+                st.caption(tr('Policy refresh failed · using available evidence'))
+            st.caption(tr('Current-year forecasts keep holdings and prices unchanged. Observed payouts plus any additional expected payouts are used. Market prices are estimates; no tax is posted.'))
             st.markdown(tr('[Teilfreistellung](https://www.gesetze-im-internet.de/invstg_2018/__20.html) · [Tax formula](https://www.gesetze-im-internet.de/estg/__32d.html) · [Solidarity surcharge](https://www.gesetze-im-internet.de/solzg_1995/__4.html)'))
         cache = st.session_state.get('parsed_inputs', {})
         for stale in [k for k in cache if k.startswith('tax_market:')][:-128]:

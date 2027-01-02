@@ -51,7 +51,7 @@ def market_target_summary(result, targets, allocation, bucket=''):
         ['Exposure', 'Category'], ascending=[False, True], ignore_index=True)
 
 
-def render_market_target_summary(result, allocation, data_dir, bucket, *, open_targets=None, controls=None, composition_table=None, open_composition=None, flat=False):
+def render_market_target_summary(result, allocation, data_dir, bucket, *, open_targets=None, controls=None, composition_table=None, open_composition=None, flat=False, combinations=None):
     """Return a saved-policy table, or explain why only current exposure is shown."""
     from contextlib import nullcontext
     import streamlit as st
@@ -81,7 +81,7 @@ def render_market_target_summary(result, allocation, data_dir, bucket, *, open_t
         st.badge('Equity-only targets', icon=':material/info:')
     else:
         try:
-            table = (market_target_hierarchy(result, targets, allocation, composition_table, bucket, flat=flat)
+            table = (market_target_hierarchy(result, targets, allocation, composition_table, bucket, flat=flat, combinations=combinations)
                      if composition_table is not None and 'row_id' in composition_table
                      else market_target_summary(result, targets, allocation, bucket))
         except DataError as exc:
@@ -94,7 +94,7 @@ def render_market_target_summary(result, allocation, data_dir, bucket, *, open_t
     return table
 
 
-def market_target_hierarchy(result, targets, allocation, composition, bucket='', *, flat=False):
+def market_target_hierarchy(result, targets, allocation, composition, bucket='', *, flat=False, combinations=None):
     """Apply saved category and explicit position targets in one selected scope."""
     import pandas as pd
     from portfolio_app.portfolio.strategic import bucket_paths
@@ -111,6 +111,9 @@ def market_target_hierarchy(result, targets, allocation, composition, bucket='',
             desired[ancestor] = desired.get(ancestor, 0.) + row[f'Desired exposure ({result.reporting_currency})']
             if row.Coverage != 'Known':
                 statuses[ancestor] = row.Coverage
+    # Saved member targets are keyed by leg, even when displayed as a strategy.
+    for first, members in (combinations or {}).items():
+        position_targets[first] = sum(position_targets.get(pid, float('nan')) for pid in members)
     table = composition.copy()
     # A selected leaf retains its shared policy target above expandable holdings.
     if not flat and bucket and not allocation.children(bucket) and bucket not in targets.members:

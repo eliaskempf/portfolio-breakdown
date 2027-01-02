@@ -55,24 +55,17 @@ def test_closed_new_holding_category_survives_browser_review(import_page):
     page.reload(); settle(page)
     upload(page, b'reference,date,type,asset,quantity,amount,currency\n'
         b'b,2024-01-01,buy,AUR,2,20,EUR\ns,2024-01-02,sell,AUR,2,30,EUR\n')
-    page.get_by_text('Asset types & categories', exact=True).click(); settle(page)
-    category = page.get_by_role('combobox', name='Category · AUR', exact=True)
-    playwright.expect(category).to_have_value('Unassigned')
-    # Finish the expander layout before focusing the selectbox. Keyboard
-    # selection avoids closing its portalled menu through ancestor scrolling.
-    settle_layout(page)
-    category.evaluate("el => el.scrollIntoView({block:'center', behavior:'instant'})")
-    category.focus()
-    playwright.expect(category).to_be_focused()
-    category.press('ArrowDown')
-    playwright.expect(category).to_have_attribute('aria-expanded', 'true')
-    category.press('End')
-    category.press('Enter'); settle(page)
-    playwright.expect(category).to_have_value('Invented category')
+    group = page.get_by_role('radiogroup', name='Category · AUR', exact=True)
+    initial = group.get_by_role('radio', name='Unassigned', exact=True)
+    category = group.get_by_role('radio', name='Invented category', exact=True)
+    playwright.expect(initial).to_be_checked()
+    initial.focus()
+    playwright.expect(initial).to_be_focused()
+    initial.press('ArrowRight'); settle(page)
+    playwright.expect(category).to_be_checked()
     page.get_by_role('button', name='Review against portfolio', exact=True).click(); settle(page)
     page.get_by_role('button', name='Edit selection', exact=True).click(); settle(page)
-    page.get_by_text('Asset types & categories', exact=True).click(); settle(page)
-    playwright.expect(category).to_have_value('Invented category')
+    playwright.expect(category).to_be_checked()
     page.get_by_role('button', name='Review against portfolio', exact=True).click(); settle(page)
     page.get_by_role('button', name='Apply import', exact=True).click(); settle(page)
     saved = read_snapshot(path).holdings.iloc[0]
@@ -478,8 +471,8 @@ def test_listing_popup_search_selection_dismissal_and_navigation(import_page, wi
     page, path = import_page
     page.set_viewport_size({'width': width, 'height': 1000})
     upload(page, b'reference,date,type,asset,quantity,amount,currency\nb,2024-01-02,buy,BTC,1,100,EUR\n')
-    holding = page.get_by_role('combobox', name='Holding · BTC', exact=True)
-    playwright.expect(holding).to_have_value('New position')
+    holding = page.get_by_role('radiogroup', name='Holding · BTC', exact=True)
+    playwright.expect(holding.get_by_role('radio', name='New position', exact=True)).to_be_checked()
     assert not page.get_by_role('combobox', name='Destination ·', exact=False).count()
     listing = listing_field(page, 'BTC')
     playwright.expect(listing).to_contain_text('BTC-EUR · Bitcoin')
@@ -533,6 +526,7 @@ def test_listing_popup_search_selection_dismissal_and_navigation(import_page, wi
     page.get_by_role('button', name='Review against portfolio', exact=True).click(); settle(page)
     dialog = page.get_by_role('dialog', name='Review against portfolio')
     playwright.expect(dialog.get_by_role('combobox', name='Holding · BTC', exact=True)).to_have_count(0)
+    playwright.expect(dialog.get_by_role('radiogroup', name='Holding · BTC', exact=True)).to_have_count(0)
     apply = dialog.get_by_role('button', name='Apply import', exact=True)
     playwright.expect(apply).to_be_visible()
     page.screenshot(path=str(path.parent.parent / 'synthetic-shared-review.png'))
@@ -587,41 +581,35 @@ def test_existing_portfolio_opens_transaction_import_directly(import_page):
     page.locator('input[type=file]').set_input_files({'name':'invented-transactions.csv', 'mimeType':'text/csv',
         'buffer': b'reference,date,type,asset,quantity,amount,currency\nb,2024-01-02,buy,BTC,1,100,EUR\n'})
     settle(page)
-    playwright.expect(page.get_by_role('combobox', name='Holding · BTC', exact=True)).to_have_value('Bitcoin · Invented wallet')
-    holding = page.get_by_role('combobox', name='Holding · BTC', exact=True)
-    playwright.expect(holding).to_have_attribute('inputmode', 'none')
-    holding.focus(); holding.press('Backspace'); holding.press_sequentially('Not an editable name')
-    playwright.expect(holding).to_have_value('Bitcoin · Invented wallet')
-    holding.press('Escape')
+    holding = page.get_by_role('radiogroup', name='Holding · BTC', exact=True)
+    wallet = holding.get_by_role('radio', name='Bitcoin · Invented wallet', exact=True)
+    new = holding.get_by_role('radio', name='New position', exact=True)
+    playwright.expect(wallet).to_be_checked()
+    wallet.focus(); wallet.press('Backspace'); wallet.press_sequentially('Not an editable name')
+    playwright.expect(wallet).to_be_checked()
     assert not page.get_by_test_id('stException').count()
     assert path.read_bytes() == before
 
     full_width = holding.bounding_box()['width']
-    holding.click()
-    page.get_by_role('option', name='New position', exact=True).click(); settle(page)
+    wallet.press('ArrowLeft'); settle(page)
+    playwright.expect(new).to_be_checked()
     name = page.get_by_role('textbox', name='Name · BTC', exact=True)
     playwright.expect(name).to_be_visible()
     assert holding.bounding_box()['width'] < full_width
     assert name.bounding_box()['x'] > holding.bounding_box()['x']
     assert abs(holding.bounding_box()['y'] - name.bounding_box()['y']) < 5
     name.fill('Invented separate holding'); name.press('Tab'); settle(page)
-    holding.click()
-    page.get_by_role('option', name='Bitcoin · Invented wallet', exact=True).click(); settle(page)
+    new.press('ArrowRight'); settle(page)
+    playwright.expect(wallet).to_be_checked()
     playwright.expect(name).to_have_count(0)
     assert holding.bounding_box()['width'] == full_width
-    holding.click()
-    page.get_by_role('option', name='New position', exact=True).click(); settle(page)
+    wallet.press('ArrowLeft'); settle(page)
     playwright.expect(name).to_have_value('Invented separate holding')
-    holding.click()
-    page.get_by_role('option', name='Bitcoin · Invented wallet', exact=True).click(); settle(page)
+    new.press('ArrowRight'); settle(page)
     assert path.read_bytes() == before
 
     playwright.expect(page.get_by_role('radio', name='Holdings snapshot', exact=True)).to_have_count(0)
-    holding = page.get_by_role('combobox', name='Holding · BTC', exact=True)
-    playwright.expect(holding).to_have_attribute('inputmode', 'none')
-    holding.focus(); holding.press('Backspace'); holding.press_sequentially('Not an editable name')
-    playwright.expect(holding).to_have_value('Bitcoin · Invented wallet')
-    holding.press('Escape')
+    playwright.expect(wallet).to_be_checked()
     assert path.read_bytes() == before
     page.get_by_role('button', name='Discard', exact=True).click(); settle(page)
     page.get_by_role('radio', name='Holdings snapshot', exact=True).click(); settle(page)
@@ -660,6 +648,7 @@ def test_partial_fills_share_one_optional_group_and_apply_together(import_page):
     playwright.expect(dialog.get_by_text('Possible duplicate.', exact=False)).to_have_count(1)
     playwright.expect(dialog.get_by_role('combobox', name='Resolve match', exact=False)).to_have_count(0)
     playwright.expect(dialog.get_by_role('combobox', name='Holding · AUR', exact=True)).to_have_count(0)
+    playwright.expect(dialog.get_by_role('radiogroup', name='Holding · AUR', exact=True)).to_have_count(0)
     playwright.expect(apply).to_be_enabled()
     page.screenshot(path=str(path.parent.parent / 'synthetic-partial-fills-review.png'))
     assert not path.exists()
@@ -707,3 +696,155 @@ def test_two_cost_metrics_for_new_and_existing_holdings(import_page):
     journal, _ = load_journal(path.parent)
     assert len(journal.transaction_imports) == 5
     assert not page.get_by_test_id('stException').count()
+
+
+def test_backfill_replaces_confirmed_close_once(import_page):
+    from portfolio_app.portfolio.positions import save_position
+    page, path = import_page
+    save_position(path, dict(name='Invented stock', ticker='AUR', shares='10', instrument_type='equity',
+                             holdings_confirmed_on='2024-01-02', account='Invented depot'), expected_revision=None)
+    original, revision = load_journal(path.parent)
+    saved, = original.securities[0].records
+    open_existing_import(page)
+    page.locator('input[type=file]').set_input_files({
+        'name':'invented-transactions.csv', 'mimeType':'text/csv',
+        'buffer': b'reference,date,type,asset,quantity,amount,currency,fee\nb,2024-01-02,buy,AUR,10,80,EUR,0\n'})
+    settle(page)
+    consent = page.get_by_text(re.compile('Replace the opening for .*2024-01-02'))
+    playwright.expect(consent).to_be_visible()
+    assert load_journal(path.parent)[1] == revision
+    page.streamlit_reruns.click(page, consent)
+    page.streamlit_reruns.click(page, page.get_by_role('button', name='Review against portfolio', exact=True))
+    playwright.expect(page.get_by_text('Saved opening excluded from reconstructed history.')).to_be_visible()
+    assert load_journal(path.parent)[1] == revision
+    page.streamlit_reruns.click(page, page.get_by_role('button', name='Apply import', exact=True))
+    journal, _ = load_journal(path.parent)
+    book, = journal.securities
+    assert saved in book.records and saved.id not in book.active_ids
+    assert replay_securities(journal.securities).positions[book.position_id].quantity == 10
+    assert not page.get_by_test_id('stException').count()
+
+@pytest.mark.parametrize('extended,width', [(False, 390), (True, 1440), (True, 390)])
+def test_namesake_destinations_keep_the_requested_price_listing(import_page, extended, width):
+    page, path = import_page
+    path.parent.mkdir(exist_ok=True)
+    symbols = ['XYZ', 'ABC', 'DEF', 'GHI', 'JKL'] if extended else ['XYZ', 'ABC']
+    path.write_text('position_key,id,name,ticker,instrument_type,shares,account,quantity_unit,manual_price,manual_price_currency,manual_price_date\n'
+                    + ''.join(f'row-{ticker},stock-{ticker},Fund,{ticker},equity,1,Desk,units,10,EUR,2024-01-01\n'
+                              for ticker in symbols))
+    before = path.read_bytes()
+    open_existing_import(page)
+    page.set_viewport_size({'width': width, 'height': 1000})
+    page.locator('input[type=file]').set_input_files({'name':'invented.csv', 'mimeType':'text/csv',
+        'buffer':b'reference,date,type,asset,quantity,amount,currency\nb,2024-01-02,buy,Fund,1,10,EUR\n'})
+    settle(page)
+    playwright.expect(page.get_by_text('Multiple holdings match', exact=True)).to_be_visible()
+    if extended:
+        choice = page.get_by_role('combobox', name='Holding · Fund', exact=True)
+        for ticker in ['XYZ', 'ABC']:
+            choice.click()
+            choice.fill(ticker)
+            playwright.expect(page.get_by_role('option', name=f'Fund · Desk · {ticker}', exact=True)).to_be_visible()
+            choice.press('ArrowDown'); choice.press('Enter'); settle(page)
+            playwright.expect(choice).to_have_value(f'Fund · Desk · {ticker}')
+            playwright.expect(listing_field(page, 'Fund')).to_contain_text(ticker)
+    else:
+        choices = page.get_by_role('radiogroup', name='Holding · Fund', exact=True)
+        first = choices.get_by_role('radio', name='Fund · Desk · XYZ', exact=True)
+        first.focus(); first.press('Space'); settle(page)
+        playwright.expect(first).to_be_checked()
+        playwright.expect(listing_field(page, 'Fund')).to_contain_text('XYZ')
+        first.press('ArrowRight'); settle(page)
+        playwright.expect(choices.get_by_role('radio', name='Fund · Desk · ABC', exact=True)).to_be_checked()
+        playwright.expect(listing_field(page, 'Fund')).to_contain_text('ABC')
+    assert path.read_bytes() == before
+    assert not page.get_by_test_id('stException').count()
+
+def _disputed_listing_review():
+    from pathlib import Path
+    from dataclasses import replace
+    from types import SimpleNamespace
+    from unittest.mock import patch
+    import streamlit as st
+    from portfolio_app.interface.shared import listing_picker
+    from portfolio_app.interface.shared.presentation import apply_style
+    from portfolio_app.interface.views.ingestion import transaction_mapping_ui as mapping_ui
+    from portfolio_app.ingestion.transaction_csv import read_csv
+    from portfolio_app.ledger.account_journal import Journal
+    from portfolio_app.localization import PresentationPreferences
+    from portfolio_app.market.acquisition import Failure, Unavailable
+    from portfolio_app.market.instruments import Instrument, InstrumentSearch
+    from portfolio_app.portfolio.positions import read_snapshot
+
+    root = Path(__file__).parent
+    st.set_page_config(layout='wide')
+    st.session_state.app_presentation = PresentationPreferences(language=(root / 'language').read_text())
+    apply_style()
+
+    class SyntheticDirectory:
+        def __init__(self, _): self.last_error = ''
+        def search(self, query):
+            if not (root / 'refreshed').exists():
+                return [Instrument('SYN', 'Synthetic', 'Venue', 'ETF', 'DE0005933931')]
+            rows = [dict(symbol='SYN', quoteType='ETF', currency=unit) for unit in ('GBP', 'GBp')]
+            with patch('yfinance.Search', return_value=SimpleNamespace(quotes=rows)):
+                return InstrumentSearch(root / 'refreshed-directory').search(query)
+        def details(self, item):
+            if not (root / 'confirmed').exists():
+                raise Unavailable(Failure.CONFLICT)
+            return replace(item, currency='EUR')
+
+    listing_picker.InstrumentSearch = mapping_ui.InstrumentSearch = SyntheticDirectory
+    if st.button('Refresh synthetic directory'):
+        (root / 'refreshed').touch()
+        st.session_state['import_tx_listing_cache'].clear()
+    rows = read_csv('reference,date,type,asset,quantity,amount,currency\nabc,2024-01-02,buy,SYN,1,100,EUR\n')
+    mapping, additions, _ = mapping_ui.render_mapping(root, read_snapshot(root / 'holdings.csv'), Journal(),
+                                                      rows, 'synthetic-import')
+    selected = additions[0]['ticker'] if mapping and additions else 'blocked'
+    st.text('Mapping ' + (selected or 'cleared'))
+
+
+@pytest.mark.parametrize('language,width', [('en', 1366), ('de', 390)])
+def test_disputed_listing_callback_prevents_draft_application(tmp_path, language, width):
+    from browser_support import open_app
+    from portfolio_app.localization import catalog
+    from synthetic_view import synthetic_view
+
+    tr = catalog(language).gettext
+    (tmp_path / 'language').write_text(language)
+    with synthetic_view(tmp_path, _disputed_listing_review) as url, browser_session() as runner:
+        browser = runner.chromium.launch(executable_path=os.environ.get('PORTFOLIO_TEST_CHROMIUM'),
+            args=['--no-sandbox', '--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1'])
+        page = browser.new_page(viewport={'width': width, 'height': 950})
+        page.route('**/*', lambda route: route.continue_() if route.request.url.startswith(url + '/') else route.abort())
+        open_app(page, url)
+        listing = listing_field(page, 'SYN')
+        playwright.expect(page.get_by_text('Mapping SYN', exact=True)).to_be_visible()
+        page.streamlit_reruns.click(page, listing)
+        query = page.get_by_role('searchbox', name=tr('Search listings'), exact=True)
+        playwright.expect(query).to_be_focused()
+        select = page.get_by_role('button', name=re.compile('^' + re.escape(tr('Select')) + ' SYN'))
+        query.press('ArrowDown')
+        playwright.expect(select).to_be_focused()
+        select.press('Enter')
+        playwright.expect(page.get_by_text('Mapping blocked', exact=True)).to_be_visible()
+        error = tr('The listing details conflict. Check the identifier, currency and instrument type.')
+        playwright.expect(page.get_by_text(error, exact=True)).to_be_visible()
+        page.streamlit_reruns.wait()
+        query.press('Escape')
+        page.streamlit_reruns.wait()
+        playwright.expect(query).not_to_be_visible()
+        playwright.expect(page.get_by_text('Mapping blocked', exact=True)).to_be_visible()
+        page.streamlit_reruns.click(page, listing)
+        playwright.expect(query).to_be_focused()
+        playwright.expect(select).to_be_visible()
+        (tmp_path / 'confirmed').touch()
+        select.click()
+        playwright.expect(query).not_to_be_visible()
+        playwright.expect(page.get_by_text('Mapping SYN', exact=True)).to_be_visible()
+        page.get_by_role('button', name='Refresh synthetic directory').click()
+        playwright.expect(page.get_by_text('Mapping blocked', exact=True)).to_be_visible()
+        assert not page.locator('[data-testid=stException]').count()
+        assert not (tmp_path / 'holdings.csv').exists()
+        browser.close()

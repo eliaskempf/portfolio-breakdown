@@ -122,7 +122,7 @@ def receipt_holdings(rows, mapping, proposed):
 
 def prepare_import(journal, holdings, rows, mapping, *, cash_accounts=None, selected_ids=(),
                    starts_at_zero=False, allow_incomplete=False, correction_ids=(), keep_ids=(), reconsider_ids=(), accept_duplicates=False,
-                   target='EUR', historical=None, aggregate_accounts=(), excluded_ids=(), order_overrides=None, include_activity=False, deferred_ids=()):
+                   target='EUR', historical=None, aggregate_accounts=(), excluded_ids=(), order_overrides=None, include_activity=False, deferred_ids=(), replace_openings=()):
     """Retain every row; only selected, explicitly interpretable rows become active.
 
     A correction replaces the whole economic event. Existing history outside the
@@ -379,12 +379,32 @@ def prepare_import(journal, holdings, rows, mapping, *, cash_accounts=None, sele
                         deferred_openings.add(pos)
                     else:
                         deferred_first[pos] = min(row.date, deferred_first.get(pos, row.date))
-    all_events = [(b, e) for b in books.values() for e in selected_events(b)]
+    from portfolio_app.ledger.security_history import CONFIRMED_SOURCES
+    movements = {}
+    for owner in books.values():
+        for event in selected_events(owner):
+            if event.kind not in ('opening', 'checkpoint'):
+                for identity in affected_positions(owner, event):
+                    movements.setdefault(identity, []).append(event)
     for pos in touched:
         book = books[pos]
-        relevant = [e for b, e in all_events if pos in affected_positions(b, e) and e.kind not in ('opening', 'checkpoint')]
+        relevant = movements.get(pos, ())
         earliest = min((e.date for e in relevant), default=None)
         openings = [e for e in selected_events(book) if e.kind in ('opening', 'checkpoint')]
+        # A reviewed backfill replaces the closing inventory it explains. If the
+        # overlapping rows were deferred or excluded, keep the saved boundary.
+        for saved in tuple(openings):
+            if saved.source not in CONFIRMED_SOURCES or saved.id not in accepted:
+                continue
+            supplied = any(e.kind == 'opening' and e.id in applied_ids for e in openings)
+            if not supplied and not any(e.id in applied_ids and e.date <= saved.date for e in relevant):
+                continue
+            if saved.id not in replace_openings:
+                raise DataError('Review replacement of the saved opening or exclude overlapping transactions.')
+            openings.remove(saved)
+            book = replace(book, active_ids=tuple(i for i in book.active_ids if i != saved.id))
+            books[pos] = book
+            warnings.append('Saved opening excluded from reconstructed history.')
         if not relevant:
             continue
         if not openings:

@@ -3,7 +3,28 @@ from portfolio_app.interface.shared.language import format_message, tr
 import streamlit as st
 
 from portfolio_app.derivatives.futures_chart_reference import REFERENCES, reference_for
+from portfolio_app.interface.shared.quote_sources import describe_source
+from portfolio_app.interface.shared.visible_choices import choose
 from portfolio_app.interface.views.history.market_history_ui import render_market_history
+from portfolio_app.market.conversion import ConvertedSource
+
+
+def _price_notes(result, ticker):
+    if not result.prices:
+        return [ticker]
+    source = result.source
+    converted = isinstance(source, ConvertedSource)
+    notes = [format_message('Source: {source} · {ticker} · {currency}',
+             source=describe_source(source) if converted else source.origin,
+             ticker=ticker, currency=result.currency) if source else ticker]
+    stamp = source.retrieved if source else result.fetched_at
+    if not converted and stamp:
+        notes.append(format_message('History last retrieved: {fetched_at}', fetched_at=stamp))
+        if source and source.fallback:
+            notes.append(tr('Backup source'))
+    if result.note and result.status in {'fresh', 'cached'}:
+        notes.extend(tr(line) for line in result.note.splitlines())
+    return notes
 
 
 def render_futures_chart(directory, contracts, *, key):
@@ -19,53 +40,55 @@ def _render_futures_chart(directory, contracts, key):
     selected = st.session_state.get(key+'selected_market', choices[0])
     if selected not in unique:
         selected = choices[0]
-    # Widget state is available before rendering, including on a selection change.
-    selected = st.session_state.get(key+'market', selected)
-    if selected not in unique:
-        selected = choices[0]
-    contract = unique[selected]
-    reference = reference_for(contract)
+    if len(choices) > 1:
+        markets = {item: f'{item[1]} · {item[2]} · {item[3]} return' for item in choices}
+        selected = choose(tr('Contract market'), markets, key+'market', required=False, initial=selected)
+        if selected is None:
+            return
+        st.session_state[key+'selected_market'] = selected
+
+    reference = reference_for(unique[selected])
     verified = reference is not None
-    choice_key = key+'reference_'+':'.join(selected)
-    saved_key = key+'selected_reference_'+':'.join(selected)
-    chosen = st.session_state.get(choice_key, st.session_state.get(saved_key))
     if not verified:
-        reference = REFERENCES.get(chosen)
-    def change_reference():
-        st.rerun(key+'reference_chart')
+        saved_key = key+'selected_reference_'+':'.join(selected)
+        options = {'': tr('Choose a reference')}
+        options.update({symbol: f'{item.name} · {symbol} · {item.currency} · {item.convention}'
+                        for symbol, item in REFERENCES.items()})
+        symbol = choose(tr('Chart reference'), options, key+'reference_'+':'.join(selected),
+                        required=False, initial=st.session_state.get(saved_key) or '')
+        if symbol is None:
+            return
+        st.session_state[saved_key] = symbol
+        reference = REFERENCES.get(symbol)
+        if not reference:
+            return
+
+    if not reference.index_points:
+        ticker = reference.ticker
+        def etf_details(result):
+            units = result.currency if result.prices else reference.currency
+            label = f'{reference.name} · {ticker} · {units}'
+            label += ' · ' + (tr('ETF proxy') if verified else tr('Unverified comparison'))
+            notes = _price_notes(result, ticker)
+            notes.append(tr('Fund expenses, trading hours and tracking differences can cause returns to differ '
+                            'from the index. This chart has no effect on settlements, strategy returns, risk or alerts.'))
+            st.caption(label, help='\n\n'.join(notes))
+
+        render_market_history(ticker, directory, key=key+ticker+'_', compact=True,
+            expected_currency=reference.currency, render_details=etf_details)
+        return
+
+    subtitle = f'{reference.name} · {reference.convention} · {reference.currency}'
+    if not verified:
+        subtitle += ' · ' + tr('Unverified comparison')
 
     def chart_details(result):
-        with st.expander(tr('Chart details'), expanded=reference is None):
-            if len(choices) > 1:
-                market = st.selectbox(tr('Contract market'), choices, index=choices.index(selected),
-                    format_func=lambda item: f'{item[1]} · {item[2]} · {item[3]} return', key=key+'market', on_change=change_reference if reference else None)
-                st.session_state[key+'selected_market'] = market
-            if not verified:
-                options = [None, *REFERENCES]
-                symbol = st.selectbox(tr('Chart reference'), options,
-                    index=options.index(chosen) if chosen in options else 0,
-                    format_func=lambda symbol: ('Choose a reference' if symbol is None else
-                        f'{REFERENCES[symbol].name} · {REFERENCES[symbol].currency} · {REFERENCES[symbol].convention}'),
-                    key=choice_key, on_change=change_reference if reference else None)
-                st.session_state[saved_key] = symbol
-                st.caption(tr('User-selected comparison; its match to this contract’s underlying is unverified.'))
-            if reference:
-                st.caption(format_message('Source: {source} · {ticker} · {currency}',
-                    source=reference.source, ticker=reference.ticker, currency=reference.currency))
-                st.caption(tr('Native index points, not futures prices or personal returns. '
+        notes = _price_notes(result, reference.ticker)
+        notes.append(tr('Native index points, not futures prices or personal returns. '
                     'Contract quantities, futures basis, rolls, fees and recorded taxes are excluded. '
                     'Changing portfolio currency does not convert index levels into cash prices.'))
-            if result:
-                if result.fetched_at:
-                    st.caption(format_message('History last retrieved: {fetched_at}', fetched_at=result.fetched_at))
-                if result.note and result.status in {'fresh', 'cached'}:
-                    st.caption(result.note)
+        st.caption(subtitle, help='\n\n'.join(notes))
 
-    if reference:
-        subtitle = f'{reference.name} · {reference.convention} · {reference.currency}'
-        st.caption(subtitle + ('' if verified else ' · Comparison'))
-        render_market_history(reference.ticker, directory, key=key+reference.ticker+'_',
-            index_points=True, expected_currency=reference.currency, compact=True, render_details=chart_details)
-    else:
-        st.caption(tr('Choose a market reference to display a chart.'))
-        chart_details(None)
+    render_market_history(reference.ticker, directory, key=key+reference.ticker+'_',
+        index_points=True, expected_currency=reference.currency, compact=True,
+        render_details=chart_details)

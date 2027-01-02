@@ -8,6 +8,7 @@ import streamlit as st
 from portfolio_app.portfolio.physical_assets import METALS
 from portfolio_app.funds.etf import validate_fund_listings
 from portfolio_app.portfolio.holdings import DataError
+from portfolio_app.portfolio.listing_identity import compatible_type
 from portfolio_app.ingestion.import_readers import (
     detect_text_format,
     excel_sheets,
@@ -22,6 +23,8 @@ from portfolio_app.ingestion.imports import (
     save_import,
 )
 from portfolio_app.market.instruments import InstrumentSearch, catalog_search, normalized_query, preferred_listing, valid_isin
+from portfolio_app.market.acquisition import Failure, Unavailable
+from portfolio_app.interface.shared.visible_choices import choose
 from portfolio_app.interface.shared.currency_display import reporting_currency
 from portfolio_app.interface.shared.view_state import persistent_editor
 from portfolio_app.interface.shared.import_state import import_files, review_control
@@ -126,7 +129,9 @@ def render_import(path, snapshot, funds, *, demo=False):
     uploads = import_files()
     if not uploads:
         return
+    from portfolio_app.workspace.storage import revision
     st.session_state.setdefault('import_revision', snapshot.revision)
+    st.session_state.setdefault('import_snapshot_journal', revision(path.parent / 'account-journal.json'))
     drafts = []
     failed = False
     awaiting_units = False
@@ -165,7 +170,10 @@ def render_import(path, snapshot, funds, *, demo=False):
                 with st.expander(tr('Optional identifiers, snapshot prices and buy-ins')):
                     mapping.update(_mapping_controls([field for field in FIELD_LABELS if field not in {'name', 'shares', 'account'}],
                                                      table, suggestions, prefix))
-                defaults = {}
+                from datetime import date
+                confirmed = review_control(st.date_input, tr('Holding as of'), value=None, max_value=date.today(),
+                                           key=prefix+'confirmed', help=tr('Leave blank for undated holdings without performance history.'))
+                defaults = {'holdings_confirmed_on': confirmed.isoformat() if confirmed else ''}
                 with st.expander(tr('Optional values for blank cells')):
                     st.caption(tr('These values apply to this file only. Leave unknown information blank.'))
                     for field, label in [('account', 'Account / depot for this file'), ('price_currency', 'Snapshot currency'),
@@ -206,7 +214,7 @@ def render_import(path, snapshot, funds, *, demo=False):
             for warning in draft.warnings:
                 st.warning(warning)
     if not draft.positions.empty:
-        st.dataframe(draft.positions[['name', 'shares', 'account', 'isin', 'wkn', 'ticker', 'manual_price',
+        st.dataframe(draft.positions[['name', 'shares', 'holdings_confirmed_on', 'account', 'isin', 'wkn', 'ticker', 'manual_price',
                                      'manual_price_currency', 'manual_price_date', 'acquisition_price', 'acquisition_currency']],
                      hide_index=True, width='stretch')
         priced = draft.positions.manual_price.ne('').sum()
@@ -221,6 +229,7 @@ def render_import(path, snapshot, funds, *, demo=False):
     if submit:
         try:
             save_import(path, draft, expected_revision=st.session_state['import_revision'],
+                        expected_journal_revision=st.session_state['import_snapshot_journal'],
                         validate=lambda frame: validate_fund_listings(frame, funds))
         except (DataError, OSError) as exc:
             st.error(str(exc))
@@ -270,23 +279,43 @@ def render_listing_link(path, snapshot, funds, *, demo=False):
         st.info(tr('Import or add positions first.'))
         return
     instruments = snapshot.holdings.drop_duplicates('id').set_index('id')
-    asset_id = st.selectbox(tr('Instrument to link'), list(instruments.index), help=tr('Choose the saved instrument whose live-price listing should be configured.'),
-                            format_func=lambda value: str(instruments.loc[value, 'name']), key='import_link_asset')
+    scope = (path.resolve(), snapshot.revision, demo)
+    if st.session_state.get('import_link_scope') != scope:
+        for key in list(st.session_state):
+            if key.startswith('import_link_'):
+                del st.session_state[key]
+        st.session_state['import_link_scope'] = scope
+    labels = {item.Index: ' · '.join(filter(None, (item.name, item.ticker, item.isin)))
+              for item in instruments.itertuples()}
+    asset_id = choose(tr('Instrument to link'), labels, 'import_link_asset', keep_current=True,
+                      required=len(labels) == 1, help=tr('Choose the saved instrument whose live-price listing should be configured.'))
+    if asset_id is None:
+        return
     row = instruments.loc[asset_id]
     if metal := METALS.get(row.get('price_source')):
         st.info(format_message('This holding uses the {name} spot price. Change its valuation method in Edit position.',
             name=metal.name.lower()))
         return
     prefix = f'import_link_{asset_id}_{snapshot.revision}_'
+    accounts = snapshot.holdings.loc[snapshot.holdings.id.eq(asset_id)]
     st.caption(tr('Listing changes apply to all accounts for this instrument. Quantities, costs and allocation assignments stay saved.'))
     query = st.text_input(tr('Search by ISIN, WKN, ticker or name'), help=tr('Search public instrument metadata; verify identity and exchange before saving.'), value=row['isin'] or row.get('wkn', '') or row['name'], key=prefix + 'query')
     def clear_review():
         st.session_state[prefix + 'confirm'] = False
         st.session_state[prefix + 'live'] = False
 
+    if st.session_state.pop(prefix + 'conflict', False):
+        clear_review()
+        st.warning(tr('The listing details conflict. Check the identifier, currency and instrument type.'))
     if st.button(tr('Search listings'), help=tr('Find candidate quote listings for this instrument.'), key=prefix + 'search'):
         try:
-            results = catalog_search(query) if demo else InstrumentSearch(path.parent / '.cache' / 'yahoo').search(query)
+            if demo:
+                results = catalog_search(query)
+            else:
+                directory = InstrumentSearch(path.parent / '.cache' / 'yahoo')
+                results = directory.search(query)
+                if directory.last_error:
+                    st.warning(tr(directory.last_error))
         except Exception:  # noqa: BLE001 -- optional external provider; offline fallback remains usable
             results = catalog_search(query)
             st.warning(tr('Live search is unavailable. Showing matching local catalog entries.'))
@@ -295,7 +324,7 @@ def render_listing_link(path, snapshot, funds, *, demo=False):
         # A fresh search may reorder candidates. Never carry a selection or
         # authorization to replace manual prices over from the previous search.
         occupied = set(instruments.loc[instruments.index != asset_id, 'ticker'])
-        eligible = [item for item in results if item.ticker not in occupied]
+        eligible = [item for item in results if item.ticker not in occupied and compatible_type(accounts, item)]
         isin = valid_isin(row['isin'])
         explicit = normalized_query(query).upper()
         typed_ticker = explicit if any(item.ticker == explicit for item in results) else ''
@@ -307,26 +336,40 @@ def render_listing_link(path, snapshot, funds, *, demo=False):
         if eligible and len({item.kind for item in eligible}) == 1:
             suggestion = preferred_listing(eligible, query=query, held_tickers=[row['ticker']], currency=reporting_currency())
         st.session_state[prefix + 'listing'] = results.index(suggestion) if suggestion else None
+        st.session_state.pop(prefix + 'listing_filter', None)
         clear_review()
     results = st.session_state.get(prefix + 'results', [])
     if not results or st.session_state.get(prefix + 'searched') != normalized_query(query):
         st.caption(tr('Search for a price source. You can also keep the holding without a live quote.'))
         return
-    index = st.selectbox(tr('Price listing'), range(len(results)), help=tr('The app uses this quote to value the holding.'), index=None,
-                         format_func=lambda value: results[value].label, key=prefix + 'listing', on_change=clear_review)
+    labels = {index: item.label for index, item in enumerate(results)}
+    index = choose(tr('Price listing'), labels, prefix + 'listing', required=False, keep_current=True,
+                   help=tr('The app uses this quote to value the holding.'), on_change=clear_review)
     if index is None:
         return
     listing = results[index]
     st.write(format_message('ISIN: {value} · Currency: {value_next}',
-        value=listing.isin or 'not yet verified', value_next=listing.currency or 'not supplied'))
+        value=listing.isin or tr('not yet verified'), value_next=listing.currency or tr('not supplied')))
+    if not compatible_type(accounts, listing):
+        st.warning(tr('The listing conflicts with the saved instrument type. Check the type in Edit position.'))
+        return
+    if row['isin'] and listing.isin and row['isin'] != listing.isin:
+        st.warning(tr('The listing must have the same verified ISIN as the imported instrument.'))
+        return
     live = st.checkbox(tr('Switch to live prices and clear dated manual prices for this instrument'), help=tr('Remove manual-price overrides for this instrument so provider prices can be used.'), key=prefix + 'live')
     confirmed = st.checkbox(tr('I confirm this is the same instrument/share class and intended exchange listing'), help=tr('Confirm identity and listing; similar names alone are insufficient.'), key=prefix + 'confirm')
     if st.button(tr('Save listing'), help=tr('Save the verified ticker and selected pricing changes for this instrument.'), disabled=not confirmed, key=prefix + 'save'):
         try:
             if not demo:
                 listing = InstrumentSearch(path.parent / '.cache' / 'yahoo').details(listing)
+                if listing.isin and any(value and listing.isin != value for value in (valid_isin(query), row['isin'])):
+                    raise Unavailable(Failure.CONFLICT)
             link_listing(path, asset_id, listing, expected_revision=snapshot.revision, use_live_prices=live,
                          validate=lambda frame: validate_fund_listings(frame, funds))
+        except Unavailable:
+            st.session_state.pop(prefix + 'results', None)
+            st.session_state[prefix + 'conflict'] = True
+            st.rerun()
         except (DataError, OSError) as exc:
             st.error(str(exc))
         else:

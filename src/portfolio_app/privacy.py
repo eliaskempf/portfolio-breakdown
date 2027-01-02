@@ -33,6 +33,7 @@ DEMO_IMAGE_FILES = {'docs/assets/demo-overview.png',
                     'docs/user/assets/demo-targets.png',
                     'docs/user/assets/demo-contribution.png'}
 DOCS_FILES = {"mkdocs.yml", ".github/workflows/docs.yml", ".github/workflows/docs-pages.yml",
+              "docs/market-data.md", "docs/market-providers.md",
               "tools/docs_site.py", "tools/docs_preview.py", "tools/docs_candidate.py", "tools/docs_screenshots.py", "docs/documentation-maintenance.md"}
 PRIVATE_PARTS = {"data", "private", "imports", "exports", "reports", "screenshots", ".cache", ".backups", ".codex", ".agents", ".vscode", ".idea", ".streamlit", ".venv"}
 SECRET_PATTERNS = (

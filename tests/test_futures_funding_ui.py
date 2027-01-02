@@ -77,6 +77,31 @@ def test_default_setup_run_inspect_stale_save_and_no_portfolio_mutation(tmp_path
     assert not restarted.exception
 
 
+def test_funding_assumptions_follow_the_saved_run_after_a_conflicting_import(tmp_path):
+    from portfolio_app.market.contracts import Basis
+
+    sandbox = synthetic_funding_workspace(tmp_path)
+    frame = pd.read_csv(sandbox / 'funding-history.csv')
+    series = sandbox / 'proxy.json'
+    stamp = '2025-01-03T11:00:00+00:00'
+    source = dict(provider='alternate', origin='Synthetic feed', basis=Basis.ADJUSTED,
+                  retrieved=stamp, coverage=dict(currency='EUR'))
+    payload = dict(version=1, ticker='SYNTH', currency='EUR', prices=frame.eur_index.tolist(),
+                   dates=frame.date.tolist(), price_provenance=source)
+    series.write_text(json.dumps(payload))
+    app = enter_study(launch(sandbox))
+    by_label(app.text_input, 'History CSV, EUR return snapshot, or handoff directory').set_value(str(series)).run()
+    by_label(app.button, 'Run funding study').click().run(timeout=30)
+    assert any('Synthetic feed' in item.value and stamp in item.value for item in app.caption)
+    source.update(origin='Wrong unit', coverage=dict(currency='USD'))
+    series.write_text(json.dumps(payload))
+    app.run()
+    assert not app.exception and by_label(app.button, 'Run funding study').disabled
+    assert any('adjusted EUR' in item.value for item in app.info)
+    assert any('stale' in item.value for item in app.warning)
+    assert any('Synthetic feed' in item.value and stamp in item.value for item in app.caption)
+
+
 def test_changed_source_and_invalid_inputs_never_silently_reuse_results(tmp_path):
     sandbox = synthetic_funding_workspace(tmp_path)
     app = enter_study(launch(sandbox))

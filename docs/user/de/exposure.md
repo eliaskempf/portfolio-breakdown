@@ -6,6 +6,12 @@
 
 Ein Filter auf die Quellpositionen verändert den betrachteten Ausschnitt. Die Suche innerhalb der daraus berechneten Liste blendet Zeilen aus. Ihr Prozentwert bezieht sich weiterhin auf denselben Ausschnitt. Eine geografische Zuordnung zum Sitz eines Unternehmens beschreibt seinen Standort. Sie sagt allein nichts über die Herkunft seiner Umsätze aus.
 
+Nach der Länderzuordnung gruppiert die App die Länder anhand von
+[UN M49](https://unstats.un.org/unsd/methodology/m49/). Für die zwei- und
+dreistelligen Ländercodes verwendet sie [Debian iso-codes](https://salsa.debian.org/iso-codes-team/iso-codes).
+Die USA bilden eine eigene Gruppe. Taiwan erscheint unter Asien, die
+Antarktis bleibt geografisch ohne Zuordnung.
+
 ## Marktexposure und Netto Portfoliowert
 
 Bei Futures berücksichtigt das **Marktexposure** den Nominalwert mit Vorzeichen. Eine Short-Position kann einen negativen Beitrag liefern. Die Bezugsgröße einer Prozentangabe steht an der jeweiligen Spalte. Ein Anteil am **Netto Portfoliowert** kann bei Hebeleinsatz über 100 % liegen. Kontoguthaben fließt in den Netto Portfoliowert ein und hat ein Marktexposure von null.
@@ -16,13 +22,21 @@ Deckt eine veröffentlichte Bestandsliste nur einen Teil des ETF ab, bleibt der 
 
 ## Datenquellen {#sources}
 
-Unter den Daten und Einstellungen des Exposure-Bereichs lassen sich hinterlegte Fondsquellen prüfen und aktualisieren. Das Datum der Bestandsliste kann vom Kursdatum abweichen. Bei einer Näherung finden Sie die verwendete Quelle in den Details.
+Ändert sich eine Bestandsliste oder ein Ersatzkorb während des Abrufs oder nach der Vorschau, laden Sie den Fonds vor der Aktualisierung erneut. Liefert der Anbieter die ursprünglichen Daten erneut, kann die App eine zuvor beschädigte Datei reparieren. Vor dem Überschreiben einer geänderten CSV-Datei am selben Pfad sichert die App deren Inhalt unter `etfs/.backups/`.
+
+Öffnen Sie **Exposure → ETF-Quellen**. Unter **Aktualisieren** sehen Sie den Stichtag der Bestandsliste, den Abrufzeitpunkt, falls bekannt, und die Prüfung der aktuellen Quelle. Ältere Prüfungen ohne eindeutige Zuordnung können die Häufigkeit der Abrufe begrenzen. Sie bestätigen die aktuelle Liste nicht. Das Datum der Bestandsliste kann vom Kursdatum abweichen. Nach einem Fehler oder einer Unterbrechung kann die App die Prüfung nach fünf Minuten wiederholen.
+
+Unter **Einzelne ETFs** legen Sie fest, welche Fonds aufgeschlüsselt werden. Bei einer langen Liste können Sie nach Namen oder ISIN suchen. Die Auswahl der übrigen Fonds bleibt erhalten. Bei einem mehrdeutigen Ticker benötigen Sie eine eindeutige Kennung der Anteilsklasse. Das Ausblenden eines Fonds reicht dafür nicht aus.
+
+Unter **Gespeicherte Aufteilungen** finden Sie die Quelle und den erfassten Anteil auch dann, wenn der Kurs fehlt. Unter **ETF breakdown einrichten** können Sie eine offizielle Produktseite oder eine CSV-Datei für die ausgewählte Position und Anteilsklasse prüfen. Nach einem Wechsel des Portfolios, der Position oder der Eingaben ist eine neue Vorschau erforderlich. Eine manuelle Bestandsliste deaktiviert die automatische Aktualisierung und blendet die bisherigen Meldungen des Anbieters aus. Sie können später wieder eine geprüfte offizielle Quelle speichern.
+
+Bei einem bekannten synthetischen Fonds verwenden Sie die offizielle Produktseite. Die Wertpapiere im Ersatzkorb dürfen nicht als physische Fondsaufteilung übernommen werden.
 
 ## Anleihe- und Tagesgeld-ETFs {#bonds}
 
 Die Fondsübersicht kann Anleihen nach Emittent, Land, Nennwährung, Fälligkeit und Bonität zusammenfassen. Die Fälligkeitsgruppen beziehen sich auf den Stichtag der Bestandsliste. Eine veröffentlichte Ratingverteilung des Gesamtfonds lässt sich unabhängig von den Einzelanleihen ansehen. Prüfen Sie bei Duration und Rendite den jeweils angegebenen Datenstand.
 
-Fehlt eine vollständige Bestandsliste, behalten bekannte Anleihen ihren veröffentlichten Anteil am Gesamtfonds. Der verbleibende Anteil wird gesondert ausgewiesen. Beim synthetisch replizierenden Tagesgeld-ETF XEON verwendet die App für das wirtschaftliche Exposure den EUR-Tagesgeldzins. Den Sicherheitenkorb können Sie getrennt einsehen.
+Fehlt eine vollständige Bestandsliste, behalten bekannte Anleihen ihren veröffentlichten Anteil am Gesamtfonds. Der verbleibende Anteil wird gesondert ausgewiesen. Beim synthetisch replizierenden Tagesgeld-ETF XEON verwendet die App für das wirtschaftliche Exposure den EUR-Tagesgeldzins. Unter **Ersatzkorb** sehen Sie getrennt davon die vom Fonds gehaltenen Wertpapiere.
 
 ## Zusammengefasste Unternehmen prüfen {#merges}
 

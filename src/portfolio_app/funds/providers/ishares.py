@@ -9,13 +9,14 @@ from datetime import date, datetime
 from decimal import Decimal, InvalidOperation
 from hashlib import sha256
 import re
-import json
 import xml.etree.ElementTree as ET
 
 import pandas as pd
 
 from portfolio_app.funds.etf import validate_constituents
+from portfolio_app.market.provider_json import decode_json
 from portfolio_app.portfolio.holdings import DataError
+from portfolio_app.funds.providers.provider_data import LISTING_NOTE, combine_listings
 
 NS = 'urn:schemas-microsoft-com:office:spreadsheet'
 CASH_CLASSES = {'Money Market', 'Cash', 'Cash Collateral and Margins', 'FX'}
@@ -181,7 +182,10 @@ def _normalize_rows(parsed, as_of, tolerance, *, partial_bonds=False):
              'Cash, money-market holdings, collateral and FX form a net liquidity pool. Futures notional exposure is not allocated to companies. '
              'Reviewed nested equity funds remain unresolved fund exposure. Other source local tickers have no '
              'verified exchange; published ISINs are preserved. Issuer tickers are provider identifiers, not price listings.')
-    return as_of, validate_constituents(pd.DataFrame(records)), notes
+    securities = combine_listings(records)
+    if len(securities) < len(records):
+        notes += LISTING_NOTE
+    return as_of, validate_constituents(pd.DataFrame(securities)), notes
 
 
 def holdings_url(product_id: str, *, site='uk', locale='en_GB') -> str:
@@ -194,7 +198,7 @@ def parse_holdings_json(content: bytes, *, allow_partial_bonds: bool = False) ->
     """Validate named arrays; the reviewed bond source may retain partial weights."""
     from portfolio_app.market.instruments import valid_isin
     try:
-        doc = json.loads(content)
+        doc = decode_json(content)
         node = doc['componentsByNameMap']['holdings']['containersByNameMap']['all']
         points = {k: v.get('value') for k, v in node['dataPointsByNameMap'].items()}
         mapping = {'ticker': 'Issuer Ticker', 'issueName': 'Name', 'sectorName': 'Sector',

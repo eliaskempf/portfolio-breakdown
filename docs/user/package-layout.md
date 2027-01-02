@@ -141,7 +141,8 @@ same directory. Filenames and function/class names are retained. An adapter mean
 the old executable path is intentionally retained, while code lives at the listed
 destination. Unchanged root modules are included so every original module is
 accounted for. New feature modules should follow the ownership rules above rather
-than extend this historical map.
+than extend this historical map. Retired entries record the last location of a
+module that has since been removed. Neither path should exist.
 
 | Old module | Canonical implementation | Old path retained |
 | --- | --- | --- |
@@ -336,7 +337,7 @@ than extend this historical map.
 | `monitoring_service.py` | `monitoring/monitoring_service.py` | No |
 | `monitoring_store.py` | `monitoring/monitoring_store.py` | No |
 | `monitoring_ui.py` | `interface/views/monitoring/monitoring_ui.py` | No |
-| `msci_history.py` | `market/msci_history.py` | No |
+| `msci_history.py` | `market/msci_history.py` | Retired |
 | `notification_model.py` | `interface/shared/notification_model.py` | No |
 | `notifications_ui.py` | `interface/shared/notifications_ui.py` | No |
 | `onboarding.py` | `interface/views/onboarding/onboarding.py` | No |

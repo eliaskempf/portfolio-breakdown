@@ -64,6 +64,29 @@ Read and follow the [interface design principles](docs/user/development.md#inter
 before changing the UI. These are product requirements: prioritize results and
 concise labels, keep routine status compact, and reveal explanations on demand.
 
+Keep routine controls visible. Reveal advanced settings only when relevant
+or through a clearly named action beside the affected value. Keep the effect
+of active overrides visible.
+
+Follow the [form layout convention](docs/user/workflow-design.md#form-layout).
+Keep the dialog width, top edge and shared controls stable across steps.
+Fit height to content and scroll the body only at the viewport limit.
+
+Use dropdown selectors for choosing values and flat command menus for actions
+when they make the task easier. Keep the current value visible. A normal
+selector or command menu needs no special justification.
+
+Avoid controls that expand into whole form sections or open a separate view
+when someone expects a list of choices. Replace these in the area you change
+unless there is a compelling usability reason to keep them. Apply the same
+[exception criteria](docs/user/workflow-design.md#dropdowns-and-expandable-sections)
+to new uses and explain each exception in the change review.
+
+Use the shared `command_menu` for all command menus, including dialog headers.
+Follow the [menu convention](docs/user/workflow-design.md#menus-and-button-placement)
+used by the App menu and portfolio selector. Do not build action menus from
+stacks of buttons in a plain popover.
+
 ---
 
 ## Environment

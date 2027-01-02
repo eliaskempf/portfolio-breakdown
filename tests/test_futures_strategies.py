@@ -260,8 +260,7 @@ def test_strategy_comparison_dialog_uses_historical_prices_and_drills_into_produ
     app.run()
     assert not app.exception
     by_label(app.get('button_group'), 'Position detail view').set_value('Performance').run()
-    by_label(app.date_input, 'Closing date').set_value(date(2026, 1, 4)).run()
-    by_label(app.button, 'Calculate performance').click().run()
+    assert by_label(app.get('button_group'), 'Period').value == 'All'
     assert not app.exception
     assert by_label(app.metric, 'Period gain').value == '+€900.00'
     assert list_frame(app, 'Product comparison').ratio.tolist() == [20., -5.]

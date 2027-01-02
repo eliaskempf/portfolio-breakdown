@@ -93,7 +93,9 @@ class ScopeEventDates:
                         if book.account_id and not charge.external and affects_cash(book.account_id, charge.currency, stamp):
                             self.accounts[book.account_id].add(stamp)
         for event in account_events:
-            for account in (event.account_id, event.other_account_id, owners.get(event.position_id)):
+            if event.kind == 'option_trade':
+                self.accounts[event.performance_id].add(event.date)
+            for account in (event.scope_id, event.other_account_id, owners.get(event.position_id)):
                 if account:
                     self.accounts[account].add(event.date)
 
@@ -130,6 +132,19 @@ def current_component_values(valued, journal, *, calculation=None):
                           & ~valued.position_id.isin(securities)]
         values = [amount(v) for v in rows.current_value_reporting]
         result['account:'+account.id] = sum(values, ZERO) if values and all(v is not None for v in values) else None
+    option_scopes = calculation._option_scopes if calculation else journal.option_scopes
+    if option_scopes:
+        # A closed strategy has zero residual value. Its proceeds are external flows.
+        from portfolio_app.ledger.options import option_scope_id
+        totals = dict.fromkeys(option_scopes, ZERO)
+        for row in valued.itertuples():
+            if getattr(row, 'instrument_type', '') != 'option':
+                continue
+            key = option_scope_id(row.strategy_id)
+            if key in totals:
+                value = amount(row.current_value_reporting)
+                totals[key] = totals[key] + value if totals[key] is not None and value is not None else None
+        result.update({'account:' + key: value for key, value in totals.items()})
     return result
 
 
@@ -288,7 +303,7 @@ def _calculate_gain(calculation, scope, end, target, *, estimate_notes, member_c
             if detailed:
                 if book and part.has_opening_quantity:
                     reasons.append(f'{identity}: earlier realized gains and income before the snapshot are unknown')
-                elif not book:
+                elif member.accounts and member.accounts[0] not in calculation._option_scopes:
                     reasons.append(f'{identity}: account performance begins at its recorded opening equity')
         if gain is None:
             # Summary fallback supports current unrealized gain only. Do not add

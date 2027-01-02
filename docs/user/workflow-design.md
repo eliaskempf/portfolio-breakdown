@@ -9,11 +9,17 @@ Use this guide when adding a screen, moving an action, or presenting a familiar 
 | Where an action belongs | Start with the object the investor is looking at. Offer a contextual shortcut to its existing editor. Retain scope and selection across the handoff. | Open a holding from Overview. Can you tell which holding and account will be edited? Where does closing take you? |
 | Naming a destination | Use the investor's task or object. Use the same term in navigation, empty states, confirmations, tour and guide. Use **category** for the user's allocation grouping. | Can someone predict the destination for editing a category target from the labels alone? |
 | Selecting a view | Exactly one active choice for mutually exclusive views, including after a repeat click. Keep the choice next to the content it governs. Give a genuine optional filter an explicit clear state. | Select an import mode twice. The visible selection, uploader and save action must still agree. |
-| Finding secondary controls | Put routine actions alongside results. Keep methodology and infrequent configuration in contextual help or a secondary panel. Make a prerequisite actionable where it blocks a task. | On an empty workspace, follow the available action to its usable form. Check the same screen after the prerequisite exists. |
+| Finding secondary controls | Put routine actions alongside results. Put settings beside the figures they change and methodology in contextual help. Make a prerequisite actionable where it blocks a task. | On an empty workspace, follow the available action to its usable form. Check the same screen after the prerequisite exists. |
 | Entering, correcting and leaving | Identify the affected holding, account or statement in human terms. Preserve correct fields after validation fails. Offer a way back from a pending destructive action. Make any draft loss apparent before it occurs. | Correct a single row, back out of review, then resume. Can you identify what persisted and what still needs applying? |
 | Repeated use | Preserve applicable scope, filters and period when returning to a view. Revalidate choices when the portfolio changes. Keep inactive views inexpensive. | Return to a filtered list after a detail view. Switch workspace and check that a record from the old workspace cannot become a write target. |
 
 ## Menus and button placement
+
+Use `portfolio_app.interface.shared.command_menu.command_menu` for every list of commands, including actions inside a dialog. **App menu**, the portfolio selector and the futures **Edit** and **Trade** menus are examples. Give the trigger a stable identifier key. Render flat, full-width rows with `st.button(..., width="stretch")` or links inside the shared component. Use a divider only between distinct groups. Keep icons on the trigger when useful. Avoid separate borders, centered labels, button tiles and one-off menu styles.
+
+Prefer a focused editor for a separate task. Reserve plain popovers for contextual help or a form that meets the [exception criteria](#dropdowns-and-expandable-sections). Keep editors outside the command list so selecting a command dismisses the menu and opens the destination in its own space. Keep a single direct action as a button.
+
+Test the actual menu inside its parent view. Verify full-row hover, first-item focus, arrow navigation, Escape returning focus without dismissing the parent dialog, and the narrow-screen bottom sheet with **Close**. Verify that choosing a command opens the intended destination once and preserves the return path.
 
 Highlight the full command row on hover and show a distinct focus outline for keyboard navigation. Keep menu labels left-aligned and place the check mark for the current choice on the right. Use green for success, yellow for cautions and red for critical warnings such as permanent deletion. State the consequence in words as well.
 
@@ -31,19 +37,84 @@ Positions opens on its holdings list. Keep **Add position** and **Import** besid
 
 For every changed surface, check the first action a user encounters, the action beside the relevant object, and the final action after completing the inputs. Try an empty, selected and invalid state. At a narrow width, the same actions must remain reachable in the same meaningful order. These conventions draw on the [GOV.UK button guidance](https://design-system.service.gov.uk/components/button/) and the [WAI-ARIA modal dialog pattern](https://www.w3.org/WAI/ARIA/apg/patterns/dialog-modal/).
 
-## Reviewing expandable sections
+## Form layout
 
-Walk the task with every section closed. Before opening one, predict from its
-label what you will find there. A wrong first choice or a trip to the bottom
-of the page to find a routine action is worth investigating. Count the sections
-visible together in the running view. Setup, error recovery and other modes
-can share a source file while presenting different screens.
+Choose a width for the task and keep it through selection, editing and review.
+Anchor the title, close button and shared navigation at the top. A short form
+ends just below its actions. As content changes, let the bottom edge move.
+The shared dialog style leaves 24 px above and below the window. Only the body
+scrolls once it needs more height. Avoid per-step width limits, vertically
+recentering a short step or reserving empty space for the longest step.
 
-Keep a missing-input action beside the affected result. Put a row’s supporting
-evidence on that row and a setting beside the figure it changes. A full report
-or an occasional maintenance task can have its own clearly named disclosure.
-For a proposed change, repeat the same task with keyboard navigation and a narrow
-window, including the case where the extra detail is actually needed.
+In **Add position**, keep **Position type** first while choosing an asset.
+Start listed investments and physical assets with the purchase fields, even in
+guided setup. Offer **Enter without purchase history** as a secondary action.
+Keep purchased quantities and prices separate from a total held and its average
+cost. Preserve each draft when switching. Follow the selection with amounts
+and dates, account and allocation, then the primary action and a way back.
+Show the initial trade fields even before a contract is selected. Disable only
+choices that need a product, such as a list of maturities. Preserve typed
+amounts when the user chooses the product or maturity.
+
+Use one search for saved and new investments. A purchase into an existing
+holding shows the destination before trade inputs. When several holdings
+match, require a choice unless the draft already identifies one uniquely.
+Keep its saved account, category and target visible in their usual row.
+Make these values read-only while the trade goes to that holding. Choosing
+**New account / holding** makes that row editable.
+
+Use the same selected listing summary for investments and option underlyings.
+Keep the ticker, name, exchange, currency and ISIN together when available.
+Give the user a direct way to change the listing without losing trade amounts.
+
+Append **(optional)** to inputs the user can leave blank or unassigned,
+including names that fall back to a generated value. A required amount
+prefilled with zero still needs a value. When a manual price is entered,
+its unit, currency and date become required together.
+
+Use one reading order across the width of the form. Share a row for fields
+read together, such as a contract and its premium or a name and its identifiers.
+Align inputs when labels wrap. On a phone, let those fields stack in order.
+A search result takes the place of the search input. Preserve amounts and
+dates when changing the selection. Keep the primary action unavailable while
+the selection is unresolved.
+
+Check a short and a long case at laptop and phone sizes. Switch types, select
+a search result, review and return. Verify that shared controls stay in place,
+the draft survives, the last action is reachable and the page behind the
+dialog stays still.
+
+## Dropdowns and expandable sections
+
+Choose the control by what happens when the investor opens it.
+
+- **Choose a value.** A dropdown selector works well for a broker, category
+  or expiry. Show the label and current selection when closed. Offer search
+  for long lists. Use a segmented control when comparing a few choices at a
+  glance helps, such as **Per leg** and **Net premium**.
+- **Choose a command.** Use a flat [command menu](#menus-and-button-placement)
+  such as **App menu**. Opening it shows the available commands. Choosing a
+  named command such as **Settings** can then take the investor to its editor.
+- **Enter details.** Keep routine fields such as fees visible even when they
+  default to zero. Show dependent fields when they apply. For example, choosing
+  **New broker account** reveals the account fields in the current form.
+  For a separate task, give the action an explicit name such as **Edit contracts**.
+
+A selector or command menu needs no exception. Avoid dropdowns that unfold
+into an entire form section, contain another menu of settings, or open a
+separate view as soon as someone tries to see the choices. Apply this rule
+to expanders and popovers with the same behavior. Replace these patterns
+when working on the affected area. For any you retain or add, explain in
+the change review why a simpler interaction would make the task materially
+harder or more error-prone. Saving space alone is insufficient.
+
+Advanced settings can stay out of the routine path. For example, show the
+applied exchange rate with **Set custom rate** beside it. Show the input
+only after that action. Then show **Manual** and **Use automatic rate** so
+the investor can see and undo the override.
+
+Verify the current selection, keyboard navigation and narrow-screen layout.
+Closing a list with Escape should preserve the draft and its parent dialog.
 
 ## Financial meaning on screen
 
@@ -63,8 +134,9 @@ Show response to an interaction promptly. Replace the old view before drawing in
 
 1. Write one task in the investor's words and specify its starting workspace and expected outcome. Attempt it through normal navigation before consulting the guide.
 2. Look for the same concept elsewhere. Check names, units, defaults, action placement, draft handling and the destination after save, cancel or back.
-3. Walk a populated case and the relevant exceptional case. Verify durable state as well as what the user sees. Exercise keyboard-only input on changed controls.
-4. Verify affected tabs in the restarted preview, including a return visit. Update the guide, contextual help and tour wherever the path changed. Extend this specification when a new reusable interaction convention is introduced.
+3. Can someone complete the routine task without opening advanced settings and still see any active overrides? Check that selectors show values and command menus list actions. Apply the [exception criteria](#dropdowns-and-expandable-sections) to controls that unfold into whole sections or open an unexpected view.
+4. Walk a populated case and the relevant exceptional case. Verify durable state as well as what the user sees. Exercise keyboard-only input on changed controls.
+5. Verify affected tabs in the restarted preview, including a return visit. Update the guide, contextual help and tour wherever the path changed. Extend this specification when a new reusable interaction convention is introduced.
 
 These checks adapt general principles of recognition, consistency, user control and error recovery, together with accessible interaction criteria. [Nielsen Norman Group usability heuristics](https://www.nngroup.com/articles/ten-usability-heuristics/) · [WCAG 2.2](https://www.w3.org/TR/WCAG22/)
 

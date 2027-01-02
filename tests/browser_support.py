@@ -1,4 +1,5 @@
 """Wait for a completed Streamlit render before the next synthetic interaction."""
+import csv
 import importlib.util
 from pathlib import Path
 import sys
@@ -56,6 +57,7 @@ def choose_appearance(page, theme, *, standalone=False):
         arg=theme,
     )
     if not standalone:
+        settle_layout(page)
         page.keyboard.press('Escape')
         expect(scope).to_have_count(0)
         expect(page.get_by_role('button', name='App menu', exact=True)).to_be_focused()
@@ -152,3 +154,12 @@ def select_tab(page, name):
     expect(tab).to_have_attribute('aria-selected', 'true')
     settle(page)
     expect(tab).to_have_attribute('aria-selected', 'true')
+
+
+def download_table(page, grid, tr):
+    grid.scroll_into_view_if_needed()
+    download = grid.get_by_role('button', name=tr('Download as CSV'), exact=True)
+    with page.expect_download() as downloading:
+        download.press('Enter')
+    with downloading.value.path().open(encoding='utf-8-sig') as file:
+        return list(csv.DictReader(file))

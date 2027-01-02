@@ -3,33 +3,49 @@
 Overview Analytics follows the selected strategic category and optional account
 filter. Position search and Exposure filters do not change that scope. Positions
 also offers Valuation, Yield & fund fees and Risk views, with definitions and sources
-under Key metrics. Choose **Visible metrics** under **Columns** (or **Risk settings** in Risk) to save each view’s columns
+under Key metrics. Choose **Visible metrics** above the position list to save each view’s columns
 for this portfolio. Blank metrics mean unavailable, not zero.
 For an individual trade's recorded charges, open the holding and choose **Transactions**.
 
 ## Historical risk {#risk}
 
-Choose **Calculate risk**. The default is three years against **MSCI ACWI Net
-Return**, using direct index levels in the portfolio reporting currency. Net
-return reinvests dividends after index-assumed withholding tax, without ETF fees
-or personal taxes. Currency translation does not hedge currency risk.
-**Risk settings** offers the benchmark and one-, three- or five-year windows.
+Choose **Calculate risk**. **Unassigned account** includes holdings with a
+blank account. All accounts are selected initially. Accounts with the same
+name get separate numbers. A rename keeps your selection with the same
+journal account. Imported depots remain separate when they share one cash
+account. Holdings without a journal link are grouped by their account text.
 
-Usable cached index history takes priority over switching sources. If direct
-index history is unavailable or has fewer than 52 weekly returns, the calculation
-uses the adjusted `IUSQ.DE` ETF history in the reporting currency. The benchmark
-label changes to **MSCI ACWI · ETF proxy** and **ETF benchmark fallback** appears
-beside the estimate. Sources are never stitched. Custom benchmark tickers do not
-fall back automatically. The direct reference is `MSCI:892400:NETR`.
+The default is three years against the accumulating
+iShares MSCI ACWI ETF (`IUSQ.DE`). The calculation uses adjusted exchange prices
+in the reporting currency. ETF costs and tracking differences affect returns.
+Currency translation does not hedge currency risk.
+
+Use **Benchmark ticker** and **History window** to change the comparison or
+choose one, three or five years. **Accounts** narrows the calculation in Overview.
+Each benchmark uses one history. If the selected ticker has insufficient
+coverage, try a longer window or choose another benchmark.
 
 Coverage and exclusions appear in a compact status beside **Details**, which
 contains the sample dates, calculation basis and sources. The correlation heatmap
 is visible above the holdings risk table; **Expand** enlarges it and shows full
 names. Full names remain available on hover in compact mode. Blank cells mean
-undefined correlation, not zero. **Columns** controls the table's risk measures.
+undefined correlation, not zero. **Risk columns** controls the table's risk measures.
 Positions with no defined correlations, such as cash in the reporting currency,
 are omitted from the heatmap but remain in the risk calculations and holdings
 table. Foreign-currency cash remains visible when its FX returns vary.
+
+Open **Details** in Overview or **Metric sources & coverage** in Positions
+to see which histories entered the estimate. A cached fallback means a
+refresh failed. A partial history can be freshly retrieved while missing a
+scheduled close. Excluded histories are listed separately from included inputs.
+
+**As of** is the last observed price or exchange rate. **Confirmed through**
+is the last session covered by the evidence. **Retrieved** records when the
+provider returned the data. A current valuation can use a newer price.
+For currency conversion, check each pair and whether the calculation multiplies
+or divides by the rate. A futures proxy and the FX used for variation can
+have different dates. Foreign cash, debt and unsettled claims have separate
+roles even when they use the same history.
 
 The calculation applies **today's weights held constant** to historical weekly
 returns. It is a hypothetical allocation, not your personal historical portfolio
@@ -49,6 +65,12 @@ claiming whole-portfolio coverage. Funds use their own histories, not expanded
 constituents. Category risk still uses the selected benchmark, even for non-equity
 categories. [Actual-account leverage](futures.md) uses net equity as its denominator
 in EUR, USD and GBP. The separate legacy simulation remains EUR-only.
+
+**Positions → Risk** uses the same account equity as the unfiltered
+Overview. It includes foreign overdrafts and the FX risk on unsettled
+claims. For grouped futures, open Overview Analytics to see the individual
+contracts and their backing cash. The separate simulation stays outside
+the position list.
 
 Integrated account risk also shows a **covered-holdings estimate** when some
 histories are missing or too short. Covered positions retain their weights against

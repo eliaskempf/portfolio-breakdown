@@ -19,8 +19,9 @@ scope being planned. A zero-share investment can keep a blank target after a sal
 Enter a positive target to include it in a future purchase. A holding that still
 has units needs a target in a member-target category.
 
-Open **Manage categories → Edit categories** to change names, parents or sale
-protection, or to group investments. Save new categories before selecting them as parents. Move child
+Open **Manage categories → Edit categories** to change names and parents.
+**Back to targets** returns to the selected category. In **Category settings**,
+**Protect from selling** takes effect immediately and also covers descendants. Save new categories before selecting them as parents. Move child
 categories and investments before deleting a parent. **Manage categories → Move positions** lets you reassign holdings. In older
 category portfolios, you can review moves to different destinations in one draft.
 Saving a percentage edit preserves the workspace's existing allocation version.
@@ -33,7 +34,8 @@ chart area.
 
 ## Flexible categories
 
-Use **Create category from selection** to combine investments sharing one parent.
+Select the parent, then use **Create category from selection** next to its
+target split to combine directly held investments. The new group opens after saving.
 Review the name and combined target before saving. A complete set of existing
 member targets supplies the initial combined target; otherwise it stays blank.
 The investments retain their quantities, costs and histories.
@@ -48,10 +50,16 @@ choices are unavailable or limited. With multiple tradable members and no
 rank for a direction, category planning skips those trades. A single member
 needs no ordering.
 
-Select a category and open **Manage categories → Allocation method** to change its mode
-or priorities. **Save priorities** applies flexible allocation and the chosen order.
-**Review member targets** opens the percentage editor before switching back to
-fixed targets. **Move positions** changes investment assignments. To dissolve a category,
+Select the flexible category or choose **Buy and sell priorities** on its parent row
+or in Overview. **Save priorities** stores the order. **Cancel** restores the saved ranks.
+**Edit parent split** changes the group’s share alongside its siblings. A missing
+priority in Plan links to the group with **Set buy priority** or **Set sell priority**.
+
+For a category without subcategories, **Category settings → Switch to flexible**
+changes the allocation method. To switch back, choose **Review member targets**.
+Saving the complete split replaces the priorities.
+
+**Manage categories → Move positions** changes investment assignments. To dissolve a category,
 move its positions out, then delete the empty category.
 
 Switching to Flexible preserves saved member target numbers but stops using them.
@@ -72,16 +80,22 @@ chart to enlarge it. **Close fullscreen** restores the chart to its original siz
 Selecting a category in the enlarged Allocation chart opens its Overview with
 the chart, table and positions in scope.
 
-Under **Rebalance → Targets**, select a subcategory and open **Manage categories → Edit categories** to set **Show members individually in parent charts**.
+Under **Rebalance → Targets**, select a subcategory and open **Category settings → Show members individually in parent charts**.
+You can also open **Category settings** from the selected category in Overview.
+The chart preference saves immediately.
 It starts on for a subcategory with a blank parent target and off for a defined target, including zero.
 Later target edits preserve the choice. The parent chart can show individual investments alongside
 the parent's direct holdings. Click a displayed member to open its subcategory and see the group’s allocation.
 Inside that subcategory, click the investment to open its details.
 
+The allocation chart and table show each multi-leg option strategy once. Capital allocation uses the net market value of its legs. Market exposure uses their net delta-adjusted exposure. Open the strategy to inspect its contracts.
+
 The allocation table shows immediate subcategories alongside directly owned investments.
 Category rows start collapsed. Open a row's chevron to reveal its investments
 and subcategories, slightly indented beneath the combined value and target.
-Closed positions are hidden in expanded and flattened groups unless **Show sold positions** is enabled under **App menu → Settings**. Their history and targets remain retained. When the account differs from the displayed investment name, its subtitle is prefixed **Account:**.
+Closed positions are hidden in expanded and flattened groups unless **Show sold positions** is enabled under **App menu → Settings**. Their history and targets are preserved.
+Allocation and Positions show account names only to distinguish otherwise identical investments.
+Hover over an investment name to see its account.
 Expansion changes only the table; the chart, selection and percentage denominator
 stay unchanged. Sorting keeps members beneath their category. Click an investment
 to open its details. Member rows are included in their parent totals, not additional
@@ -113,7 +127,7 @@ At Portfolio scope, a saved exposure policy also offers its total exposure
 multiple. **Manage targets** opens the full configuration for policy settings,
 category structure and member priorities. With unsaved edits, **Discard edits & manage targets** opens the saved configuration.
 Hover over the heading for its measure definition. Exposure targets are a separate policy under
-**Rebalance → Targets → Exposure targets**. Select a hierarchy level and choose
+**Rebalance → Targets → Exposure mix**. Select a hierarchy level and choose
 **Edit targets** for a saved policy. At Portfolio, the same editor sets the total
 multiple. **Configure exposure targets** sets the universe, weight convention and
 optional member breakdown. Creating or replacing a policy previews all required

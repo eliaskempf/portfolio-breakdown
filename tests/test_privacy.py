@@ -28,6 +28,7 @@ def git_repo(tmp_path, monkeypatch):
     ".env.local", ".streamlit/secrets.toml", ".codex/config.toml", "handoff.md",
     "notes/credentials.json", "private/notes.py", "src/private/account.py",
     "docs/release-execution-plan.md", "docs/window-session-result.md",
+    "docs/market-data-handoff.md", "docs/market-data-study.md", "docs/market-providers.csv",
     "docs/window-session-handoff.md", "docs/documentation-session-result.md",
     "docs/documentation-session-handoff.md", "docs/documentation-migration.md",
 ])
@@ -39,6 +40,7 @@ def test_private_paths_are_blocked(filename):
     "README.md", "AGENTS.md", "pyproject.toml", "uv.lock", ".gitignore", ".python-version",
     "src/portfolio_app/portfolio/holdings.py", "tests/test_holdings.py", ".githooks/pre-commit",
     "LICENSE", "docs/release-plan.md", ".github/workflows/candidate.yml",
+    "docs/market-data.md", "docs/market-providers.md",
     *sorted(ICON_FILES | DEMO_IMAGE_FILES), "packaging/portfolio.spec",
 ])
 def test_public_sources_are_allowed(filename):

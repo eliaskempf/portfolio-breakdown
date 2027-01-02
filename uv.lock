@@ -1462,8 +1462,8 @@ requires-dist = [
     { name = "qtpy", marker = "sys_platform == 'linux' and extra == 'window'", specifier = ">=2.4,<3" },
     { name = "scipy", specifier = ">=1.14,<2" },
     { name = "streamlit", specifier = ">=1.65,<2" },
-    { name = "websockets", specifier = ">=15,<18" },
-    { name = "yfinance", specifier = ">=0.2.65,<2" },
+    { name = "websockets", specifier = ">=17.4,<18" },
+    { name = "yfinance", specifier = ">=1.8,<2" },
 ]
 provides-extras = ["window"]
 

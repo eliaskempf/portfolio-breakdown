@@ -19,13 +19,18 @@ Choose **Manage portfolios** in the selector, then **Actions** beside a portfoli
 - **Rename** changes the display name without moving files.
 - **Duplicate** opens an independent copy of the saved holdings, transaction
   history, categories, targets, fund data and settings. Edits to either
-  portfolio stay separate.
+  portfolio stay separate. A funding study that uses the local
+  `futures-return-history.json` or `funding-history.csv` reads the copy’s
+  file. A path you selected outside the portfolio still points to that
+  external file. Save the settings again before moving an older workspace
+  to make either standard local path portable.
 - **Archive** hides a portfolio without removing its data. Expand **Archived
   portfolios** and choose **Unarchive** to bring it back.
 - **Delete** asks for confirmation with the name and folder. **Archive instead**
   keeps the data. **Delete permanently** removes recognized portfolio files,
   including local document backups. Exported backups and unrelated files
-  remain. The folder itself may remain on disk. If cleanup is interrupted,
+  remain, as do imported CSV files such as `funding-history.csv`.
+  The folder itself may remain on disk. If cleanup is interrupted,
   restart the app to finish it. If the folder is missing, **Remove from list**
   forgets the entry without deleting files.
 - Clear **Show demo portfolio in selector** to hide the temporary demo across
@@ -69,10 +74,18 @@ The app keeps the following records alongside your holdings when you use the cor
 | `account-journal.json` | Optional securities records, reviewed history selections and dated capital allocations; accounts, exact contract definitions, position identities, dated transactions and corrections, cash/holding bindings, collateral reservations and entered margin requirements |
 | `settlement-archive.json` | Durable exact-contract daily settlement observations, retained source revisions and accepted prices |
 | `settlement-collection.json` | Last automatic collection attempts and dated source availability |
-| `history-observations.json` | Dated prices, FX, manual total/boundary valuations, correction history and scope coverage reviews |
+| `history-observations.json` | Dated prices, FX, manual total/boundary valuations, correction history, scope coverage reviews and optional market confirmation times |
 | `account-observations.json` | Dated valuation marks and manual FX observations; these do not post cash |
 | `generalized-study-settings.json` | Named hypothetical scenarios, cash reserves, policies and input assumptions |
 | `leverage-settings.json` | Existing leverage settings, legacy liabilities and documented fund exposure factors |
+
+An unchanged price or FX refresh records the latest confirming request in
+`.cache/history-market-confirmations.json`. This small file applies only to
+the exact saved observation file. It prevents a slower, older response from
+revising a more recent close. The next edit incorporates those times into
+the history. Clearing the cache loses checks made since the last edit.
+Older versions can read the original observation rows but may discard the
+extra confirmation times when saving. Keep the workspace together.
 
 Daily settlements are archived separately from the journal and included in
 workspace backups. Clearing `.cache` does not remove this archive; closing or
@@ -84,6 +97,12 @@ clearing basis; duplicate dates and manual corrections are preserved. Other mark
 observations do not create transactions. Missing or failed downloads do not justify
 reconstructing account balances from estimated prices. Keep the whole workspace,
 including caches and study inputs, private.
+
+Backups can contain an annual index of distribution policies derived
+from ETF classification codes in [ESMA FIRDS](https://registers.esma.europa.eu/publication/legalNoticePage).
+That index can include instruments outside the portfolio. Keep it with
+the private recovery files. Check the register’s terms before sharing
+any derived data.
 
 When existing cash is adopted by an account, its original holding identity is
 retained and linked to one native account balance. Account cash replaces that
@@ -248,8 +267,11 @@ current** for a changed CSV transaction upgrades the journal to version 6 to
 retain those source facts and the comparison receipt. Dated allocations require
 at least version 2. Creating a named checking, savings or term-deposit account
 requires at least journal version 7. It stores the account currency, type, category and
-optional maturity alongside its dated cash entries. Combining futures investments into a strategy saves journal version 8. Splitting the strategy preserves its history and version. Collateral targets and funding rules live separately in `futures-policy.json`.
-Saves retain a private backup. Versions 1–8 remain readable,
+optional maturity alongside its dated cash entries. Combining futures investments into a strategy requires at least journal version 8. Splitting the strategy preserves its history and version. Collateral targets and funding rules live separately in `futures-policy.json`.
+Single-investment futures strategies and option records require journal version 9. Each execution keeps its strategy and
+individual fills together. The journal derives one net cash movement from those
+fills and preserves the original event when a correction replaces it.
+Saves retain a private backup. Versions 1–9 remain readable,
 and existing native futures events preserve their meaning. Older
 application versions may not read the current journal;
 use a compatible application or restore the complete pre-upgrade backup into a
@@ -259,10 +281,11 @@ Until History is applied, the CSV supplies the position’s quantity and purchas
 costs. Once applied, the journal supplies both. The CSV still identifies the
 position and supplies its metadata. Editing a valid quantity or buy-in in that
 CSV row leaves the journal balance unchanged. To correct the balance, use
-**Edit position → Correct balance**. Back up the entire workspace. Draft evidence, original
-records, observations, coverage reviews and closed positions are included. A
-failed first activation may leave stable position keys, but never a partially
-applied trade or duplicate cash posting.
+**Transactions → Edit** on the original entry. For a later closing balance, choose **Edit position → Replace balance**. Back up the entire workspace. Draft evidence, original
+records, observations, coverage reviews and closed positions are included. Before [converting older dated holdings](positions.md#balances), make a full backup.
+A confirmation saves the holdings identities and journal together. An interrupted
+save rolls back on the next access. If either file changed independently,
+preserve the files and restore the complete backup separately.
 
 See the [release and upgrade notes](releases.md) before updating or
 downgrading an installation.

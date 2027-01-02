@@ -2,11 +2,14 @@
 from portfolio_app.interface.shared.language import option_labels, tr
 from html import escape
 
+import streamlit as st
+
 
 TYPES = {
     'Listed investment': 'Shares, ETFs, ETCs and crypto holdings tracked by ticker.',
     'Cash account': 'A cash balance, such as a checking, savings or term-deposit account.',
     'Physical asset': 'An item you own directly, such as gold coins, silver bars or collectibles.',
+    'Option': 'A call, put or combination of option contracts on one underlying.',
     'Future': 'A futures contract with an expiry date, such as an equity index future.',
 }
 
@@ -50,7 +53,8 @@ def position_type(chooser):
     examples = ''.join(f'<span>{escape(tr(text))}</span>' for text in TYPES.values())
     control.html('<style>' + '\n'.join(styles) + '</style>'
                  + f'<div class="position-type-examples" aria-hidden="true">{examples}</div>')
+    st.session_state.setdefault(key, 'Listed investment')
     choice = control.segmented_control(tr('Position type'), list(TYPES), format_func=option_labels(), required=True,
-        default='Listed investment', key=key, wrap=True,
+        key=key, wrap=True,
         help='\n\n'.join(f'**{tr(label)}** — {tr(example)}' for label, example in TYPES.items()))
     return choice or 'Listed investment'

@@ -32,7 +32,8 @@ def _basis_events(journal, position_id):
 
 
 def _fingerprint(events):
-    content = json.dumps([asdict(e) for e in events], default=str, sort_keys=True, separators=(',', ':'))
+    from portfolio_app.ledger.account_journal import event_fields
+    content = json.dumps([event_fields(asdict(e)) for e in events], default=str, sort_keys=True, separators=(',', ':'))
     return sha256(content.encode()).hexdigest()
 
 
@@ -129,19 +130,30 @@ def current_marks(journal, marks, *, today=None):
     return result
 
 
-def manual_rate(rates, source, target):
+def manual_conversion(rates, source, target):
+    """Keep the original pair and day of each user entry, including inverse rates."""
     if source == target:
-        return 1.
-    if (source, target) in rates:
-        return float(rates[source, target]['rate'])
-    if (target, source) in rates:
-        return 1. / float(rates[target, source]['rate'])
+        return 1., ()
+
+    def leg(start, end):
+        for pair in ((start, end), (end, start)):
+            if pair in rates:
+                saved = rates[pair]
+                rate = float(saved['rate'])
+                return (rate if pair[0] == start else 1. / rate), ((*pair, saved.get('date', '')),)
+        return None, ()
+
+    direct, path = leg(source, target)
+    if direct is not None:
+        return direct, path
     for middle in ('EUR', 'USD', 'GBP'):
         if middle not in (source, target):
-            def leg(start, end):
-                direct, inverse = rates.get((start, end)), rates.get((end, start))
-                return float(direct['rate']) if direct else 1. / float(inverse['rate']) if inverse else None
-            first, second = leg(source, middle), leg(middle, target)
+            first, before = leg(source, middle)
+            second, after = leg(middle, target)
             if first is not None and second is not None:
-                return first * second
-    return None
+                return first * second, before + after
+    return None, ()
+
+
+def manual_rate(rates, source, target):
+    return manual_conversion(rates, source, target)[0]

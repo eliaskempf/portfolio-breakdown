@@ -29,9 +29,10 @@ render_position_editor(path, read_snapshot(path), [])
 
 def test_new_position_defaults_to_purchase_and_saves_trade(tmp_path):
     app = editor(tmp_path)
-    assert by_label(app.get('button_group'), 'Entry method').value == 'New purchase'
+    assert not any(item.label == 'Entry method' for item in app.get('button_group'))
+    assert by_label(app.button, 'Enter without purchase history')
     assert by_label(app.date_input, 'Trade date').value == date.today()
-    by_label(app.button, 'No match? Enter investment details').click().run()
+    by_label(app.button, 'Manual entry').click().run()
     by_label(app.text_input, 'Instrument name').set_value('Invented simple purchase')
     by_label(app.text_input, 'Quantity bought').set_value('2.5')
     by_label(app.text_input, 'Unit price').set_value('100')
@@ -46,20 +47,23 @@ def test_new_position_defaults_to_purchase_and_saves_trade(tmp_path):
     assert len(journal.securities[0].active_ids) == 2
 
 
-def test_snapshot_then_new_trade_is_one_save_without_history_review(tmp_path):
+def test_snapshot_then_new_trade_is_one_save_without_history_review(tmp_path, monkeypatch):
+    from test_instrument_ui import stub_search, search
+    stub_search(monkeypatch)
     app = editor(tmp_path)
-    by_label(app.get('button_group'), 'Entry method').set_value('Existing holding').run()
-    by_label(app.button, 'No match? Enter investment details').click().run()
+    by_label(app.button, 'Enter without purchase history').click().run()
+    by_label(app.button, 'Manual entry').click().run()
     by_label(app.text_input, 'Instrument name').set_value('Invented starting holding')
     by_label(app.text_input, 'Quantity held (total)').set_value('10')
     by_label(app.text_input, 'Average buy-in per unit (optional)').set_value('90')
     by_label(app.date_input, 'Holding as of').set_value(date(2026, 1, 1)).run()
     by_label(app.button, 'Save position').click().run()
     assert not app.exception and not app.error
-    assert not load_journal(tmp_path)[0].securities
-    identity = read_snapshot(tmp_path/'holdings.csv').holdings.iloc[0].id
+    starting, = load_journal(tmp_path)[0].securities
+    assert starting.active and [event.kind for event in starting.records] == ['opening']
     by_label(app.button, 'Add position').click().run()
-    by_label(app.selectbox, 'Existing instrument').set_value(identity).run()
+    search(app, 'Invented starting holding')
+    by_label(app.button, 'Select Invented starting holding').click().run()
     assert by_label(app.selectbox, 'Purchase destination').value
     assert not any(r.label == 'Trade purpose' for r in app.radio)
     assert by_label(app.button, 'Save purchase').proto.type == 'primary'
@@ -72,6 +76,29 @@ def test_snapshot_then_new_trade_is_one_save_without_history_review(tmp_path):
     holdings = effective_holdings(read_snapshot(tmp_path/'holdings.csv').holdings, journal.securities)
     assert len(holdings) == 1 and holdings.iloc[0].shares == 12
     assert holdings.iloc[0].acquisition_price == 1101/12
+
+
+@pytest.mark.parametrize("opening", [False, True])
+def test_cancel_existing_purchase_discards_draft(tmp_path, opening, monkeypatch):
+    from test_instrument_ui import stub_search, search
+    stub_search(monkeypatch)
+    path = tmp_path / 'holdings.csv'
+    path.write_text('id,name,ticker,shares\nsyn,Synthetic,SYN,2\n')
+    app = editor(tmp_path)
+    search(app, 'SYN')
+    by_label(app.button, 'Select SYN').click().run()
+    by_label(app.text_input, 'Quantity bought').set_value('4').run()
+    if opening:
+        by_label(app.button, 'Record as new purchase').click().run()
+        by_label(app.button, 'Set opening balance').click().run()
+        assert by_label(app.button, 'Back to trade')
+    by_label(app.button, 'Cancel').click().run()
+    by_label(app.button, 'Add position').click().run()
+    search(app, 'SYN')
+    by_label(app.button, 'Select SYN').click().run()
+    assert not app.exception
+    assert by_label(app.text_input, 'Quantity bought').value == ''
+    assert not load_journal(tmp_path)[0].securities
 
 
 def test_existing_transactions_have_direct_buy_sell_and_review(tmp_path):
@@ -403,21 +430,29 @@ def test_backfill_after_new_trade_does_not_double_count_generated_opening(tmp_pa
     enter_trade(app, 'buy', date(2024, 2, 2), '1', '10')
     by_label(app.button, 'Save purchase').click().run()
     from test_history_ui import transaction_rows, edit_selection
-    assert list(transaction_rows(tmp_path).Transaction) == ['Buy']
+    assert list(transaction_rows(tmp_path).Transaction) == ['Opening position', 'Buy']
     by_label(app.button, 'Review against portfolio').click().run()
     assert balance_values(app, 'after') == ['11', '€110.00', '€10.00']
     edit_selection(app)
-    assert list(app.dataframe[0].value.Transaction) == ['Buy']
+    assert list(app.dataframe[0].value.Transaction) == ['Opening position', 'Buy']
     by_label(app.button, 'Back to transactions').click().run()
     enter_trade(app, 'buy', date(2024, 2, 1), '10', '10')
     by_label(app.button, 'Save and review').click().run()
-    assert balance_values(app, 'before') == balance_values(app, 'after') == ['11', '€110.00', '€10.00']
     assert any('saved opening balance excluded' in w.value for w in app.warning)
-    edit_selection(app, omitted=[1])
+    assert not any(b.label == 'Apply history' for b in app.button)
+    by_label(app.checkbox, 'Zero holdings before the first transaction').check().run()
+    assert balance_values(app, 'before') == balance_values(app, 'after') == ['11', '€110.00', '€10.00']
+    edit_selection(app)
+    grid = next(item for item in app.dataframe if 'Include' in item.value)
+    assert list(grid.value.Include) == [False, True, True]
+    app.session_state[grid.proto.id.split('-', 2)[2]] = {
+        'edited_rows': {0: {'Include': True}, 2: {'Include': False}}, 'added_rows': [], 'deleted_rows': []}
+    app.run()
     by_label(app.button, 'Review against portfolio').click().run()
     assert balance_values(app, 'after') == ['11', '€110.00', '€10.00']
     by_label(app.button, 'Back to transactions').click().run()
     by_label(app.button, 'Review against portfolio').click().run()
+    by_label(app.checkbox, 'Zero holdings before the first transaction').check().run()
     by_label(app.button, 'Apply history').click().run()
     assert not app.exception and not app.error
     book, = load_journal(tmp_path)[0].securities
@@ -542,7 +577,8 @@ def test_later_trade_defaults_to_direct_save_after_setting_opening_date(tmp_path
     by_label(app.button, 'Save opening balance').click().run()
     row, = read_snapshot(path).holdings.itertuples()
     assert (row.holdings_confirmed_on, row.shares, row.acquisition_price) == ('2024-02-01', 1500, 100)
-    assert not load_journal(tmp_path)[0].securities
+    starting, = load_journal(tmp_path)[0].securities
+    assert starting.active and [event.kind for event in starting.records] == ['opening']
     assert any('1,500 → 2,500' in m.value for m in app.markdown)
     by_label(app.button, 'Save purchase').click().run()
     assert not app.exception and not app.error
@@ -597,7 +633,8 @@ def test_opening_must_precede_sale_without_switching_to_history(tmp_path):
     assert len(app.date_input) == 1
     by_label(app.button, 'Record as new sale').click().run()
     assert not any(b.label == 'Set opening balance' for b in app.button)
-    assert not load_journal(tmp_path)[0].securities
+    starting, = load_journal(tmp_path)[0].securities
+    assert starting.active and [event.kind for event in starting.records] == ['opening']
     by_label(app.button, 'Save sale').click().run()
     assert not app.exception and not app.error
     book, = load_journal(tmp_path)[0].securities

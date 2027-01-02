@@ -18,6 +18,48 @@ CSS = """
 <style>
 [data-stale="true"][data-portfolio-superseded] {display:none!important;}
 [class*="st-key-position_dialog_dismissal_"] {display:none;}
+/* Keep the title and close target still. Only the bottom edge follows content.
+   Bound the body, not the entire page, when a draft outgrows the viewport. */
+.stDialog {padding:0;}
+.stDialog > div {margin:24px auto;}
+.stDialog [role="dialog"] {
+  display:flex;flex-direction:column;box-sizing:border-box;overflow:hidden;
+  height:auto;max-height:calc(100dvh - 48px);
+}
+.stDialog [role="dialog"] > div:last-child {
+  flex:0 1 auto;min-height:0;overflow-y:auto;scrollbar-gutter:stable;overscroll-behavior:contain;
+}
+/* Keep related inputs on one baseline when a translated label wraps. */
+.st-key-position_entry_fields [data-testid="stColumn"] {align-self:flex-end;}
+@media (max-height:800px) {
+  [class*="st-key-position_dialog_"][class*="_Add-position"],
+  .st-key-position_entry_fields, .st-key-position_entry_fields [data-testid="stVerticalBlock"] {
+    row-gap:8px;
+  }
+}
+.option-fill {display:flex;align-items:baseline;gap:4px 18px;flex-wrap:wrap;overflow-wrap:anywhere;}
+.option-fill strong {font-weight:550;}
+.option-fill span {opacity:.72;font-size:.875rem;}
+.st-key-option_cost_inputs [data-testid^="stNumberInputStep"] {display:none;}
+@media (max-width:700px) {
+  .st-key-option_cost_inputs [data-testid="stHorizontalBlock"] {
+    display:grid;grid-template-columns:repeat(2,minmax(0,1fr));
+  }
+  .st-key-option_cost_inputs [data-testid="stColumn"] {min-width:0!important;width:100%!important;}
+  .st-key-option_cost_inputs [data-testid="stColumn"]:first-child {grid-column:1/-1;}
+}
+.st-key-option_premiums [data-testid="stMetric"] {border:none;padding:0;}
+.st-key-option_premiums [data-testid="stMetricValue"] {font-size:1.3rem;line-height:40px;}
+.listing-summary {display:flex;align-items:center;gap:14px;overflow-wrap:anywhere;font-weight:550;line-height:1.35;}
+.listing-summary strong {color:var(--primary-color,#526bc6);background:color-mix(in srgb,currentColor 8%,transparent);
+  padding:5px 10px;border-radius:6px;letter-spacing:.02em;font-size:14px;}
+.listing-summary small {display:block;font-size:13px;font-weight:400;opacity:.72;margin-top:3px;}
+.st-key-selected_listing {background:color-mix(in srgb,currentColor 2%,transparent);}
+[class*="st-key-option_expiry_grid_"] [role="radiogroup"] {
+  display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,174px),1fr));
+  gap:6px;max-height:clamp(136px,24dvh,248px);overflow-y:auto;padding:3px;
+}
+[class*="st-key-option_expiry_grid_"] [role="radio"] {width:100%;border-radius:6px;font-variant-numeric:tabular-nums;}
 .block-container {max-width:1440px;padding:2rem 2.5rem 3rem;}
 [data-testid="stHeader"] {background:transparent;}
 /* Settings uses Streamlit’s per-viewer theme handlers. Keep them mounted. */
@@ -89,6 +131,13 @@ h3 {font-size:1rem!important;font-weight:600!important;}
 .st-key-exposure_theme_results {container-type:inline-size;}
 .st-key-exposure_toolbar [data-testid="stColumn"] {min-width:0;}
 .st-key-tax_toolbar [data-testid="stColumn"] {min-width:0;}
+/* A fund may be held in several accounts. Keep the distinguishing suffix visible. */
+:is([class*="st-key-tax_funds_"],[class*="st-key-tax_accounts_"]) button[data-variant="pills"] {
+  height:auto;
+}
+:is([class*="st-key-tax_funds_"],[class*="st-key-tax_accounts_"]) button[data-variant="pills"] p {
+  white-space:normal;overflow-wrap:anywhere;line-height:1.35;
+}
 @media(max-width:700px) {
   /* Native help is portaled outside its field or dialog. Bound its text to the viewport. */
   [data-testid="stTooltipContent"] {max-inline-size:calc(100vw - 1rem);}
@@ -115,7 +164,7 @@ h3 {font-size:1rem!important;font-weight:600!important;}
 [data-testid="stDataFrameResizable"] {border-radius:5px;overflow:hidden;}
 [data-testid="stDataFrame"] [data-testid="stElementToolbar"]:focus-within {opacity:1;}
 /* Let the investment picker share the row with the intrinsic-width type buttons. */
-.st-key-position_identity_chooser .st-key-position_edit_instrument {
+.st-key-position_identity_chooser .st-key-position_existing_choices {
   flex:1 1 12rem;min-width:0;max-width:min(100%,26rem);
 }
 [data-testid="stPlotlyChart"] {border-radius:6px;}

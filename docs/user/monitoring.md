@@ -1,16 +1,15 @@
 # Monitoring and alerts {#monitoring}
 
 **Monitoring** explores indicators without adding an asset to your portfolio.
-On a fresh visit, Browse opens MSCI World in EUR with a 200-session SMA and an
+On a fresh visit, Browse opens an MSCI World ETF in EUR with a 200-session SMA and an
 empty trigger threshold. This **Untracked preview** shows prices and SMA only,
 without rule bands or condition status, and does not enable alerts. Existing
 saved rules continue monitoring independently. Enter a threshold to preview
 its bands and condition; **Track rule** becomes available once the required inputs
 and market history are present. Clearing the threshold returns to the plain chart.
 
-Under **Browse**, **Market indices** offers a fixed set of broad benchmarks:
-MSCI World, MSCI Emerging Markets and MSCI ACWI, each with published net-return
-levels in EUR, USD or GBP. **Portfolio assets** separately lists the unique
+Under **Browse**, **Index ETFs** offers accumulating funds tracking MSCI World,
+MSCI Emerging Markets and MSCI ACWI. Choose a listing in EUR, USD or GBP. **Portfolio assets** separately lists the unique
 tickers of currently held assets, excluding cash, derivatives and zero holdings.
 **Provider ticker** accepts an exact Yahoo Finance symbol for other instruments.
 Compare completed closes with an SMA and your trigger/approaching boundaries,
@@ -20,6 +19,12 @@ workspace. After you track it, Browse opens a fresh preview.
 **Tracked rules** provides details, editing,
 pause/resume and deletion. **Track** in position details starts a fresh preview for
 that asset. Account and collateral views offer **Create account alert**.
+
+New rules and automatic backing-asset checks use the eligible services for
+the selected listing. An older rule keeps its saved provider when you edit
+it. A change of provider cannot change the selected ETF or price basis.
+The first observation from another provider must be newer. Earlier gaps
+stay open when the source changes.
 
 For an offline introduction, choose **App menu → Take the tour** and use the chapter
 shortcuts to reach Monitoring. Its trend, saved rule, triggered alert and
@@ -56,14 +61,38 @@ reference during the period and is explicitly labeled.
 
 Closing-price history is the default for stocks and ETFs. Dividend-adjusted
 history is a separate selection, rebased to current quote units for comparison.
-Provider split adjustments remain part of the chosen history. An index retains
-its named currency and price/net/gross-return convention. Rules retain their
+Provider split adjustments remain part of the chosen history. Each index ETF uses its exchange closing prices. Rules retain their
 native series currency when the portfolio reporting currency changes.
 
-Direct MSCI references provide daily net-return levels, not intraday
-quotes. Choose an alternative instrument explicitly if you want intraday tracking;
-the app never silently substitutes an ETF. Regular-session provider quotes may
-be delayed. Freshness limits are editable: defaults are 30 minutes for intraday
+### Index ETFs and existing rules
+
+Monitoring uses the exchange closes of the ETF shown above the chart. Prices
+come from Yahoo Finance. Fund expenses, trading hours and holidays can change
+when a rule triggers. Each average uses the complete history of one listing.
+
+A rule marked **Source retired** keeps its recorded history and no longer
+evaluates. Open **Tracked rules → Edit rule**, review the ETF preview, check
+**Use [ticker] for this rule** and choose **Save changes**. The first valid
+check of the revised rule may alert immediately. A rule you paused stays paused.
+Existing ETF and Auto rules continue with their selected ETF. The app skips
+retrospective alerts across a change of source.
+
+| Net-return index | EUR | USD | GBP |
+|---|---|---|---|
+| [World](https://www.ishares.com/uk/individual/en/products/251882/ishares-msci-world-ucits-etf-acc-fund) | EUNL.DE | IWDA.L | SWDA.L |
+| [Emerging Markets](https://www.ishares.com/uk/individual/en/products/251858/ishares-msci-emerging-markets-ucits-etf-acc-fund) | EUNM.DE | IEMA.L | SEMA.L |
+| [ACWI](https://www.ishares.com/uk/individual/en/products/251850/ishares-msci-acwi-ucits-etf) | IUSQ.DE | ISAC.L | SSAC.L |
+
+If a provider omits the latest close, earlier history remains visible while
+alerts wait for a complete observation. When the exchange and time zone identify
+a supported calendar, this check also catches an entirely absent session
+15 minutes after its scheduled close. A newer intraday quote cannot fill that
+gap. Monthly rules keep the last completed month's decision and use the latest
+completed daily input to check freshness, even for averages measured in sessions.
+Monitoring rules are independent of the futures chart and the portfolio risk benchmark.
+
+For intraday monitoring choose **Provider ticker** directly. Regular-session
+provider quotes may be delayed. Freshness limits are editable: defaults are 30 minutes for intraday
 rules and seven days for close/account rules, entered in minutes, hours or days.
 Intraday rules can therefore show
 stale outside trading hours. Missing metadata, insufficient history, stale inputs
@@ -85,10 +114,8 @@ threshold is configured, are labeled **Historical condition**. With a blank
 threshold, no condition is shown. Browsing the past neither creates alerts nor
 changes a saved rule's live evaluation period; it is not a strategy backtest.
 
-The MSCI source is requested from 2000 onward; actual availability varies by
-index. An ETF or other instrument cannot show prices from before its own available
-history. Missing initial SMA values are left blank until sufficient earlier
-observations exist. The app never silently substitutes an older proxy instrument.
+The ETF chart starts with available fund history. SMA values are left blank
+until sufficient earlier observations exist.
 
 ## Account rules {#account-alerts}
 
@@ -147,6 +174,8 @@ recorded observations show what monitoring actually evaluated. Provider revision
 can change a historical chart without rewriting the observation log.
 
 Editing or pausing/resuming creates a new rule revision and evaluation baseline.
+If you save a rule during a check, the app checks the latest saved rules
+again when that pass finishes. It discards results for an older revision.
 Deleting a rule preserves its recorded history. Data lives in private
 `monitoring.json` and is included in workspace backups. Rule edits retain document
 backups; frequent observation writes use atomic replacement without making a full

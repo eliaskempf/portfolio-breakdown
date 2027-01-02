@@ -71,6 +71,16 @@ def test_catalog_is_complete_for_marked_literal_messages():
     assert catalog('de').gettext('Portfolio equity') == 'Netto Portfoliowert'
 
 
+@pytest.mark.parametrize('language', ['en', 'de', 'qps-ploc'])
+@pytest.mark.parametrize('drafts', [False, True])
+def test_absent_secondary_labels_do_not_display_translation_metadata(language, drafts):
+    messages = catalog(language, drafts=drafts)
+    assert messages.gettext('') == messages.pgettext('Status', '') == ''
+    if language == 'de':
+        assert messages.info()['language'] == 'de'
+        assert messages.gettext('Accumulating') == 'Thesaurierend'
+
+
 @pytest.mark.parametrize('bucket_id', ['', 'named-category'])
 def test_saved_bank_account_identical_in_all_display_modes(tmp_path, monkeypatch, bucket_id):
     from portfolio_app.portfolio.allocation import Allocation, Bucket, save_allocation
@@ -243,7 +253,7 @@ def test_fund_estimate_csv_is_identical_in_all_display_modes(tmp_path, monkeypat
             save_choice('language', language)
             save_choice('region', region)
             app = launch(tmp_path / f'invented-{language}-{region}')
-            app.selectbox(key='tax_year').set_value(2025).run()
+            app.radio(key='tax_year').set_value(2025).run()
             assert not app.exception
             grid = next(item for item in app.dataframe if 'Component' in item.value)
             assert grid.value.iloc[0].tolist() == ['Capital gains tax', '€77.48']

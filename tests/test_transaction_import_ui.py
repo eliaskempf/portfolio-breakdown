@@ -63,14 +63,14 @@ def test_new_import_category_is_optional_persistent_and_independent_of_type(tmp_
     (tmp_path/'allocation.yaml').write_text('version: 2\nbuckets:\n'
         '  - {id: leaf, name: Invented category, target: 1}\n')
     app = AppTest.from_function(category_import_app, args=(str(tmp_path),)).run()
-    category = next(s for s in app.selectbox if s.label == 'Category · AUR')
+    category = next(s for s in app.radio if s.label == 'Category · AUR')
     assert category.value == '' and category.options == ['Unassigned', 'Invented category']
     category.set_value('leaf').run()
-    next(s for s in app.selectbox if s.label == 'Type · AUR').set_value('etf').run()
-    assert next(s for s in app.selectbox if s.label == 'Category · AUR').value == 'leaf'
+    next(s for s in app.radio if s.label == 'Type · AUR').set_value('etf').run()
+    assert next(s for s in app.radio if s.label == 'Category · AUR').value == 'leaf'
     next(b for b in app.button if b.label == 'Review against portfolio').click().run()
     next(b for b in app.button if b.label == 'Edit selection').click().run()
-    assert next(s for s in app.selectbox if s.label == 'Category · AUR').value == 'leaf'
+    assert next(s for s in app.radio if s.label == 'Category · AUR').value == 'leaf'
     next(b for b in app.button if b.label == 'Review against portfolio').click().run()
     next(b for b in app.button if b.label == 'Apply import').click().run()
     assert not app.exception
@@ -82,7 +82,7 @@ def test_category_revision_invalidates_pending_review(tmp_path):
     path = tmp_path/'allocation.yaml'
     path.write_text('version: 2\nbuckets:\n  - {id: leaf, name: Invented category, target: 1}\n')
     app = AppTest.from_function(category_import_app, args=(str(tmp_path),)).run()
-    next(s for s in app.selectbox if s.label == 'Category · AUR').set_value('leaf').run()
+    next(s for s in app.radio if s.label == 'Category · AUR').set_value('leaf').run()
     next(b for b in app.button if b.label == 'Review against portfolio').click().run()
     path.write_text('version: 2\nbuckets: []\n')
     app.run()
@@ -90,7 +90,7 @@ def test_category_revision_invalidates_pending_review(tmp_path):
     assert any('Portfolio changed' in w.value for w in app.warning)
     assert not any(b.label == 'Apply history' for b in app.button)
     next(b for b in app.button if b.label == 'Reload transaction review').click().run()
-    category = next(s for s in app.selectbox if s.label == 'Category · AUR')
+    category = next(s for s in app.radio if s.label == 'Category · AUR')
     assert category.value == 'leaf' and 'Unavailable category' in category.options
     category.set_value('').run()
     assert not app.exception and not app.warning
@@ -228,7 +228,7 @@ def test_crypto_symbol_maps_to_existing_pair_without_creating_duplicate(tmp_path
         render_transaction_import(Path(directory), demo=True)
     app = AppTest.from_function(script, args=(str(tmp_path),)).run()
     assert not app.exception
-    assert next(c for c in app.selectbox if c.label == 'Holding · BTC').value == 'invented-position'
+    assert next(c for c in app.radio if c.label == 'Holding · BTC').value == 'invented-position'
     assert listing_value(app, 'BTC') == 'BTC-EUR'
     assert (tmp_path/'holdings.csv').read_bytes() == original
 
@@ -258,6 +258,6 @@ def test_new_crypto_uses_verified_live_pair_in_reporting_currency(tmp_path, monk
     assert not app.exception
     assert set(queries) == {'XYZ', 'XYZ-EUR'}
     assert listing_value(app, 'XYZ') == 'XYZ-EUR'
-    assert next(c for c in app.selectbox if c.label == 'Type · XYZ').value == 'crypto'
+    assert next(c for c in app.radio if c.label == 'Type · XYZ').value == 'crypto'
     assert next(c for c in app.text_input if c.label == 'Name · XYZ').value == 'Invented token'
     assert (tmp_path/'holdings.csv').read_bytes() == before

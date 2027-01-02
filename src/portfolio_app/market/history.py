@@ -1,6 +1,6 @@
 """On-demand market-price history, separate from personal investment returns."""
 from collections import OrderedDict
-from dataclasses import dataclass, replace
+from dataclasses import asdict, dataclass, replace
 from datetime import date, datetime, timedelta, timezone
 from hashlib import sha256
 import json
@@ -8,9 +8,15 @@ import math
 import os
 import re
 from pathlib import Path
+from portfolio_app.market.acquisition import Provenance, fresh_request, preserves_order, read_source
+from portfolio_app.market.contracts import Basis, DailyRequest, FXPair
+from portfolio_app.market.conversion import ConversionLeg, check_history_unit, converted_source, timestamp
+from portfolio_app.market.service import current_market
+from portfolio_app.market.sessions import confirmed_through, rolling_start
 from portfolio_app.workspace.atomic_file import staged_text
 from threading import Lock
 from typing import Protocol
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 import pandas as pd
 
@@ -18,6 +24,15 @@ from portfolio_app.market.currencies import quote_unit
 from portfolio_app.market.listing_quality import quote_issue
 
 PERIODS = {"1M": "1mo", "6M": "6mo", "1Y": "1y", "5Y": "5y", "Max": "max"}
+REFRESH_FAILED = 'Refresh failed; showing cached market prices.'
+REFRESH_PENDING = 'Showing saved market prices while refreshing.'
+CACHE_ERROR = 'History cache could not be saved.'
+_MISSING_FX = 'Historical FX unavailable or loading. Native-currency history remains available.'
+
+
+def _notes(*messages):
+    """Keep distinct notices separable for translation, even on a legacy result."""
+    return '\n'.join(dict.fromkeys(line for message in messages for line in message.splitlines() if line))
 
 
 @dataclass(frozen=True)
@@ -29,6 +44,7 @@ class HistoryResult:
     fetched_at: str = ""
     note: str = ""
     attempted_at: str = ""
+    source: Provenance | None = None
 
 
 class HistoryProvider(Protocol):
@@ -50,15 +66,24 @@ def normalize_history(frame, currency: str) -> HistoryResult:
     return HistoryResult(tuple(p[0] for p in pairs), tuple(p[1] for p in pairs), currency, "fresh")
 
 
-class YahooHistoryProvider:
+class DailyHistory:
+    def __init__(self, market=None):
+        self.market = market or current_market()
+
     def history(self, ticker, period):
         if issue := quote_issue(ticker):
             raise ValueError(issue)
-        import yfinance as yf
-        instrument = yf.Ticker(ticker)
-        frame = instrument.history(period=period, interval="1d", auto_adjust=False,
-                                   actions=False, timeout=10, raise_errors=True)
-        return normalize_history(frame, instrument.history_metadata.get("currency", ""))
+        pair = FXPair.from_key(ticker)
+        bars = self.market.daily(DailyRequest(pair or ticker, Basis.FX if pair else Basis.CLOSE, period=period))
+        source = bars.source
+        if source:
+            through = confirmed_through(bars, datetime.now(timezone.utc))
+            source = replace(source, coverage=replace(source.coverage, confirmed_through=through.isoformat()))
+        return replace(normalize_history(bars.frame, bars.currency), source=source)
+
+
+# Compatibility for existing provider injection and instrumentation.
+YahooHistoryProvider = DailyHistory
 
 
 class DemoHistoryProvider:
@@ -76,8 +101,8 @@ class DemoHistoryProvider:
                 return HistoryResult(note='No invented history for this listing')
             return HistoryResult(tuple(o.date for o in rows), tuple(float(o.amount) for o in rows),
                                  rows[-1].target or rows[-1].currency, 'fresh', note='Invented demo history')
-        if ticker.endswith('EUR=X'):
-            rate = {'USD': .9, 'GBP': 1.2}.get(ticker[:-5])
+        if (pair := FXPair.from_key(ticker)) and pair.target == 'EUR':
+            rate = {'USD': .9, 'GBP': 1.2}.get(pair.base)
             if rate is None:
                 return HistoryResult(note='No synthetic FX history')
             dates = pd.date_range(end="2026-09-01", periods=count)
@@ -89,9 +114,69 @@ class DemoHistoryProvider:
 
 def _validated_history(result):
     dates, prices = tuple(result.dates), tuple(result.prices)
-    if len(dates) != len(prices) or any(not math.isfinite(v) or v <= 0 for v in prices):
+    if not isinstance(result.note, str):
+        raise ValueError('Invalid market history status.')
+    if len(dates) != len(prices) or any(isinstance(v, bool) or not math.isfinite(v) or v <= 0 for v in prices):
         raise ValueError('Invalid market-price history')
     return replace(result, dates=dates, prices=prices)
+
+
+def _completed(stamp, day, source):
+    if source.coverage.confirmed_through:
+        return day.isoformat() <= source.coverage.confirmed_through
+    acquired = source.request_time
+    if zone := source.coverage.zone:
+        try:
+            return day < acquired.astimezone(ZoneInfo(zone)).date()
+        except (ValueError, ZoneInfoNotFoundError):
+            pass
+    # Legacy chart rows may be the only evidence of the original UTC offset.
+    if offset := pd.Timestamp(stamp).tzinfo:
+        acquired = acquired.astimezone(offset)
+    return day < acquired.date()
+
+
+def check_history_replacement(previous, incoming, *, since, old_source, new_source):
+    """Require a complete replacement on known local trading days. Never stitch feeds."""
+    updates = {}
+    for stamp, value in incoming:
+        day = _trading_day(stamp)
+        if day is pd.NaT or day in updates:
+            raise ValueError('Refresh returned an invalid trading date.')
+        updates[day] = value
+    if not updates:
+        raise ValueError('Refresh returned no market prices')
+    latest = max(updates)
+    switch = old_source and new_source and (old_source.provider, old_source.origin) != (new_source.provider, new_source.origin)
+    if old_source:
+        if not new_source or old_source.basis != new_source.basis:
+            raise ValueError('The verified history basis changed.')
+        prior = old_source.coverage
+        if (prior.venue and new_source.coverage.venue != prior.venue
+                or prior.zone and new_source.coverage.zone != prior.zone):
+            raise ValueError('The verified listing venue or time zone changed.')
+    ordered = preserves_order(old_source, new_source)
+    for stamp, value in previous:
+        day = _trading_day(stamp)
+        if not ordered and day >= since:
+            raise ValueError('The overlapping history request predates the saved observation.')
+        if day > latest or day >= since and day not in updates:
+            raise ValueError('Refresh lost a known trading date.')
+        if switch and day >= since and updates[day] != value and _completed(stamp, day, old_source):
+            raise ValueError('Conflicting historical observations from different providers.')
+
+
+def _check_refresh(previous, result, period, now):
+    if previous.currency != result.currency:
+        raise ValueError('The quote currency changed.')
+    since = date.min
+    if period != 'Max':
+        months = {'1M': 1, '6M': 6, '1Y': 12, '5Y': 60}[period]
+        source = result.source
+        since = rolling_start(months, source.as_of(now) if source else now, source.coverage.zone if source else '',
+                              _trading_day(result.dates[-1]))
+    check_history_replacement(zip(previous.dates, previous.prices), zip(result.dates, result.prices),
+                              since=since, old_source=previous.source, new_source=result.source)
 
 
 def _file_version(stat):
@@ -122,6 +207,9 @@ class HistoryService:
             return pending[1]
         if path is None or isinstance(version, int):
             return None
+        return self._read_saved(key, path, version)
+
+    def _read_saved(self, key, path, version):
         with self._saved_lock:
             saved = self._saved.get(key)
             if saved is not None and saved[0] == version:
@@ -134,7 +222,13 @@ class HistoryService:
             raw = json.load(handle)
             if 'dates' not in raw or 'prices' not in raw:
                 raise ValueError('Incomplete market-price history')
+            raw['source'] = read_source(raw.get('source'))
+            if raw['source']:
+                # Older files could use the chart's later local cache time.
+                raw['fetched_at'] = raw['source'].retrieved
             result = _validated_history(HistoryResult(**raw))
+            if result.prices:
+                check_history_unit(key[0], result.currency, result.source, listing_basis=Basis.CLOSE, normalized=True)
             if opened != version:
                 # On Windows the path and handle can report different ctimes.
                 # A replacement before open can also make the first stat stale.
@@ -166,43 +260,53 @@ class HistoryService:
         path = self._path(ticker, period)
         version = _history_version(path) if path else None
         try:
-            reading = self._cached_value((ticker, period), path, version)
-        except OSError:
+            reading = self._cached_value(self._read_history((ticker, period), path, version))
+        except (OSError, ValueError, TypeError, AttributeError, KeyError):
             reading = HistoryResult(note='Loading market prices…'), True
         return reading, path, version
 
-    def _cached_value(self, key, path, version):
-        cached = None
-        try:
-            cached = self._read_history(key, path, version)
-            if cached:
-                if cached.attempted_at and cached.status in {'stale', 'unavailable'}:
-                    age = self.now() - datetime.fromisoformat(cached.attempted_at)
-                    if timedelta(0) <= age < timedelta(seconds=60):
-                        return cached, False
-                if cached.prices:
-                    age = self.now() - datetime.fromisoformat(cached.fetched_at)
-                    if timedelta(0) <= age < timedelta(hours=1):
-                        return replace(cached, status='cached'), False
-        except (ValueError, TypeError, AttributeError, KeyError):
-            cached = None
+    def _cached_value(self, cached):
+        if cached and cached.attempted_at and cached.status in {'stale', 'unavailable'}:
+            age = self.now() - datetime.fromisoformat(cached.attempted_at)
+            if timedelta(0) <= age < timedelta(seconds=60):
+                return cached, False
         if cached and cached.prices:
-            return replace(cached, status='stale', note='Showing saved market prices while refreshing.'), True
+            if cached.status != 'stale':
+                age = self.now() - datetime.fromisoformat(cached.fetched_at)
+                if timedelta(0) <= age < timedelta(hours=1):
+                    return replace(cached, status='cached'), False
+            return replace(cached, status='stale', note=REFRESH_PENDING), True
         return HistoryResult(note='Loading market prices…'), True
 
     def get(self, ticker: str, period: str = "1Y", *, manual=False, refresh=False) -> HistoryResult:
         (cached, due), path, version = self._lookup(ticker, period, manual)
         if not ticker or manual or quote_issue(ticker) or (not due and not refresh):
             return cached
+        protect_file = False
+        if not cached.prices and isinstance(version, tuple):
+            # A transient sharing violation can hide a longer saved series.
+            # Retry before the download so a partial response cannot displace it.
+            try:
+                cached, _ = self._cached_value(self._read_saved((ticker, period), path, version))
+            except (ValueError, TypeError, AttributeError, KeyError):
+                protect_file = True
+            except OSError:
+                return cached
         try:
-            result = _validated_history(self.provider.history(ticker, PERIODS[period]))
-            if not result.prices and cached.prices:
-                raise ValueError('Refresh returned no market prices')
+            with fresh_request(refresh):
+                result = _validated_history(self.provider.history(ticker, PERIODS[period]))
+            if result.prices:
+                check_history_unit(ticker, result.currency, result.source, listing_basis=Basis.CLOSE, normalized=True)
+            if cached.prices:
+                _check_refresh(cached, result, period, self.now())
             stamp = self.now().isoformat()
-            result = replace(result, fetched_at=stamp, attempted_at=stamp)
+            received = result.source.retrieved if result.source else stamp
+            result = replace(result, fetched_at=received, attempted_at=stamp)
         except Exception:
-            result = replace(cached, status='stale' if cached.prices else 'unavailable', attempted_at=self.now().isoformat(),
-                             note='Refresh failed; showing cached market prices.' if cached.prices else 'Market-price history could not be loaded. Try again later.')
+            note = (REFRESH_FAILED if cached.prices else
+                    'Market-price history could not be loaded. Try again later.')
+            result = replace(cached, status='stale' if cached.prices else 'unavailable',
+                             attempted_at=self.now().isoformat(), note=note)
         if path:
             try:
                 from portfolio_app.workspace.workspace_lock import workspace_lock, document_workspace
@@ -213,23 +317,25 @@ class HistoryService:
                         # attempt with no prices can still accept a successful fetch.
                         if latest.prices or not latest.attempted_at or result.status != 'fresh' or not result.prices:
                             return latest
-                    if not result.prices and isinstance(version, tuple):
-                        # A transient read error on first access may have hidden
-                        # valid saved prices. Never publish an empty result over them.
-                        try:
-                            saved, _ = self._cached_value((ticker, period), path, version)
-                        except OSError:
-                            return result
-                        if saved.prices:
-                            result = replace(saved, status='stale', attempted_at=result.attempted_at,
-                                             note='Refresh failed; showing cached market prices.')
+                    if protect_file and not result.prices:
+                        # A failed repair cannot replace an unreadable observation.
+                        # Keep the cooldown tied to this exact revision.
+                        self._memory[ticker, period] = version, result
+                        return result
                     path.parent.mkdir(parents=True, exist_ok=True)
-                    with staged_text(path, lambda handle: json.dump(vars(result), handle)) as temporary:
+                    # The original reader passes every key to HistoryResult.
+                    # Keep its schema when there is no provenance to record.
+                    record = vars(result).copy()
+                    if result.source is None:
+                        del record['source']
+                    else:
+                        record['source'] = asdict(result.source)
+                    with staged_text(path, lambda handle: json.dump(record, handle)) as temporary:
                         temporary.replace(path)
                     self._memory.pop((ticker, period), None)
                     return result
             except OSError:
-                result = replace(result, note="History loaded, but its cache could not be saved.")
+                result = replace(result, note=_notes(result.note, CACHE_ERROR))
         self._memory[ticker, period] = version, result
         return result
 
@@ -245,6 +351,8 @@ _ISO_DAILY = re.compile(
 
 def _trading_day(stamp):
     # Taking the provider's local date preserves the trading day across DST.
+    if isinstance(stamp, datetime):
+        return stamp.date()
     if isinstance(stamp, str) and _ISO_DAILY.fullmatch(stamp):
         try:
             return date.fromisoformat(stamp[:10])
@@ -257,23 +365,43 @@ def _trading_dates(dates):
     return pd.DatetimeIndex([_trading_day(stamp) for stamp in dates])
 
 
-def convert_price_history(result, target, legs):
-    """Convert unadjusted closes on dates with available historical FX."""
+def convert_price_history(result, target, legs, *, signed_values=False):
+    """Match positive FX rates to closes or to already aggregated signed position values."""
     if result.currency == target:
         return result
     prices = pd.Series(result.prices, index=_trading_dates(result.dates))
-    statuses = [result.status]
+    inputs = [ConversionLeg.from_history(result)]
+    notes = [result.note]
+    if result.status == 'stale' and not result.note:
+        notes.append('Using saved market prices.')
     for currency, inverse in ((result.currency, False), (target, True)):
         if currency == 'EUR':
             continue
         fx = legs.get(currency)
+        if fx and CACHE_ERROR in fx.note.splitlines():
+            notes.append(CACHE_ERROR)
         if fx is None or not fx.prices or fx.currency != 'EUR':
-            return HistoryResult(currency=target, note='Historical FX unavailable or loading. Native-currency history remains available.')
+            return HistoryResult(currency=target, note=_notes(*notes, _MISSING_FX))
+        if fx.status == 'stale':
+            if REFRESH_FAILED in fx.note.splitlines():
+                notes.append('FX refresh failed. Using saved rates.')
+            elif REFRESH_PENDING in fx.note.splitlines():
+                notes.append('Showing saved FX rates while refreshing.')
+            else:
+                notes.append('Using saved historical FX rates.')
         rates = pd.Series(fx.prices, index=_trading_dates(fx.dates))
-        prices = prices / rates.reindex(prices.index) if inverse else prices * rates.reindex(prices.index)
-        statuses.append(fx.status)
-    prices = prices.replace([float('inf'), -float('inf')], float('nan')).dropna()
+        rates = rates.where(rates.between(0, math.inf, inclusive="neither")).reindex(prices.index)
+        prices = prices / rates if inverse else prices * rates
+        inputs.append(ConversionLeg.from_history(fx, FXPair(currency), inverse=inverse))
+    lower = -math.inf if signed_values else 0
+    prices = prices[prices.between(lower, math.inf, inclusive="neither")]
+    if prices.empty:
+        return HistoryResult(currency=target, note=_notes(*notes, _MISSING_FX))
     dates = prices.index.to_numpy(dtype='datetime64[s]').astype(str).tolist()
+    omitted = len(prices) < len(result.prices)
     return replace(result, dates=tuple(dates), prices=tuple(prices), currency=target,
-                   status='stale' if 'stale' in statuses else result.status,
-                   note='Dates without historical FX are omitted.' if len(prices) < len(result.prices) else result.note)
+                   status='stale' if any(leg.status == 'stale' for leg in inputs) else result.status,
+                   fetched_at=timestamp(leg.fetched_at for leg in inputs),
+                   attempted_at=timestamp((leg.attempted_at for leg in inputs), latest=True),
+                   source=converted_source(inputs, prices.index, target, omitted=omitted),
+                   note=_notes(*notes, 'Dates without historical FX are omitted.' if omitted else ''))

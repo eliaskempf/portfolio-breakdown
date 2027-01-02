@@ -26,7 +26,7 @@ def test_manual_setup_skip_persists_currency_and_default(tmp_path, currency):
     activate(app, 'Positions')
     by_label(app.button, 'Add position').click().run()
     assert by_label(app.selectbox, 'Trade currency').value == currency
-    by_label(app.get('button_group'), 'Entry method').set_value('Existing holding').run()
+    by_label(app.button, 'Enter without purchase history').click().run()
     assert by_label(app.selectbox, 'Buy-in currency').value == currency
     by_label(app.button, 'Cancel').click().run()
     assert load_settings(personal).reporting_currency == currency
@@ -43,6 +43,8 @@ def test_review_categories_preserves_currency_through_modal_unmount(tmp_path):
     by_label(app.button, 'Save categories & continue').click().run()
     assert not app.exception
     assert load_settings(personal).reporting_currency == 'GBP'
+    assert by_label(app.selectbox, 'Trade currency').value == 'GBP'
+    by_label(app.button, 'Enter without purchase history').click().run()
     assert by_label(app.selectbox, 'Buy-in currency').value == 'GBP'
     by_label(app.button, 'Finish later').click().run()
     assert load_settings(personal).reporting_currency == 'GBP'
@@ -79,7 +81,16 @@ def test_currency_change_cancel_then_exclusions_and_roundtrip(tmp_path):
 
 
 def test_currency_estimates_need_review_and_confirmation(tmp_path):
+    from datetime import datetime, timezone
+    import json
+
     directory = create_demo_data(tmp_path / 'demo')
+    # This test reviews current FX. The static prices use an old example date.
+    path = directory / 'demo_prices.json'
+    data = json.loads(path.read_text())
+    for quote in data['fx'].values():
+        quote['observed_at'] = datetime.now(timezone.utc).isoformat()
+    path.write_text(json.dumps(data))
     app = launch(directory, 'Overview')
     change_review(app, 'USD')
     app.multiselect(key='currency_estimate_selection').set_value(['position-0']).run()
@@ -107,7 +118,7 @@ def test_foreign_buy_in_controls_supplied_rate_and_restart(tmp_path):
     save_settings(directory, 'GBP', None)
     app = launch(directory, 'Positions')
     position_action(app, 'Add position')
-    by_label(app.button, 'No match? Enter investment details').click().run()
+    by_label(app.button, 'Manual entry').click().run()
     by_label(app.text_input, 'Instrument name').set_value('Invented currency test')
     by_label(app.text_input, 'Quantity held (total)').set_value('2')
     by_label(app.text_input, 'Average buy-in per unit (optional)').set_value('100')
@@ -128,7 +139,7 @@ def test_linked_total_cost_conversion_and_metadata_edit_preserve_evidence(tmp_pa
     save_settings(directory, target, None)
     app = launch(directory, 'Positions')
     position_action(app, 'Add position')
-    by_label(app.button, 'No match? Enter investment details').click().run()
+    by_label(app.button, 'Manual entry').click().run()
     by_label(app.text_input, 'Instrument name').set_value('Invented linked cost')
     by_label(app.text_input, 'Quantity held (total)').set_value('2.5').run()
     by_label(app.text_input, 'Total buy-in (optional)').set_value('250').run()
@@ -146,11 +157,16 @@ def test_linked_total_cost_conversion_and_metadata_edit_preserve_evidence(tmp_pa
     app.session_state['position_edit_action'] = 'Edit position'
     app.session_state['position_edit_dialog'] = True
     app.run()
+    by_label(app.get('button_group'), 'Edit position').set_value('Details').run()
+    assert not any(field.label == 'Quantity held (total)' for field in app.text_input)
     by_label(app.text_input, 'Instrument name').set_value('Invented renamed cost').run()
     by_label(app.button, 'Save position').click().run()
     assert not app.exception and not app.error, [item.value for item in app.error]
     saved = read_snapshot(directory / 'holdings.csv').holdings.iloc[-1]
     assert active_components(saved) == parts
+    from portfolio_app.portfolio.holdings import load_holdings
+    current = load_holdings(directory / 'holdings.csv').iloc[-1]
+    assert current['name'] == 'Invented renamed cost' and active_components(current) == parts
 
 
 @pytest.mark.parametrize('rate,expected', [('0.75', 225), ('', None)])

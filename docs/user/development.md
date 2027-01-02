@@ -12,9 +12,18 @@ The main interface prioritizes quantitative results, exploration and actions.
 Labels, grouping and consistent controls should make the view understandable
 without introductory paragraphs or repeated explanations.
 
+- Keep routine fields and actions visible. Use progressive disclosure for
+  advanced settings. Show dependent fields when they apply, or offer a named
+  action that opens a focused editor. Keep active overrides visible.
+- Use dropdown selectors for values such as broker and category, and flat
+  command menus for actions such as those in **App menu**. Prefer these when
+  listing every choice would clutter the form.
+- Replace controls that [hide whole sections or open an unexpected view](workflow-design.md#dropdowns-and-expandable-sections)
+  in the area you change. Keep or add one only with a compelling usability
+  reason. Ordinary selectors and command menus need no exception.
 - Keep visible prose minimal. Prefer concise labels and short, contextual status
-  text. Put definitions in tooltips or help popovers, and methodology, assumptions,
-  provenance and extended explanations in expandable details or the user guide.
+  text. Use contextual help for definitions and the user guide for methodology,
+  assumptions, provenance and extended explanations.
   Treat prose as a removal signal during UI review: ordinary screens contain
   results, controls, short labels and actionable errors, not explanatory sentences.
   Put necessary explanations behind an explicit help action. Do not add paragraphs,
@@ -67,11 +76,12 @@ visible and leaves detailed category and position lists to their existing views.
 
 ### View changes and progressive disclosure
 
-Related views must share card widths, minimum heights and alignment. Keep their
-navigation and outer container stable. Position detail dialogs keep a viewport-bounded
-height across views and loading states; long content scrolls inside the window.
-Test the outer bounds throughout transitions, not just card dimensions. Replace
-the outgoing content before doing expensive work for the next view. Do not
+Related views share card widths, minimum heights and alignment. Follow the
+[form layout convention](workflow-design.md#form-layout) for dialogs. Keep
+the top edge, width and navigation stable within a task. Let the bottom edge
+follow the content up to the viewport limit. Scroll only the body beyond that
+limit. Test the outer bounds throughout transitions, including loading states.
+Replace the outgoing content before doing expensive work for the next view. Do not
 calculate a complete history merely to
 choose an already-selected tab, or repeat calculations during the same render.
 Reuse chart results only while journal facts, observation revisions, scope, currency,
@@ -180,8 +190,9 @@ for debugging, expose them only inside an explicitly opened internal diagnostics
 view, never in the normal import or transaction-review workflow.
 Show overwrite confirmation only when a value will actually be replaced.
 
-For new positions and dated holdings, one save creates or updates the holding and its applied
-transaction. New positions start at zero before their first purchase. Default
+For securities and unit-based physical assets, use the same security book for
+opening inventory and purchases. Only a confirmed first purchase starts at zero
+before the trade. A confirmed holding starts with the actual end-of-day units. Default
 to a direct save for trades after a confirmed holding date or an applied opening
 balance, even when the opening was created automatically. Undated holdings and
 positions with unapplied changes default to review. Show the resulting quantity
@@ -189,8 +200,7 @@ before saving. A secondary action
 switches the preview while preserving inputs. Existing summary holdings use a
 dated starting snapshot, retaining unknown costs and prior-history limitations.
 For an undated holding, block the direct trade and explain that the current
-quantity might already include it. A separate opening balance step dates
-only the existing holding. Require a day before the trade, retain the trade
+quantity might already include it. A separate opening balance step applies only the existing holding. Require a day before the trade, retain the trade
 draft and preview it again before the user saves it. Review pending opening
 entries with the trade.
 Trades overlapping a saved boundary require review. Pending evidence is never implicitly applied
@@ -220,6 +230,23 @@ metric-specific limitations. Do not infer evidence before a starting snapshot or
 claim that applied records prove the absence of omitted real-world transactions.
 Legacy completeness records remain readable but do not gate results. Market-data
 correction stays separate from transaction reconciliation.
+
+### Security balances and compatibility
+
+Use `read_snapshot` for the original CSV cells and document revision. Use
+`effective_holdings` with the matching journal for valuation, exposure, targets,
+exports and performance. Each active book replaces one position by stable key.
+Keep metadata and original cost evidence in the CSV. Replay all selected events
+together, including transfer destinations, before projecting remaining costs.
+
+`ledger.holding_commands` prepares confirmed openings and later checkpoints.
+The existing journal format stores each opening's source, original cost components
+and review. A user-confirmed checkpoint has a known closing date without an
+invented observation timestamp. An imported checkpoint without observation
+evidence retains its coverage limit. A new review can replace an opening with
+earlier trades, retaining the original record. Check both document revisions
+under the workspace lock. Publish frozen keys, journal and any affected category
+document through `publish_account_documents`. Reads never initiate conversion.
 
 ## Interface languages
 
@@ -521,10 +548,10 @@ development requirements. These notes contain no working portfolio data.
 
 - Navigation follows the UI refactor: Overview, Exposure, Positions, Rebalance.
 - Overview → Analytics shares the existing category selection, including its
-  descendants. Accounts can be narrowed in Risk settings. Exposure filters and position
+  descendants. Accounts can be narrowed beside the benchmark. Exposure filters and position
   search do not change this scope.
 - Historical risk comes first. Calculate risk loads the estimates; subsequent
-  refreshes are explicit. Benchmark and history window are in Risk settings.
+  refreshes are explicit. Benchmark and history window remain visible.
 - Risk shows beta, annualized volatility, benchmark correlation, per-holding
   beta and volatility contributions, and data coverage. The expandable correlation
   matrix uses display names without appended identifiers, a purple–teal diverging
@@ -533,7 +560,7 @@ development requirements. These notes contain no working portfolio data.
   nonpositive ratios. Fund fees and cash distribution yields do include eligible
   ETFs. Concentration and underlying company exposure are separate views of risk.
 - Positions has Holdings, Valuation, Yield & fund fees, and Risk views. Optional
-  columns are under Columns or, in the Risk view, Risk settings. Selecting a row opens its existing
+  columns are selected above the list. Selecting a row opens its existing
   details dialog; Key metrics contains fundamentals, definitions, provenance,
   and a private fund-fee editor. Holdings does not request analytics data.
 - Preserve the refactor's shared table interactions, short names, search, sort,
@@ -554,10 +581,9 @@ development requirements. These notes contain no working portfolio data.
 - Risk uses adjusted market-price histories, converted with historical FX to
   the reporting currency. The latest available price within each completed Friday-ending week is
   used. Empty weeks are not filled, and returns do not bridge missing endpoints.
-- Default benchmark is the direct MSCI ACWI net-return index (892400, NETR),
-  requested in reporting currency and validated against returned metadata.
-  Usable cached index levels precede a disclosed IUSQ.DE fallback. Custom tickers
-  do not substitute automatically; neither index nor equity histories are stitched.
+- The default benchmark uses adjusted prices of the MSCI ACWI ETF (`IUSQ.DE`).
+  Custom benchmarks retain their selected ticker. The shared history selector
+  supports reviewed alternative listings for equities with insufficient history.
   Windows are 1, 3, or 5 years, default 3. All included holdings and the benchmark share the same
   sample of at least 52 weekly returns. Provider-supplied betas are not used.
 - Portfolio weekly return is the sum of holding weekly returns × today's

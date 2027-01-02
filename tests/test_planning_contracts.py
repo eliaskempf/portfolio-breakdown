@@ -312,7 +312,7 @@ def test_newly_opened_quarterly_product_is_matched_across_editors(tmp_path, sect
     activate(app, 'Futures')
     by_label(app.get('button_group'), 'Account workspace').set_value('Studies').run()
     by_label(app.get('button_group'), 'Study type').set_value('Advanced studies').run()
-    by_label(app.selectbox, 'Study position').set_value('q').run()
+    by_label(app.radio, 'Study position').set_value('q').run()
     assert by_label(app.number_input, 'Initial / contract').value == pending.margin
     assert next(n for n in app.number_input if n.key.endswith('_fee')).value == pending.fee
     assert load_policy(tmp_path)[0] == policy
@@ -325,8 +325,7 @@ def test_newly_opened_quarterly_product_is_matched_across_editors(tmp_path, sect
         by_label(app.selectbox, 'Contribution priority').set_value('minimum').run()
         by_label(app.button, 'Save funding settings').click().run()
     else:
-        by_label(app.get('button_group'), 'Targets to edit').set_value('Exposure targets').run()
-        by_label(app.get('button_group'), 'Exposure settings').set_value(section).run()
+        by_label(app.get('button_group'), 'Targets to edit').set_value(section).run()
         by_label(app.number_input, 'Upper leverage').set_value(1.6).run()
         by_label(app.button, 'Save leverage').click().run()
     assert not app.exception
@@ -385,3 +384,43 @@ if data is not None:
         assert by_label(app.number_input, 'Manual input').value == 42.
     finally:
         ui._request.clear()
+
+
+def test_conditional_rule_save_keeps_pending_sizing_and_cancel_discards_draft(tmp_path):
+    journal = _contribution_workspace(tmp_path)
+    pid = journal.investments[0].id
+    reserve = Reserve(pid, (BAND,), (Product(pid, margin=500), replace(AUTO, bucket='core')))
+    policy = Policy((reserve,), sizing='dynamic')
+    save_policy(tmp_path, policy, None)
+    app = launch_actual(tmp_path)
+    activate(app, 'Rebalance', 'Targets')
+
+    def groups(label):
+        return by_label(app.get('button_group'), label)
+
+    groups('Targets to edit').set_value('Futures targets').run()
+    by_label(app.radio, 'Position sizing').set_value('advisory').run()
+    groups('Strategy settings').set_value('Advanced rules').run()
+    by_label(app.button, 'Add rule').click().run()
+    assert not any('Threshold' in n.label for n in app.number_input)
+    groups('Desired futures notional').set_value('>=').run()
+    by_label(app.number_input, 'Threshold (EUR)').set_value(100000.).run()
+    by_label(app.multiselect, 'Products').set_value([AUTO.id]).run()
+    by_label(app.button, 'Save rule').click().run()
+    assert not app.exception
+    saved, revision = load_policy(tmp_path)
+    assert saved == replace(policy, rules=(Rule((AUTO.id,), 1, '>=', 100000.),))
+    assert by_label(app.radio, 'Position sizing').value == 'advisory'
+    by_label(app.button, 'Add rule').click().run()
+    groups('Rule type').set_value('share').run()
+    assert by_label(app.selectbox, 'Primary product').value == pid
+    by_label(app.multiselect, 'Other products').set_value([AUTO.id]).run()
+    by_label(app.selectbox, 'Primary product').set_value(AUTO.id).run()
+    assert not by_label(app.multiselect, 'Other products').value
+    assert len(by_label(app.multiselect, 'Other products').options) == 1
+    by_label(app.button, 'Cancel').click().run()
+    assert load_policy(tmp_path)[1] == revision
+    by_label(app.button, 'Add rule').click().run()
+    assert groups('Rule type').value == 'quantity'
+    assert not by_label(app.multiselect, 'Products').value
+    assert not app.exception

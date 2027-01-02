@@ -1,5 +1,6 @@
 """Invented provider responses only: discovery, pagination, weights and refresh."""
 from copy import deepcopy
+from functools import partial
 from datetime import date
 from io import BytesIO
 import json
@@ -168,6 +169,69 @@ def test_vanguard_rejects_incomplete_or_unsafe_exports(failure):
         retrieve_snapshot(isin, source, fetch)
 
 
+@pytest.mark.parametrize('provider', ['amundi', 'spdr', 'vanguard'])
+@pytest.mark.parametrize('distinct', [True, False])
+def test_same_isin_requires_distinct_listing_evidence(provider, distinct):
+    if provider == 'amundi':
+        doc = amundi_document()
+        items = doc['products'][0]['composition']['compositionData']
+        items[1] = deepcopy(items[0])
+        if distinct:
+            items[1]['compositionCharacteristics'].update(bbg='SECOND', currency='GBP')
+        parse = amundi.parse_holdings
+        content = encoded(doc)
+    elif provider == 'spdr':
+        rows = ss_rows()
+        rows[7] = rows[6].copy()
+        if distinct:
+            rows[7][1], rows[7][4] = 'SECOND', 'GBP'
+        parse = partial(spdr.parse_holdings, asset_class='equity')
+        content = xlsx(rows)
+    else:
+        rows = [vg_row(0), vg_row(0)]
+        if distinct:
+            rows[1]['sedol1'] = 'SECOND'
+        parse = vanguard.parse_holdings
+        content = encoded({'isin': FUND, 'items': rows})
+
+    if not distinct:
+        with pytest.raises(DataError, match='listing'):
+            parse(content, expected_isin=FUND)
+        return
+    _, frame, _ = parse(content, expected_isin=FUND)
+    security, = frame.loc[frame['isin'].eq(invented_isin(0))].to_dict('records')
+    assert security['weight'] == pytest.approx(.4 if provider == 'vanguard' else .1)
+    assert security['market_currency'] == ''
+    listings = json.loads(security['source_listings'])
+    assert len(listings) == 2
+    assert sum(r['weight'] for r in listings) == pytest.approx(security['weight'])
+    field = 'source_ticker' if provider == 'amundi' else 'source_sedol'
+    assert 'SECOND' in {r[field] for r in listings}
+
+
+def test_listing_weights_are_combined_before_partial_selection():
+    doc = amundi_document()
+    items = doc['products'][0]['composition']['compositionData']
+    items[1]['compositionCharacteristics'].update(isin=invented_isin(0), name='Invented company 0')
+    for item in items[:2]:
+        item['weight'] = item['compositionCharacteristics']['weight'] = .03
+    items.append(deepcopy(items[-1]))
+    items[-1]['compositionCharacteristics']['type'] = 'UNSUPPORTED'
+    doc['products'][0]['composition']['totalNumberOfInstruments'] = len(items)
+    _, frame, notes = amundi.parse_holdings(encoded(doc), expected_isin=FUND)
+    assert 'Partial holdings' in notes and len(frame) == 10
+    assert frame.iloc[0]['isin'] == invented_isin(0)
+    assert frame.iloc[0].weight == pytest.approx(.06)
+    assert frame.weight.sum() == pytest.approx(.51)
+
+
+def test_vanguard_rejects_conflicting_names_even_with_different_listing_ids():
+    rows = [vg_row(1), vg_row(1)]
+    rows[1].update(sedol1='SECOND', securityLongDescription='Conflicting security')
+    with pytest.raises(DataError, match='Conflicting metadata'):
+        vanguard.parse_holdings(encoded({'isin': FUND, 'items': rows}), expected_isin=FUND)
+
+
 def test_vanguard_same_isin_listings_combine_without_inventing_country_or_ticker():
     rows = [vg_row(1), vg_row(1)]
     rows[1]['bloombergIsoCountry'] = 'US'
@@ -237,7 +301,7 @@ def test_amundi_generic_discovery_and_refresh(tmp_path):
             assert json_body['productIds'] == [FUND]
             return encoded(doc)
         if 'getProductPageUrl' in url:
-            return AM_URL.removeprefix('https://').encode()
+            return (AM_URL.removeprefix('https://') + '?campaign=synthetic#details').encode()
         raise OSError('Invented provider unavailable')
     isin, source = Discovery(fetch).resolve({'isin': FUND})
     assert source.product_url == AM_URL
@@ -288,3 +352,10 @@ def test_spdr_rejects_synthetic_and_foreign_download_host():
     fetch.link = 'https://example.com/holdings-daily-emea-en-invented.xlsx'
     with pytest.raises(DataError, match='Untrusted'):
         spdr.source(SS_URL, fetch)
+
+
+def test_state_street_workbook_size_checked_before_loading_any_sheet(monkeypatch):
+    monkeypatch.setattr(spdr, '_MAX_WORKBOOK', 64)
+    monkeypatch.setattr(spdr.pd, 'read_excel', lambda *a, **k: pytest.fail('Oversized workbook parsed'))
+    with pytest.raises(DataError, match='oversized'):
+        spdr.parse_holdings(xlsx(ss_rows(False)), expected_isin=FUND, asset_class='equity')

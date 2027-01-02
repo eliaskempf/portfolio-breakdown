@@ -1,4 +1,7 @@
 """Normal-app futures entry with an explicitly invented portfolio."""
+from dataclasses import replace
+
+import pytest
 from streamlit.testing.v1 import AppTest
 from portfolio_app.ledger.account_journal import load_journal, save_journal
 from test_actual_portfolio import invented
@@ -31,19 +34,82 @@ def test_existing_actual_account_normal_tabs_and_views(tmp_path):
     assert not (tmp_path/'futures-sandbox.json').exists()
 
 
+@pytest.mark.parametrize('has_future', [False, True])
+def test_positions_and_overview_use_same_equity_and_overdraft_history(tmp_path, monkeypatch, has_future):
+    from portfolio_app.analytics.analytics_service import load_risk
+    from portfolio_app.derivatives.derivative_market import manual_mark
+    from portfolio_app.interface.views.analytics import portfolio_analytics_ui, position_metrics_ui
+    from portfolio_app.ledger.account_journal import Event, append_events
+    from portfolio_app.ledger.account_observations import bind_mark, save_observations
+    from test_actual_risk import SyntheticService
+    from test_risk import TODAY, history, market
+
+    _, journal, contract = invented(tmp_path)
+    if not has_future:
+        journal = replace(journal, positions=(), contracts=(), events=journal.events[:1])
+    journal = append_events(journal, [Event('usd', '2026-01-02', 'cash_open',
+        account_id='a', currency='USD', amount=-100)])
+    save_journal(tmp_path, journal, None)
+    if has_future:
+        mark = bind_mark(journal, 'p', manual_mark(contract, '2026-01-05', 1010))
+        save_observations(tmp_path, {'p': mark}, {}, None)
+    prices = history(market())
+    estimates = []
+
+    def estimate(positions, directory, demo, benchmark, years, refresh, **kwargs):
+        response = load_risk(positions, directory, demo, 'BENCH', years, refresh,
+                             service=SyntheticService(prices, fx=prices), today=TODAY, **kwargs)
+        estimates.append(response)
+        return response
+
+    for module in (portfolio_analytics_ui, position_metrics_ui):
+        monkeypatch.setattr(module, 'view_risk', estimate)
+    app = launch_actual(tmp_path)
+    by_label(app.get('button_group'), 'Overview view').set_value('Analytics').run()
+    by_label(app.button, 'Calculate risk').click().run()
+    assert not app.exception
+    overview, overview_sources = estimates[-1]
+    estimates.clear()
+    activate(app, 'Positions')
+    by_label(app.get('button_group'), 'Position view').set_value('Risk').run()
+    assert not app.exception
+    positions, sources = estimates[-1]
+    equity = (20192 if has_future else 20000) - 90
+    assert overview.denominator == equity
+    assert positions.denominator == equity
+    assert positions.beta == overview.beta == pytest.approx(-90 / equity)
+    assert positions.holdings.loc['account-cash:a:USD', 'Weight'] == pytest.approx(-90 / equity)
+    for frame in (sources, overview_sources):
+        debt = frame.loc[frame.Role.eq('Debt')]
+        assert debt.Use.to_list() == ['Included']
+        assert debt.Instrument.to_list() == ['USD/EUR']
+
+
 def test_add_future_from_normal_position_dialog(tmp_path):
     invented(tmp_path)
     app=launch_actual(tmp_path)
     activate(app,'Positions')
     by_label(app.button,'Add position').click().run()
     by_label(app.get('button_group'),'Position type').set_value('Future').run()
-    maturity = by_label(app.selectbox, 'Exact contract maturity')
-    maturity.select_index(0).run()
+    assert by_label(app.selectbox, 'Futures product').value is None
+    assert by_label(app.selectbox, 'Exact contract maturity').disabled
+    assert by_label(app.button, 'Review changes').disabled
+    assert by_label(app.text_input, 'Opening fees').value == '0'
+    by_label(app.text_input, 'Fill price').set_value('1000').run()
     assert not app.exception
-    by_label(app.text_input,'Fill price').set_value('1000').run()
-    by_label(app.radio, 'Record').set_value('Already-open position snapshot').run()
+    by_label(app.selectbox, 'Futures product').set_value('FMWN').run()
+    maturity = by_label(app.selectbox, 'Exact contract maturity')
+    assert by_label(app.text_input, 'Fill price').value == '1000'
+    assert by_label(app.button, 'Review changes').disabled
+    maturity.select_index(0).run()
+    assert by_label(app.text_input, 'Fill price').value == '1000'
+    assert not app.exception
+    assert by_label(app.text_input, 'Opening fees').value == '0'
+    assert by_label(app.button, 'Cancel')
+    assert by_label(app.text_input, 'Fill price').value == '1000'
+    by_label(app.get('button_group'), 'Record').set_value('Already-open position snapshot').run()
     assert not any(item.label == 'Account start' for item in app.radio)
-    by_label(app.radio, 'Record').set_value('New opening trade').run()
+    by_label(app.get('button_group'), 'Record').set_value('New opening trade').run()
     assert by_label(app.radio, 'Account start').value == 'Existing balance'
     assert 'No broker connection' in by_label(app.selectbox,'Account').proto.help
     assert 'Actual cash' in by_label(app.text_input,'Cash balance (cash only, not account net liquidation value)').proto.help
@@ -63,6 +129,32 @@ def test_add_future_from_normal_position_dialog(tmp_path):
     restarted=launch_actual(tmp_path)
     assert not restarted.exception
     assert 'Futures' in [t.label for t in restarted.tabs]
+
+
+def test_snapshot_trade_fields_available_before_product_or_account(tmp_path):
+    from datetime import date, timedelta
+    _, journal, _ = invented(tmp_path)
+    save_journal(tmp_path, journal, None)
+    app = launch_actual(tmp_path)
+    activate(app, 'Positions')
+    by_label(app.button, 'Add position').click().run()
+    by_label(app.get('button_group'), 'Position type').set_value('Future').run()
+    by_label(app.get('button_group'), 'Record').set_value('Already-open position snapshot').run()
+    assert by_label(app.selectbox, 'Account').value is None
+    assert by_label(app.selectbox, 'Futures product').value is None
+    by_label(app.number_input, 'Signed contracts (negative for short)').set_value(-2)
+    by_label(app.text_input, 'Last settled price / clearing basis').set_value('123').run()
+    by_label(app.selectbox, 'Account').set_value('a').run()
+    by_label(app.selectbox, 'Futures product').set_value('Manual contract').run()
+    by_label(app.text_input, 'Product code').set_value('EXAMPLE')
+    by_label(app.text_input, 'Currency per index point').set_value('10').run()
+    assert by_label(app.button, 'Review changes').disabled
+    by_label(app.date_input, 'Exact contract maturity').set_value(date.today() + timedelta(days=90)).run()
+    assert not app.exception
+    assert by_label(app.number_input, 'Signed contracts (negative for short)').value == -2
+    assert by_label(app.text_input, 'Last settled price / clearing basis').value == '123'
+    assert not by_label(app.button, 'Review changes').disabled
+    assert load_journal(tmp_path)[0] == journal
 
 
 def test_normal_lifecycle_settlement_partial_close_roll_and_manual_tax(tmp_path):
@@ -181,8 +273,14 @@ def test_cash_deposit_keeps_prior_settlements_eligible(tmp_path):
 
 
 
-def test_empty_account_setup_and_scoped_actions(tmp_path):
+def test_empty_account_setup_and_scoped_actions(tmp_path, monkeypatch):
     from portfolio_app.ledger import account_journal as ledger
+    from portfolio_app.monitoring.monitoring_service import monitoring_for
+    from portfolio_app.monitoring.monitoring_market import SyntheticMonitoringProvider
+
+    # The initial Browse view can start acquisition before the user switches
+    # to account alerts. Isolate that worker as well as portfolio quotes.
+    monkeypatch.setattr(monitoring_for(tmp_path).market, 'provider', SyntheticMonitoringProvider())
     _, journal, _ = invented(tmp_path)
     app = launch_actual(tmp_path)
     activate(app, 'Positions')
@@ -240,3 +338,30 @@ def test_contract_alert_opens_the_selected_contract_account(tmp_path):
     alert.click().run()
     assert by_label(app.selectbox, 'Monitored account').value == 'second'
     assert not app.exception and load_journal(tmp_path)[0] == journal
+
+
+def test_ftaw_method_and_review_before_posting(tmp_path, monkeypatch):
+    from portfolio_app.derivatives.derivative_market import make_contract
+    from portfolio_app.interface.views.derivatives import contract_maturity_ui
+
+    monkeypatch.setattr(contract_maturity_ui, 'listed_contracts', lambda code: (make_contract(code, '2099-03-20'),))
+    invented(tmp_path)
+    app = launch_actual(tmp_path)
+    activate(app, 'Positions')
+    by_label(app.button, 'Add position').click().run()
+    by_label(app.get('button_group'), 'Position type').set_value('Future').run()
+    by_label(app.selectbox, 'Futures product').set_value('FTAW').run()
+    by_label(app.selectbox, 'Exact contract maturity').select_index(0).run()
+    assert any('TAWNT01U' in caption.value for caption in app.caption)
+    assert by_label(app.get('button_group'), 'Execution method').value == 'order_book'
+    by_label(app.text_input, 'Account name').set_value('Invented futures account').run()
+    by_label(app.text_input, 'Fill price').set_value('1000.01').run()
+    assert any('tick of 0.5' in message.value for message in app.info)
+    assert not any(b.label == 'Save reviewed changes' for b in app.button)
+    by_label(app.get('button_group'), 'Execution method').set_value('trade_entry').run()
+    by_label(app.button, 'Review changes').click().run()
+    assert any('T7 Trade Entry' in str(frame.value) for frame in app.dataframe)
+    by_label(app.button, 'Save reviewed changes').click().run()
+    assert not app.exception
+    saved, _ = load_journal(tmp_path)
+    assert [event.execution_method for event in saved.events if event.kind == 'trade'] == ['trade_entry']

@@ -4,7 +4,16 @@ from dataclasses import dataclass
 from datetime import date, timedelta
 from functools import lru_cache
 
+from portfolio_app.market.sessions import (
+    VENUES as VENUES, exchange_calendar as exchange_calendar, fx_closed_day, listing_calendar as listing_calendar,
+)
 from portfolio_app.performance.history_observations import index_observations, lookup, rate
+
+
+def option_subjects(events, accounts):
+    return {fill.contract_id for event in events
+            if event.kind == 'option_trade' and event.in_scope(accounts)
+            for fill in event.fills}
 
 
 def scope_observations(journal, scope, observations, target):
@@ -17,6 +26,9 @@ def scope_observations(journal, scope, observations, target):
     contracts = {p.contract_id for p in positions.values()}
     subjects.update(positions)
     subjects.update(contracts)
+    events = effective_events(journal)
+    if journal.option_strategies:
+        subjects.update(option_subjects(events, scope.accounts))
     index = index_observations(observations)
     rows = [offset for subject in subjects for offset in index.scope_rows.get(('price', subject), ())]
     price_currencies = {index.active[offset].currency for offset in rows}
@@ -30,8 +42,8 @@ def scope_observations(journal, scope, observations, target):
             currencies.update(c.currency for c in event.charges)
             currencies.update(p['currency'] for p in event.costs)
             currencies.update(p['currency'] for lot in event.lots for p in lot.costs)
-    for event in effective_events(journal):
-        if event.account_id in scope.accounts or event.other_account_id in scope.accounts or event.position_id in positions:
+    for event in events:
+        if event.in_scope(scope.accounts) or event.other_account_id in scope.accounts or event.position_id in positions:
             currencies.update((event.currency, event.other_currency))
     pairs = {(native, target) for native in currencies - {'', target}}
     pairs |= {(right, left) for left, right in tuple(pairs)}
@@ -66,54 +78,6 @@ def scope_observation_dates(journal, scope, observations, target):
         if observation.kind == 'value' and observation.currency == target and observation.amount < 0:
             negative.add(observation.date)
     return ScopeObservationDates(frozenset(chart), frozenset(boundaries), frozenset(negative), requires_fx_validation)
-
-
-# Provider venue codes, not ticker suffixes or an instrument's domicile.
-VENUES = {
-    'NYQ': ('XNYS', 'America/New_York'),
-    'NMS': ('XNAS', 'America/New_York'),
-    'NGM': ('XNAS', 'America/New_York'),
-    'NCM': ('XNAS', 'America/New_York'),
-    'PCX': ('XNYS', 'America/New_York'),
-    'ASE': ('XNYS', 'America/New_York'),
-    'GER': ('XETR', 'Europe/Berlin'),
-    'FRA': ('XFRA', 'Europe/Berlin'),
-    'STU': ('XSTU', 'Europe/Berlin'),
-    'LSE': ('XLON', 'Europe/London'),
-    'PAR': ('XPAR', 'Europe/Paris'),
-    'AMS': ('XAMS', 'Europe/Amsterdam'),
-    'EBS': ('XSWX', 'Europe/Zurich'),
-}
-
-# Public historical FX session facts, not equity/bank holiday rules. Late
-# reopenings at/after 17:00 New York begin the next daily closing session.
-# Sources: OANDA holiday-trading-hours and QuantConnect/Lean
-# Data/market-hours/market-hours-database.json, Forex-oanda-[*].
-# Keep dates explicit: an undocumented future holiday must not mask a gap.
-FX_DAILY_CLOSURES = frozenset({
-    '2016-01-01', '2016-12-25', '2017-01-01', '2018-12-25',
-    '2019-01-01', '2019-12-25', '2020-01-01', '2020-12-25',
-    '2021-01-01', '2022-12-25', '2022-12-26', '2023-01-01',
-    '2023-01-02', '2023-12-24', '2023-12-25', '2023-12-31',
-    '2024-01-01', '2024-12-25', '2025-01-01', '2025-12-25', '2026-01-01',
-})
-FX_HOLIDAY_CURRENCIES = frozenset({'EUR', 'USD', 'GBP', 'CHF', 'JPY', 'CAD', 'AUD', 'NZD'})
-
-
-def fx_closed_day(day, source, target):
-    return day.weekday() >= 5 or (day.isoformat() in FX_DAILY_CLOSURES
-        and {source, target} <= FX_HOLIDAY_CURRENCIES)
-
-
-def listing_calendar(metadata):
-    calendar, zone = VENUES.get(metadata.get('exchangeName'), ('', ''))
-    return (calendar, zone) if zone and metadata.get('exchangeTimezoneName') == zone else ('', '')
-
-
-@lru_cache(maxsize=64)
-def exchange_calendar(name, year):
-    import exchange_calendars as calendars
-    return calendars.get_calendar(name, start=f'{year-1}-01-01', end=f'{year+1}-12-31')
 
 
 @lru_cache(maxsize=16384)
@@ -204,6 +168,22 @@ def price_at(observations, subjects, stamp, *, events=(), contract=None):
             continue
         if closed_interval(previous.calendar, previous.date, stamp):
             return previous
+    return None
+
+
+def option_price_at(observations, contract, stamp, listings):
+    """Recheck the chosen close, including any price carried through a market holiday."""
+    from portfolio_app.market.option_symbols import matches_close
+
+    if stamp > contract.expiry:
+        return None
+    close = price_at(observations, (contract.id,), stamp)
+    if close and matches_close(close, contract, listings):
+        if close.date != stamp and not close.manual:
+            if (contract.currency != 'USD' or close.calendar != 'XNYS'
+                    or close.exchange_timezone != 'America/New_York'):
+                return None
+        return close
     return None
 
 

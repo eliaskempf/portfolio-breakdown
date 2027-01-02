@@ -1,9 +1,86 @@
 """Real-browser position entry using only synthetic workspaces and offline search."""
+import os
 import re
 import pytest
 
+from browser_runtime import browser_session
+from portfolio_app.localization import catalog
+from synthetic_view import synthetic_view
 from test_ux_browser import playwright, ux_page  # noqa: F401
 from browser_support import check_menu_hover, open_app, open_app_menu, select_tab, settle, settle_layout
+
+
+def _saved_picker():
+    from pathlib import Path
+    from unittest.mock import patch
+    import streamlit as st
+    from portfolio_app.interface.shared import instrument_ui
+    from portfolio_app.interface.shared.presentation import apply_style
+    from portfolio_app.interface.views.positions.position_ui import render_position_form
+    from portfolio_app.localization import PresentationPreferences
+    from portfolio_app.market.instruments import Instrument
+    from portfolio_app.portfolio.positions import read_snapshot
+
+    root = Path(__file__).parent
+    path = root / 'holdings.csv'
+    st.set_page_config(layout='wide')
+    st.session_state.app_presentation = PresentationPreferences(language=(root / 'language').read_text())
+    st.session_state.setdefault('position_edit_fields_without_history', True)
+    apply_style()
+    with patch.object(instrument_ui, 'InstrumentSearch') as provider:
+        provider.return_value.last_error = ''
+        provider.return_value.search.side_effect = lambda q: [Instrument('DUPE', 'Shared', kind='ETF')] if q == 'dupe' else []
+        provider.return_value.details.side_effect = lambda selected: selected
+        render_position_form(path, read_snapshot(path), [])
+
+
+@pytest.mark.parametrize('language,width', [('en', 1366), ('de', 390)])
+def test_ambiguous_search_needs_deliberate_saved_choice(tmp_path, language, width):
+    tr = catalog(language).gettext
+    (tmp_path / 'language').write_text(language)
+    path = tmp_path / 'holdings.csv'
+    path.write_text('id,name,ticker,isin,shares\n'
+                    'one,Shared,DUPE,US0378331005,1\n'
+                    'two,Shared,DUPE,DE0005933931,1\n'
+                    + ''.join(f'item{i},Other {i},FAKE{i},,1\n' for i in range(6)))
+    before = path.read_bytes()
+    with synthetic_view(tmp_path, _saved_picker) as url, browser_session() as runner:
+        browser = runner.chromium.launch(executable_path=os.environ.get('PORTFOLIO_TEST_CHROMIUM'),
+            args=['--no-sandbox', '--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1'])
+        page = browser.new_page(viewport={'width': width, 'height': 950})
+        page.route('**/*', lambda route: route.continue_() if route.request.url.startswith(url + '/') else route.abort())
+        open_app(page, url)
+        amount = page.get_by_role('textbox', name=tr('Quantity held (total)'), exact=True)
+        amount.fill('3')
+        amount.press('Enter')
+        settle(page)
+        search = page.get_by_role('searchbox', name=tr('Find an investment'), exact=True)
+        search.fill('DUPE')
+        choice = page.locator('.results article > button').last
+        playwright.expect(choice).to_contain_text('DUPE')
+        search.press('ArrowDown')
+        for _ in range(2):
+            page.keyboard.press('ArrowDown')
+        playwright.expect(choice).to_be_focused()
+        choice.press('Enter')
+        playwright.expect(page.get_by_role('alert')).to_contain_text(
+            tr('Check the saved instrument for this ticker. Search by its saved name or ISIN.'))
+        search.fill('NO MATCH')
+        playwright.expect(page.locator('.results article')).to_have_count(0)
+        playwright.expect(amount).to_have_value('3')
+        search.fill('DE0005933931')
+        saved = page.locator('.results article > button').first
+        playwright.expect(saved).to_contain_text('DE0005933931')
+        search.press('ArrowDown')
+        playwright.expect(saved).to_be_focused()
+        saved.press('Enter')
+        playwright.expect(page.locator('.listing-summary')).to_contain_text('DE0005933931')
+        settle(page)  # Wait for the previous form's amount field to unmount.
+        playwright.expect(amount).to_have_value('3')
+        playwright.expect(page.get_by_test_id('stException')).to_have_count(0)
+        assert page.evaluate('document.documentElement.scrollWidth <= window.innerWidth')
+        browser.close()
+    assert before == path.read_bytes()
 
 
 def add_manually(page, *, purchase=False):
@@ -11,8 +88,8 @@ def add_manually(page, *, purchase=False):
     page.get_by_role('button', name=re.compile(r'^(?:add )?Add position$')).click()
     dialog = page.get_by_role('dialog')
     if not purchase:
-        page.streamlit_reruns.click(page, dialog.get_by_text('Existing holding', exact=True))
-    dialog.get_by_role('button', name='No match? Enter investment details', exact=True).click()
+        page.streamlit_reruns.click(page, dialog.get_by_role('button', name='Enter without purchase history', exact=True))
+    dialog.get_by_role('button', name='Manual entry', exact=True).click()
     # The amount fields already exist in search mode. Wait for the manual
     # form's completed rerender before opening a dropdown that it would dismiss.
     playwright.expect(dialog.get_by_role('button', name='Search investments', exact=True)).to_be_visible()
@@ -31,14 +108,18 @@ def test_position_types_fit_and_future_is_selectable(ux_page):
     select_tab(page, 'Positions')
     page.get_by_role('button', name=re.compile(r'^(?:add )?Add position$')).click()
     dialog = page.get_by_role('dialog')
+    playwright.expect(dialog.get_by_text('No match? Enter investment details')).to_have_count(0)
+    playwright.expect(dialog.get_by_text('Quantity bought: enter a value greater than zero.')).to_have_count(0)
+    playwright.expect(dialog.get_by_role('button', name='Manual entry', exact=True)).to_be_visible()
+    playwright.expect(dialog.get_by_role('button', name='Save purchase', exact=True)).to_be_disabled()
     instrument = dialog.get_by_role('combobox', name='Existing instrument')
     future = dialog.get_by_role('radio', name='Future', exact=True)
-    playwright.expect(instrument).to_be_visible()
+    playwright.expect(instrument).to_have_count(0)
     help_icon = dialog.get_by_role('button', name='Help for Position type').locator('xpath=ancestor::span[@data-testid="stTooltipIcon"]')
     assert help_icon.evaluate('el => getComputedStyle(el).pointerEvents') == 'none'
-    for control, explanation in [('Position type', 'ETFs, ETCs'), ('Entry method', 'total units you held on a date')]:
-        dialog.get_by_role('button', name=f'Help for {control}', exact=True).focus()
-        playwright.expect(page.get_by_role('tooltip').filter(has_text=explanation)).to_be_visible()
+    playwright.expect(dialog.get_by_role('radiogroup', name='Entry method')).to_have_count(0)
+    dialog.get_by_role('button', name='Help for Position type', exact=True).focus()
+    playwright.expect(page.get_by_role('tooltip').filter(has_text='ETFs, ETCs')).to_be_visible()
     group = dialog.get_by_role('radiogroup', name='Position type')
     hints = dialog.locator('.position-type-examples')
     page.mouse.move(0, 0)
@@ -50,11 +131,11 @@ def test_position_types_fit_and_future_is_selectable(ux_page):
     playwright.expect(hints.locator('span:visible')).to_contain_text('ETFs')
     future.focus()
     playwright.expect(hints.locator('span:visible')).to_contain_text('expiry date')
-    picker = dialog.locator('.st-key-position_edit_instrument')
+    picker = dialog.get_by_role('searchbox', name='Find an investment')
     sizes = {}
     for width in (1440, 880, 620, 390):
         page.set_viewport_size({'width': width, 'height': 950})
-        next_field = dialog.get_by_role('radiogroup', name='Entry method')
+        next_field = dialog.get_by_role('searchbox', name='Find an investment')
         distance = next_field.bounding_box()['y'] - group.bounding_box()['y']
         for label, example in [('Cash account', 'savings'), ('Listed investment', 'ETFs'),
                                ('Future', 'expiry date'), ('Physical asset', 'gold coins')]:
@@ -88,6 +169,36 @@ def test_position_types_fit_and_future_is_selectable(ux_page):
     playwright.expect(page.get_by_test_id('stException')).to_have_count(0)
 
 
+def test_position_forms_keep_the_same_anchor_and_use_available_height(ux_page):
+    page, _ = ux_page
+    page.set_viewport_size({'width': 1366, 'height': 900})
+    select_tab(page, 'Positions')
+    page.get_by_role('button', name=re.compile(r'Add position$')).click()
+    dialog = page.get_by_role('dialog')
+    group = dialog.get_by_role('radiogroup', name='Position type')
+    playwright.expect(group).to_be_visible()
+    settle_layout(page)
+    frame, tabs = dialog.bounding_box(), group.bounding_box()
+    heights = []
+    for label in ('Listed investment', 'Cash account', 'Physical asset', 'Future', 'Option', 'Listed investment'):
+        option = group.get_by_role('radio', name=label, exact=True)
+        if not option.is_checked():
+            page.streamlit_reruns.click(page, option)
+        settle_layout(page)
+        rect = dialog.bounding_box()
+        assert all(rect[key] == frame[key] for key in ('x', 'y', 'width'))
+        assert group.bounding_box() == tabs
+        assert rect['y'] == 24 and rect['height'] <= 852
+        assert dialog.evaluate('e => e.lastElementChild.scrollHeight <= e.lastElementChild.clientHeight + 1')
+        heights.append(rect['height'])
+    assert heights[1] < heights[0] == heights[-1]
+    page.set_viewport_size({'width': 390, 'height': 600})
+    settle_layout(page)
+    assert dialog.bounding_box()['height'] == pytest.approx(552, abs=1)
+    assert dialog.evaluate('e => e.lastElementChild.scrollHeight > e.lastElementChild.clientHeight')
+    playwright.expect(dialog.get_by_role('button', name='Cancel', exact=True)).to_be_enabled()
+
+
 def test_position_type_help_opens_with_a_touch_tap(ux_page):
     desktop, _ = ux_page
     with desktop.context.browser.new_context(has_touch=True, is_mobile=True,
@@ -118,12 +229,36 @@ def test_position_type_help_opens_with_a_touch_tap(ux_page):
         playwright.expect(page.get_by_test_id('stException')).to_have_count(0)
 
 
+def test_alternate_holding_entry_keeps_the_two_drafts_separate(ux_page):
+    page, _ = ux_page
+    dialog = add_manually(page, purchase=True)
+    runs = page.streamlit_reruns
+
+    def field(name):
+        return dialog.get_by_role('textbox', name=name, exact=True)
+
+    purchase = [('Instrument name', 'Invented investment'), ('Quantity bought', '4'),
+                ('Unit price', '22'), ('Fees', '1')]
+    for name, value in purchase:
+        runs.commit_text(page, field(name), value)
+    fallback = dialog.get_by_role('button', name='Enter without purchase history', exact=True)
+    runs.click(page, fallback)
+    playwright.expect(field('Quantity bought')).to_have_count(0)
+    playwright.expect(field('Quantity held (total)')).to_have_value('')
+    playwright.expect(dialog.get_by_text('Performance starts at the closing value', exact=False)).to_be_visible()
+    runs.commit_text(page, field('Quantity held (total)'), '15')
+    runs.click(page, dialog.get_by_role('button', name='Enter a purchase', exact=True))
+    for name, value in purchase:
+        playwright.expect(field(name)).to_have_value(value)
+    runs.click(page, fallback)
+    playwright.expect(field('Quantity held (total)')).to_have_value('15')
+
+
 def test_recording_method_and_draft_survive_inspecting_another_position(ux_page):
     page, _ = ux_page
     dialog = add_manually(page)
-    method = dialog.get_by_role('radio', name='Existing holding', exact=True)
-    method.click()
-    playwright.expect(method).to_be_checked()
+    method = dialog.get_by_role('button', name='Enter a purchase', exact=True)
+    playwright.expect(method).to_be_visible()
     name = dialog.get_by_role('textbox', name='Instrument name', exact=True)
     page.streamlit_reruns.commit_text(page, name, 'Invented unfinished holding')
     page.keyboard.press('Escape')
@@ -163,7 +298,7 @@ def test_recording_method_and_draft_survive_inspecting_another_position(ux_page)
     playwright.expect(dialog).to_have_count(0)
     page.streamlit_reruns.click(page, page.get_by_role('button', name='Resume unsaved edit'))
     playwright.expect(name).to_have_value('Invented unfinished holding')
-    playwright.expect(method).to_be_checked()
+    playwright.expect(method).to_be_visible()
 
 
 def test_linked_entry_layout_tooltips_and_save(ux_page):
@@ -187,7 +322,7 @@ def test_linked_entry_layout_tooltips_and_save(ux_page):
     playwright.expect(dialog.get_by_role('textbox', name='Average buy-in per unit (optional)', exact=True)).to_have_value('40')
     enter(dialog, 'Quantity held (total)', '4')
     playwright.expect(dialog.get_by_role('textbox', name='Average buy-in per unit (optional)', exact=True)).to_have_value('25')
-    category = dialog.get_by_role('combobox', name='Category', exact=True)
+    category = dialog.get_by_role('combobox', name='Category (optional)', exact=True)
     target = dialog.get_by_role('spinbutton', name='Target within category % (optional)', exact=True)
     assert abs(category.bounding_box()['y'] - target.bounding_box()['y']) < 6
     for width in (620, 390):
@@ -230,7 +365,12 @@ def test_existing_holding_draft_resumes_without_purchase_calculator(ux_page):
     saved = load_holdings(directory / 'holdings.csv').iloc[-1]
     assert saved.shares == 5 and saved.acquisition_price == 112.6
     assert not saved.get('purchase_history')
-    assert load_journal(directory) == journal
+    updated = load_journal(directory)[0]
+    assert updated.securities[:-1] == journal[0].securities
+    book = updated.securities[-1]
+    assert book.position_id == saved.position_id and book.active
+    opening, = book.records
+    assert opening.kind == 'opening' and opening.quantity == 5
 
 
 def test_search_selection_and_settings_help(ux_page):
@@ -251,8 +391,8 @@ def test_search_selection_and_settings_help(ux_page):
         playwright.expect(dialog.get_by_role('button', name=suggestion, exact=True)).to_have_count(0)
     search = dialog.get_by_role('searchbox', name='Find an investment', exact=True)
     search.fill('IE00BMC38736')
-    suggested = dialog.get_by_role('button', name=re.compile('^Use this investment'))
-    playwright.expect(suggested).to_contain_text('Price source: VVSM.DE · Xetra · EUR')
+    suggested = dialog.locator('.results article > button').first
+    playwright.expect(suggested).to_have_accessible_name(re.compile('^Select VVSM[.]DE .*EUR · Xetra'))
     other = dialog.locator('summary').filter(has_text='Other price sources')
     playwright.expect(other).to_have_text('Other price sources (4)')
     search.press('ArrowDown')
@@ -269,39 +409,90 @@ def test_search_selection_and_settings_help(ux_page):
     playwright.expect(dialog.get_by_role('button', name='Change investment', exact=True)).to_be_visible()
     playwright.expect(search).to_have_count(0)
     name = dialog.get_by_role('textbox', name='Instrument name', exact=True)
-    ticker = dialog.get_by_role('textbox', name='Ticker', exact=True)
-    playwright.expect(name).to_have_value('VanEck Semiconductor UCITS ETF')
-    playwright.expect(name).to_be_editable()
-    playwright.expect(ticker).to_have_value('SMH.L')
-    playwright.expect(ticker).to_be_disabled()
+    summary = dialog.locator('.listing-summary')
+    ticker = summary.locator('strong')
+    playwright.expect(summary).to_contain_text('VanEck Semiconductor UCITS ETF')
+    playwright.expect(ticker).to_have_text('SMH.L')
+    playwright.expect(summary).to_contain_text('London · USD')
+    playwright.expect(summary).to_contain_text('IE00BMC38736')
     dialog.get_by_role('button', name='Change investment', exact=True).click()
     search.fill('IE00BMC38736')
-    playwright.expect(suggested).to_contain_text('Price source: SMH.L · London · USD')
+    playwright.expect(suggested).to_have_accessible_name(re.compile('^Select SMH[.]L .*USD · London'))
     search.fill('vvsm.de')
-    playwright.expect(suggested).to_contain_text('Price source: VVSM.DE · Xetra · EUR')
+    playwright.expect(suggested).to_have_accessible_name(re.compile('^Select VVSM[.]DE .*EUR · Xetra'))
     search.fill('IE00BMC38736')
-    playwright.expect(suggested).to_contain_text('Price source: SMH.L · London · USD')
+    playwright.expect(suggested).to_have_accessible_name(re.compile('^Select SMH[.]L .*USD · London'))
     suggested.click()
     playwright.expect(dialog.get_by_role('button', name='Change investment', exact=True)).to_be_visible()
-    playwright.expect(ticker).to_have_value('SMH.L')
+    playwright.expect(ticker).to_have_text('SMH.L')
     playwright.expect(search).to_have_count(0)
     settle_layout(page)
-    # Read both tops in one render frame after the search results collapse.
-    name_y, ticker_y = name.or_(ticker).evaluate_all('fields => fields.map(field => field.getBoundingClientRect().top)')
-    assert abs(name_y - ticker_y) < 6
-    playwright.expect(dialog.get_by_text('Investment details', exact=True)).to_have_count(0)
-    playwright.expect(dialog.get_by_text('VanEck Semiconductor UCITS ETF', exact=True)).to_have_count(0)
+    playwright.expect(summary).to_have_count(1)
+    dialog.get_by_role('button', name='Edit details', exact=True).click()
+    playwright.expect(name).to_have_value('VanEck Semiconductor UCITS ETF')
+    playwright.expect(name).to_be_editable()
     enter(dialog, 'Instrument name', 'Invented display name')
     playwright.expect(name).to_have_value('Invented display name')
     dialog.get_by_role('button', name='Close', exact=True).click()
     page.get_by_role('button', name='Resume unsaved edit', exact=True).click()
     playwright.expect(name).to_have_value('Invented display name')
-    playwright.expect(ticker).to_have_value('SMH.L')
-    dialog.get_by_text('Identifiers & classifications', exact=True).click()
-    isin = dialog.get_by_role('textbox', name='ISIN (optional)', exact=True)
-    playwright.expect(isin).to_have_value('IE00BMC38736')
-    playwright.expect(isin).to_be_disabled()
+    playwright.expect(ticker).to_have_text('SMH.L')
+    playwright.expect(dialog.locator('[data-testid=stExpander]')).to_have_count(0)
+    playwright.expect(summary).to_contain_text('IE00BMC38736')
     settle(page)
+
+
+def test_replacement_does_not_transfer_a_manual_unit_price(ux_page):
+    page, directory = ux_page
+    before = (directory / 'holdings.csv').read_bytes()
+    select_tab(page, 'Positions')
+    runs = page.streamlit_reruns
+    runs.click(page, page.get_by_role('button', name='Add position', exact=True))
+    dialog = page.get_by_role('dialog')
+    search = dialog.get_by_role('searchbox', name='Find an investment')
+    search.fill('IE00BMC38736')
+    dialog.locator('.results article > button').first.click()
+    ticker = dialog.locator('.listing-summary strong')
+    playwright.expect(ticker).to_have_text('VVSM.DE')
+
+    def manual():
+        dialog.get_by_role('combobox', name='Valuation method').click()
+        page.get_by_role('option', name='Manual pricing', exact=True).click()
+        settle(page)
+
+    manual()
+    settle(page)
+    quantity = dialog.get_by_role('textbox', name='Quantity bought')
+    price = dialog.get_by_role('spinbutton', name='Manual unit price (optional)')
+    unit = dialog.get_by_role('textbox', name='Quantity unit')
+    stamp = dialog.get_by_role('textbox', name='Manual price date')
+    for field, value in [(quantity, '3'), (unit, 'units'), (stamp, '2026-01-02')]:
+        runs.commit_text(page, field, value)
+    price.fill('42')
+    price.press('Enter')
+    settle(page)
+    playwright.expect(price).to_have_value(re.compile(r'^42([.,]0+)?$'))
+    change = dialog.get_by_role('button', name='Change investment', exact=True)
+    save = dialog.get_by_role('button', name='Save purchase', exact=True)
+    runs.click(page, change)
+    playwright.expect(save).to_be_disabled()
+    runs.click(page, dialog.get_by_role('button', name='Keep VVSM.DE', exact=True))
+    playwright.expect(save).to_be_enabled()
+    playwright.expect(stamp).to_have_value('2026-01-02')
+    playwright.expect(price).to_have_value(re.compile(r'^42([.,]0+)?$'))
+    runs.click(page, change)
+    search.fill('IE00BMC38736')
+    dialog.locator('summary').filter(has_text='Other price sources').click()
+    dialog.get_by_role('button', name='Select SMH.L on London · USD', exact=True).click()
+    playwright.expect(ticker).to_have_text('SMH.L')
+    playwright.expect(price).to_have_count(0)
+    manual()
+    playwright.expect(quantity).to_have_value('3')
+    for field in (price, unit, stamp):
+        playwright.expect(field).to_have_value('')
+    playwright.expect(save).to_be_enabled()
+    playwright.expect(page.get_by_test_id('stException')).to_have_count(0)
+    assert before == (directory / 'holdings.csv').read_bytes()
 
 
 def test_more_actions_omits_bulk_purchases_and_transaction_csv_is_available(ux_page):
@@ -312,7 +503,7 @@ def test_more_actions_omits_bulk_purchases_and_transaction_csv_is_available(ux_p
     menu = page.get_by_role('menu', name='More actions', exact=True)
     items = menu.get_by_role('menuitem')
     playwright.expect(items.first).to_be_focused()
-    playwright.expect(items).to_have_text(['Update balances', 'Connect live prices', 'Accounts & futures'])
+    playwright.expect(items).to_have_text(['Update balances', 'Connect live prices', 'Accounts & futures', 'Option strategies'])
     check_menu_hover(page, items.nth(1))
     page.keyboard.press('ArrowDown')
     playwright.expect(items.nth(1)).to_be_focused()
@@ -335,17 +526,22 @@ def test_more_actions_omits_bulk_purchases_and_transaction_csv_is_available(ux_p
     playwright.expect(page.get_by_test_id('stException')).to_have_count(0)
 
 
+def choose_satellite(dialog):
+    dialog.get_by_role('searchbox', name='Find an investment').fill('SYNTH-C')
+    dialog.get_by_role('button', name=re.compile('^Select SYNTH-C ')).click()
+    playwright.expect(dialog.get_by_role('combobox', name='Purchase destination')).to_be_visible()
+
+
 def test_buy_same_instrument_at_another_broker(ux_page):
     page, _ = ux_page
     select_tab(page, 'Positions')
     runs = page.streamlit_reruns
     runs.click(page, page.get_by_role('button', name='Add position', exact=True))
     dialog = page.get_by_role('dialog')
-    for label, choice in [('Existing instrument', 'Invented Satellite (SYNTH-C)'),
-                          ('Purchase destination', 'New account / holding')]:
-        dialog.get_by_role('combobox', name=label, exact=True).click()
-        runs.click(page, page.get_by_role('option', name=choice, exact=True))
-    for label, value in [('Account / broker', 'Third'), ('Quantity bought', '3'), ('Unit price', '80')]:
+    choose_satellite(dialog)
+    dialog.get_by_role('combobox', name='Purchase destination', exact=True).click()
+    runs.click(page, page.get_by_role('option', name='New account / holding', exact=True))
+    for label, value in [('Account / broker (optional)', 'Third'), ('Quantity bought', '3'), ('Unit price', '80')]:
         field = dialog.get_by_role('textbox', name=label, exact=True)
         playwright.expect(field).to_be_visible()
         runs.commit_text(page, field, value)
@@ -422,8 +618,8 @@ def test_purchase_ticker_selection_preserves_draft_and_single_action_row(ux_page
         enter(dialog, label, value)
     search = dialog.get_by_role('searchbox', name='Find an investment', exact=True)
     search.fill('IE00BMC38736')
-    choice = dialog.get_by_role('button', name=re.compile('^Use this investment'))
-    playwright.expect(choice).to_contain_text('Price source: VVSM.DE · Xetra · EUR')
+    choice = dialog.locator('.results article > button').first
+    playwright.expect(choice).to_have_accessible_name(re.compile('^Select VVSM[.]DE .*EUR · Xetra'))
     settle(page)
     page.evaluate('''() => {
       window.purchaseActionCounts=[];
@@ -438,6 +634,12 @@ def test_purchase_ticker_selection_preserves_draft_and_single_action_row(ux_page
     else:
         playwright.expect(dialog.get_by_role('button', name='Change investment', exact=True)).to_be_visible()
     settle(page)
+    playwright.expect(dialog.locator('.listing-summary strong')).to_have_text('VVSM.DE')
+    for role, label in [('textbox', 'Account / broker (optional)'), ('combobox', 'Category (optional)'),
+                        ('spinbutton', 'Target within category % (optional)')]:
+        field = dialog.get_by_role(role, name=label, exact=True)
+        playwright.expect(field).to_be_visible()
+        assert field.is_disabled() == request.node.callspec.params['ux_page'].endswith('_existing')
     counts = page.evaluate('''() => {window.purchaseActionObserver.disconnect();return window.purchaseActionCounts;}''')
     assert counts and max(counts) <= 1, f'Duplicate Save purchase actions during selection: {max(counts)}'
     for label, value in [('Quantity bought', '2.5'), ('Unit price', '100'), ('Fees', '3')]:
@@ -458,8 +660,7 @@ def test_resume_opening_balance_step_keeps_trade_inputs_without_replaying_action
     runs = page.streamlit_reruns
     runs.click(page, page.get_by_role('button', name='Add position', exact=True))
     dialog = page.get_by_role('dialog')
-    dialog.get_by_role('combobox', name='Existing instrument', exact=True).click()
-    runs.click(page, page.get_by_role('option', name='Invented Satellite (SYNTH-C)', exact=True))
+    choose_satellite(dialog)
     quantity = dialog.get_by_role('textbox', name='Quantity bought')
     runs.commit_text(page, quantity, '3')
     runs.click(page, dialog.get_by_role('button', name='Record as new purchase'))
@@ -484,8 +685,7 @@ def test_existing_destination_backfill_opens_the_same_review(ux_page, another):
     runs = page.streamlit_reruns
     runs.click(page, page.get_by_role('button', name='Add position', exact=True))
     dialog = page.get_by_role('dialog')
-    dialog.get_by_role('combobox', name='Existing instrument', exact=True).click()
-    runs.click(page, page.get_by_role('option', name='Invented Satellite (SYNTH-C)', exact=True))
+    choose_satellite(dialog)
     for label, value in [('Quantity bought', '1'), ('Unit price', '80')]:
         runs.commit_text(page, dialog.get_by_role('textbox', name=label, exact=True), value)
     if another:
@@ -499,3 +699,76 @@ def test_existing_destination_backfill_opens_the_same_review(ux_page, another):
     book, = load_journal(root)[0].securities
     assert not book.active and book.position_id == 'stock-c'
     assert not page.get_by_test_id('stException').count()
+
+
+def test_confirmed_holding_chart_and_correction_after_reload(ux_page):
+    from datetime import date, timedelta
+    from portfolio_app.performance.history_observations import Observation, ObservationStore, save_observations
+    from portfolio_app.portfolio.positions import read_snapshot, save_position
+    from test_trade_commands import state
+
+    page, directory = ux_page
+    path = directory/'holdings.csv'
+    start = date.today()-timedelta(days=7)
+    save_position(path, dict(name='Invented closing balance', shares='50', acquisition_price='150',
+                             acquisition_currency='EUR', holdings_confirmed_on=start.isoformat()),
+                  expected_revision=read_snapshot(path).revision)
+    key = read_snapshot(path).holdings.iloc[-1].position_id
+    save_observations(directory, ObservationStore(tuple(
+        Observation(f'price-{i}', 'price', key, (start+timedelta(days=i)).isoformat(), 180+i, 'EUR')
+        for i in range(8))), None)
+    page.reload()
+    page.locator('.js-plotly-plot').first.wait_for()
+    select_tab(page, 'Positions')
+    runs = page.streamlit_reruns
+    runs.click(page, page.locator(f'tr[data-position-id="{key}"]'))
+    dialog = page.get_by_role('dialog')
+    playwright.expect(dialog.get_by_role('radio', name='Holdings', exact=True)).to_have_attribute('aria-checked', 'true')
+    dialog.locator('.js-plotly-plot').first.wait_for()
+    runs.click(page, dialog.get_by_text('Transactions', exact=True))
+    table = dialog.get_by_role('table', name='Transactions', exact=True)
+    playwright.expect(table.get_by_text('Opening position', exact=True)).to_be_visible()
+    runs.click(page, table.get_by_role('button', name=re.compile('^Edit ')))
+    runs.commit_text(page, dialog.get_by_role('textbox', name='Total quantity', exact=True), '55')
+    runs.click(page, dialog.get_by_role('button', name='Review correction', exact=True))
+    assert state(directory)[0].iloc[-1].shares == 50
+    runs.click(page, dialog.get_by_role('button', name='Apply correction', exact=True))
+    playwright.expect(table.get_by_text('55', exact=True)).to_be_visible()
+    assert state(directory)[0].iloc[-1].shares == 55
+    playwright.expect(page.get_by_test_id('stException')).to_have_count(0)
+
+
+def test_review_dated_legacy_and_cancel_bulk_replacement(ux_page):
+    from portfolio_app.ledger.account_journal import load_journal
+    page, directory = ux_page
+    path = directory/'holdings.csv'
+    rows = path.read_text().splitlines()
+    rows[0] += ',holdings_confirmed_on'
+    rows[1] += ',2024-01-02'
+    rows[2:] = [r+',' for r in rows[2:]]
+    path.write_text('\n'.join(rows)+'\n')
+    page.reload()
+    page.locator('.js-plotly-plot').first.wait_for()
+    select_tab(page, 'Positions')
+    page.get_by_role('button', name='More actions', exact=True).click()
+    page.get_by_role('menuitem', name='Update balances', exact=True).click()
+    page.get_by_text('Review dated holdings', exact=True).click()
+    settle(page)
+    apply = page.get_by_role('button', name='Apply selected openings')
+    playwright.expect(apply).to_be_disabled()
+    assert load_journal(directory)[1] is None
+    page.get_by_text(re.compile('Invented Global.*2024-01-02')).first.click()
+    playwright.expect(apply).to_be_enabled()
+    page.streamlit_reruns.click(page, apply)
+    original = load_journal(directory)
+    book, = original[0].securities
+    assert book.position_id == 'fund-a' and book.records[0].quantity == 2
+    playwright.expect(page.get_by_text('Review dated holdings', exact=True)).to_have_count(0)
+    page.get_by_text('Confirm all displayed balances as of today').click()
+    page.get_by_role('button', name='Preview changes').click()
+    dialog = page.get_by_role('dialog')
+    playwright.expect(dialog.get_by_role('button', name='Save replacement balances')).to_be_visible()
+    dialog.get_by_role('button', name='Discard changes').click()
+    playwright.expect(dialog).to_have_count(0)
+    assert load_journal(directory) == original
+    playwright.expect(page.get_by_test_id('stException')).to_have_count(0)

@@ -37,7 +37,7 @@ def planning_listing(product, fetch=download):
     prices = {}
     for expiry, row in series.items():
         try:
-            prices[expiry] = float(_settlement_price(row, CATALOG[product].tick))
+            prices[expiry] = float(_settlement_price(row, CATALOG[product].price_precision))
         except (KeyError, ValueError, TypeError, InvalidOperation):
             prices[expiry] = None
     return Listing(product, day.isoformat(), prices)
@@ -66,7 +66,7 @@ def resolve(product: Product, currency: str, day: str, listing: Listing | None) 
 def strategy_category(journal, state, identity: str) -> str:
     """A shared strategy owns its category. A standalone investment uses its active legs."""
     for strategy in journal.active_strategies:
-        if strategy.id == identity:
+        if strategy.planning_key == identity:
             return strategy.bucket_id
     positions = [b for b in state.positions.values() if b.spec.investment_id == identity]
     active = [b for b in positions if b.quantity]
@@ -77,8 +77,6 @@ def strategy_category(journal, state, identity: str) -> str:
 def bind_recorded(policy, groups, state):
     """Carry one newly opened product into its own strategy, including rule references."""
     pending = {p.product for r in policy.reserves for p in r.products if p.listed and not p.expiry}
-    if not pending:
-        return policy
     active = {}
     for balance in state.positions.values():
         contract = balance.contract
@@ -92,8 +90,8 @@ def bind_recorded(policy, groups, state):
     mapping = {}
     reserves = []
     for r in policy.reserves:
-        members = set(groups.get(r.id, ('', ()))[1])
-        new_members = members.difference(p.id for p in r.products)
+        members = groups.get(r.id, ('', ()))[1]
+        new_members = set(members).difference(p.id for p in r.products)
         products = []
         for p in r.products:
             if p.listed and not p.expiry:
@@ -105,8 +103,11 @@ def bind_recorded(policy, groups, state):
                     p = replace(p, id=identity, product='', listed=False, multiplier=0,
                                 mark=0, mark_expiry='', bucket='')
             products.append(p)
+        # A newly recorded holding without a matching planning product starts
+        # fixed at the actual quantity. Its missing margin still blocks release.
+        products.extend(Product(i) for i in members if i in new_members)
         reserves.append(replace(r, products=tuple(products)))
-    if not mapping:
+    if not mapping and tuple(reserves) == policy.reserves:
         return policy
     rules = tuple(replace(rule, products=tuple(mapping.get(i, i) for i in rule.products)) for rule in policy.rules)
     return replace(policy, reserves=tuple(reserves), rules=rules)

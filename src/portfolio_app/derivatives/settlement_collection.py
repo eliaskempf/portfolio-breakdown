@@ -6,10 +6,12 @@ import json
 from pathlib import Path
 from threading import Lock, Thread
 
+from portfolio_app.market.acquisition import fresh_request
 from portfolio_app.ledger import account_journal as ledger
 from portfolio_app.derivatives.derivative_market import (SettlementCache, _known_product, fetch_settlement,
     SettlementNotPublished, SettlementUnavailable)
 from portfolio_app.derivatives.futures_clock import business_date, instant, settlement_reference, utc_now
+from portfolio_app.derivatives.futures_sessions import settlement_closed
 from portfolio_app.portfolio.holdings import DataError
 from portfolio_app.workspace.locking import write_lock
 from portfolio_app.workspace.storage import revision, save_document
@@ -78,7 +80,8 @@ def fetch_archived(directory, contract, day, *, refresh=False, fetch=fetch_settl
             archive.record(contract,cached)
             saved = archive.load(contract,day)
     if refresh or saved is None:
-        archive.record(contract,fetch(contract,day))
+        with fresh_request(refresh):
+            archive.record(contract,fetch(contract,day))
         saved = archive.load(contract,day)
     latest = archive.latest(contract,day)
     if latest and saved and latest.price != saved.price:
@@ -86,17 +89,22 @@ def fetch_archived(directory, contract, day, *, refresh=False, fetch=fetch_settl
     return saved
 
 
-def scan_dates(directory, contract, days, *, fetch=fetch_settlement, now=None):
+def scan_dates(directory, contract, days, *, fetch=fetch_settlement, now=None, refresh=True):
     """Network reads run in parallel; request start orders concurrent results."""
     from dataclasses import replace
     now = now or utc_now()
     archive = SettlementArchive(directory)
     def retrieve(day):
         try:
-            quote = fetch(contract, day)
+            with fresh_request(refresh):
+                quote = fetch(contract, day)
             if quote.contract_id != contract.id or quote.date != day or quote.kind != 'daily_settlement':
                 raise DataError('Retrieved settlement identity does not match the request.')
-            return day, replace(quote, observed_at=now.isoformat()), 'checked', ''
+            # A cache hit or shared flight may predate a disputed revision.
+            # A retry cannot promote it to a newer observation. Cap fresh
+            # results at scan start to preserve ordering across collectors.
+            observed = min(now, instant(quote.observed_at)) if quote.observed_at else now
+            return day, replace(quote, observed_at=observed.isoformat()), 'checked', ''
         except SettlementNotPublished as exc:
             return day, None, 'not_published', str(exc)
         except SettlementUnavailable as exc:
@@ -159,13 +167,15 @@ def due(record, now):
         return True
 
 
-def due_days(record, held_days, now, *, force=False):
+def due_days(record, held_days, now, *, force=False, contract=None):
     if not record.get('dates') and record.get('attempted_at') and not force and not due(record, now):
         return []
     result = []
-    overlap = (business_date(now)-timedelta(days=7)).isoformat()
+    today = business_date(now)
+    overlap = (today-timedelta(days=7)).isoformat()
     for day in sorted(held_days):
-        if date.fromisoformat(day) == business_date(now) and now < settlement_reference(business_date(now)):
+        stamp = date.fromisoformat(day)
+        if stamp == today and now < settlement_reference(today):
             continue
         row = record.get('dates', {}).get(day, {})
         if row.get('status') == 'checked' and day < overlap and not force:
@@ -173,10 +183,10 @@ def due_days(record, held_days, now, *, force=False):
         try:
             checked = instant(row['attempted_at'])
             ready = (now >= instant(row['next_attempt_at']) or now < checked
-                     or (row.get('status') == 'checked' and business_date(now) > business_date(checked)))
+                     or (row.get('status') == 'checked' and today > business_date(checked)))
         except (KeyError, ValueError, TypeError):
             ready = True
-        if force or ready:
+        if force or (ready and not settlement_closed(contract, stamp)):
             result.append(day)
     return result
 
@@ -207,8 +217,9 @@ class SettlementCollector:
         key=str(directory)
         try:
             records=read_status(directory)['contracts']
-            eligible={cid:pair for cid,pair in tracked_contracts(journal,business_date(self.now()),include_today=True,state=state).items()
-                      if due_days(records.get(cid,{}),pair[1],self.now(),force=force)}
+            tracked = tracked_contracts(journal, business_date(self.now()), include_today=True, state=state)
+            eligible = any(due_days(records.get(cid, {}), days, self.now(), force=force, contract=contract)
+                           for cid, (contract, days) in tracked.items())
         except (DataError,OSError) as exc:
             with self._lock: self._errors[key]=str(exc)
             return False
@@ -245,11 +256,11 @@ class SettlementCollector:
                 apply_archived_settlements(directory, today=business_date(self.now()))
                 for cid,(contract,held_days) in tracked_contracts(journal,business_date(self.now()),include_today=True).items():
                     prior=records.get(cid,{})
-                    days = due_days(prior, held_days, self.now(), force=force)
+                    days = due_days(prior, held_days, self.now(), force=force, contract=contract)
                     if not days:
                         continue
                     attempted = self.now()
-                    scan_dates(directory,contract,days,fetch=self.fetch,now=attempted)
+                    scan_dates(directory,contract,days,fetch=self.fetch,now=attempted,refresh=force)
                     _save_status(directory,cid,{'attempted_at':attempted.isoformat(),'dates':{}})
                 with workspace_lock(directory):
                     apply_archived_settlements(directory, today=business_date(self.now()))

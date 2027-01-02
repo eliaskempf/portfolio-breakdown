@@ -13,6 +13,8 @@ from portfolio_app.interface.shared.charts import chart_config
 
 from portfolio_app.studies.futures import CONTRACTS, futures_scenarios, summarize_future
 from portfolio_app.interface.views.studies.futures_market_ui import render_market_reference, render_price_provenance
+from portfolio_app.interface.views.studies.benchmark_notices import publisher_notice, source_detail
+from portfolio_app.studies.study_market import BENCHMARKS
 from portfolio_app.studies.futures_workspace import save_sandbox, switch_to_fmwn
 from portfolio_app.portfolio.holdings import DataError
 from portfolio_app.studies.futures_reference import ECB_URL, IBKR_URL, load_references, refresh_references
@@ -120,14 +122,20 @@ def render_futures(valued, data_dir, position, revision, *, allocation=None, fun
 
 def _render_references(data_dir, position, revision, context, reference):
     with st.expander(tr('ECB and IBKR reference data')):
+        ecb_url = ECB_URL
         if reference:
+            if reference.get('ecb_source') == BENCHMARKS['EUR'][2]:
+                ecb_url = reference['ecb_source']
+            observed = reference.get('ibkr_observed')
             st.caption(format_message('€STR {estr_rate:.3%} · Reference date {estr_reference_date} · IBKR margins observed '
                 '{fetched_at}. Snapshots do not update automatically.',
-                estr_rate=reference['estr_rate'], estr_reference_date=reference['estr_reference_date'], fetched_at=reference['fetched_at'][:10]))
+                estr_rate=reference['estr_rate'], estr_reference_date=reference['estr_reference_date'],
+                fetched_at=observed[:10] if observed else tr('Unknown')),
+                help=' · '.join([publisher_notice('EUR'), source_detail(reference.get('rate_provenance'))]))
         else:
             st.info(tr('No published reference snapshot saved. Inputs below are hypothetical until you load one.'))
         st.markdown(format_message('[ECB €STR]({ecb_url}) · [IBKR Ireland futures margins]({ibkr_url})',
-            ecb_url=ECB_URL, ibkr_url=IBKR_URL))
+            ecb_url=ecb_url, ibkr_url=IBKR_URL))
         if st.button(tr('Refresh ECB / IBKR reference data')):
             try:
                 with st.spinner(tr('Reading published rates and margins…')):

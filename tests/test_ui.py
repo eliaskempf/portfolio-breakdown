@@ -6,6 +6,11 @@ import sys
 import pytest
 from streamlit.testing.v1 import AppTest
 
+def theme_results(app):
+    """The optional source price table follows the analysis results."""
+    return next(table for item in reversed(app.tabs[1].dataframe) if 'Value' in (table := item.value))
+
+
 def activate(app, tab, subtab=None):
     app.session_state["main_tabs"] = tab
     if subtab:
@@ -34,7 +39,7 @@ def launch(data_dir, tab="Exposure", subtab=None):
         activate(app, tab, subtab)
     if not (data_dir / 'holdings.csv').exists():
         by_label(app.button, 'Add position').click().run()
-        by_label(app.get('button_group'), 'Entry method').set_value('Existing holding').run()
+        by_label(app.button, 'Enter without purchase history').click().run()
     return app
 
 
@@ -55,7 +60,7 @@ def position_action(app, action, position_id='position-0'):
     if action == 'Add position':
         activate(app, 'Positions')
         by_label(app.button, 'Add position').click().run()
-        return by_label(app.get('button_group'), 'Entry method').set_value('Existing holding').run()
+        return by_label(app.button, 'Enter without purchase history').click().run()
     if action in {'Positions', 'Update balances'}:
         activate(app, 'Positions')
         if app.session_state['positions_workflow'] == action:
@@ -129,7 +134,7 @@ def test_optional_smh_grouping_stock_choice_lookthrough_and_filters(grouped_data
     for representation in ("Instruments", "ETF look-through"):
         by_label(app.toggle, "Break down ETFs").set_value(representation == "ETF look-through").run()
         assert not app.exception
-        table = app.tabs[1].dataframe[-1].value
+        table = theme_results(app)
         assert table["Value"].sum() == 944
         assert table.loc[table.Category == "SMH + related stocks", "Value"].tolist() == [560]
         # This synthetic selection includes an unpriced position.
@@ -139,18 +144,18 @@ def test_optional_smh_grouping_stock_choice_lookthrough_and_filters(grouped_data
     assert effective.loc[effective.Asset == "Nvidia", "Total"].tolist() == [256]
     theme_view(app)
     by_label(app.checkbox, "Show tickers").check().run()
-    assert app.tabs[1].dataframe[-1].value.Category.str.contains("view-group").sum() == 0
+    assert theme_results(app).Category.str.contains("view-group").sum() == 0
     by_label(app.multiselect, "Stocks in the SMH group").set_value(["nvda"]).run()
     assert not app.exception
-    table = app.tabs[1].dataframe[-1].value
+    table = theme_results(app)
     assert table.loc[table.Category == "SMH + related stocks", "Value"].tolist() == [440]
     by_label(app.multiselect, "Holdings").set_value(["nvda"]).run()
     assert not app.exception
-    assert app.tabs[1].dataframe[-1].value["Value"].tolist() == [240]
-    assert app.tabs[1].dataframe[-1].value["Allocation %"].tolist() == [100.]
+    assert theme_results(app)["Value"].tolist() == [240]
+    assert theme_results(app)["Allocation %"].tolist() == [100.]
     by_label(app.checkbox, "Group SMH with related stocks").uncheck().run()
     assert not app.exception
-    assert app.tabs[1].dataframe[-1].value.Category.tolist() == ["Nvidia (NVDA)"]
+    assert theme_results(app).Category.tolist() == ["Nvidia (NVDA)"]
     assert all((grouped_data / name).read_bytes() == content for name, content in before.items())
 
 
@@ -162,17 +167,17 @@ def test_smh_group_uses_fund_labels_and_shows_original_members(grouped_data):
     by_label(app.checkbox, "Group SMH with related stocks").check().run()
     by_label(app.toggle, "Break down ETFs").set_value(True).run()
     assert not app.exception
-    assert app.tabs[1].dataframe[-1].value["Value"].sum() == 944  # Includes Unclassified.
+    assert theme_results(app)["Value"].sum() == 944  # Includes Unclassified.
     root = (Label("labels", ("Group A",)).key,)
     by_label(app.selectbox, "Detail view").set_value(root).run()
     assert not app.exception
-    assert app.tabs[1].dataframe[-1].value.Investment.tolist() == ["SMH + related stocks"]
+    assert theme_results(app).Investment.tolist() == ["SMH + related stocks"]
     detail = next(item.value for item in app.dataframe if "Within group (%)" in item.value)
     assert detail["Value"].sum() == 560
     assert set(detail.Investment) == {"Synthetic Fund", "Nvidia", "TSMC"}
     by_label(app.multiselect, "Stocks in the SMH group").set_value([]).run()
     assert not app.exception
-    assert app.tabs[1].dataframe[-1].value["Value"].sum() == 560  # Fund and stocks separate within Group A.
+    assert theme_results(app)["Value"].sum() == 560  # Fund and stocks separate within Group A.
 
 
 def test_warm_navigation_reads_the_journal_once_per_render(sample_data_dir, monkeypatch):
@@ -377,12 +382,12 @@ def test_hierarchy_controls_charts_and_branch_filters(sample_data_dir):
     assert not app.exception
     by_label(app.selectbox, "View depth").set_value(1).run()
     assert not app.exception
-    table = app.tabs[1].dataframe[-1].value
+    table = theme_results(app)
     assert table["Value"].sum() == 384
     assert set(table["Category"].str.strip()) == {"Energy", "Networking"}
     assert "Classification path" not in table
     by_label(app.checkbox, "Show classification paths").check().run()
-    assert "Classification path" in app.tabs[1].dataframe[-1].value
+    assert "Classification path" in theme_results(app)
     by_label(app.checkbox, "Show individual assets beneath labels").check().run()
     for kind in ("Sunburst", "Bar", "Treemap", "Pie"):
         by_label(app.selectbox, "Chart").set_value(kind).run()
@@ -427,7 +432,26 @@ def test_empty_holdings(tmp_path):
     assert by_label(app.button, 'Import')
 
 
-def test_provider_failures_do_not_crash_app(sample_data_dir):
+@pytest.mark.parametrize("analytics", [False, True])
+def test_provider_failures_do_not_crash_app(sample_data_dir, monkeypatch, analytics):
+    from threading import Event
+
+    from portfolio_app.analytics import fundamental_refresh
+    from portfolio_app.market.market_data import RequestCoordinator
+    from portfolio_app.workspace.display_preferences import save_overview_view
+
+    requested = Event()
+
+    class OfflineMetrics:
+        def fetch(self, ticker):
+            requested.set()
+            raise ConnectionError("test fundamentals offline")
+
+    if analytics:
+        save_overview_view(sample_data_dir, "Analytics")
+    workers = RequestCoordinator()
+    monkeypatch.setattr(fundamental_refresh, "coordinator", workers)
+    monkeypatch.setattr(fundamental_refresh, "MetricsReader", lambda market: OfflineMetrics())
     app = AppTest.from_string(
         "from pathlib import Path\n"
         "from portfolio_app.interface.ui import render_app\n"
@@ -439,7 +463,12 @@ def test_provider_failures_do_not_crash_app(sample_data_dir):
         "        raise ConnectionError('test provider offline')\n"
         f"render_app(Path({str(sample_data_dir)!r}), price_service=PriceService(OfflineProvider()))\n",
         default_timeout=15,
-    ).run()
+    )
+    try:
+        app.run()
+    finally:
+        workers.close()
+    assert requested.is_set() == analytics
     assert not app.exception
     app.session_state['exposure_sources_open'] = True
     assert missing_prices(app) == "7"
@@ -509,12 +538,14 @@ def test_etf_breakdown_and_look_through(tmp_path, sample_data_dir):
     activate(app, 'Overview')
     assert by_label(app.metric, 'Current value').value == "€1,800.00"
     activate(app, 'Exposure')
-    assert any(item.label == 'ETF refresh & snapshots' for item in app.expander)
-    assert not any("ETF breakdown" in item.label for item in app.expander)
-    app.session_state['exposure_refresh_open'] = True
+    assert not any(item.label == 'Fund breakdowns' for item in app.radio)
+    by_label(app.button, 'ETF sources').click().run()
+    assert not app.exception
+    by_label(app.segmented_control, 'ETF sources').set_value('Saved breakdowns').run()
+    assert any(item.label == 'Fund breakdowns' for item in app.radio)
+    assert not any(item.label == 'Breakdown view' for item in app.segmented_control)
+    app.session_state['etf_setup_open'] = None
     app.run()
-    assert any("ETF breakdown" in item.label for item in app.expander)
-    assert not any(item.label == 'Breakdown view' for item in app.segmented_control)  # Contents stay on demand.
     by_label(app.toggle, "Break down ETFs").set_value(True).run()
     assert not app.exception
     effective = list_frame(app, 'Exposure assets')
@@ -527,9 +558,9 @@ def test_etf_breakdown_and_look_through(tmp_path, sample_data_dir):
     theme_view(app, "taxonomy:ai")
     by_label(app.selectbox, "Hierarchy root").set_value(("AI", "Compute", "GPUs")).run()
     assert not app.exception
-    assert app.tabs[1].dataframe[-1].value.empty  # The selected leaf is shown as the separate total.
+    assert theme_results(app).empty  # The selected leaf is shown as the separate total.
     by_label(app.checkbox, "Show individual assets beneath labels").check().run()
-    assert app.tabs[1].dataframe[-1].value.iloc[0]["Value"] == pytest.approx(800 + nvidia_indirect)
+    assert theme_results(app).iloc[0]["Value"] == pytest.approx(800 + nvidia_indirect)
     by_label(app.selectbox, "Chart").set_value("Pie").run()
     assert not app.exception
     by_label(app.toggle, "Break down ETFs").set_value(False).run()
@@ -585,7 +616,7 @@ def test_show_tickers_preserves_merged_hierarchy_leaf_across_exchanges(tmp_path,
     by_label(app.checkbox, "Show individual assets beneath labels").check().run()
     by_label(app.checkbox, "Show tickers").check().run()
     assert not app.exception
-    table = app.tabs[1].dataframe[-1].value
+    table = theme_results(app)
     leaf = table.loc[table.Category.str.strip() == "Synthetic Supplier (NVD.DE)"]
     assert len(leaf) == 1
     assert leaf.iloc[0]["Value"] == pytest.approx(80 + 1000 * weight)
@@ -634,11 +665,11 @@ def test_create_position_from_empty_app_and_reopen(tmp_path, sample_data_dir):
     # No holdings or classifications file is needed to create the first position.
     app = launch(tmp_path)
     assert not app.exception
-    by_label(app.button, "No match? Enter investment details").click().run()
+    by_label(app.button, "Manual entry").click().run()
     by_label(app.text_input, "Instrument name").set_value("New asset")
     by_label(app.text_input, "Quantity held (total)").set_value(str(1.23456789)).run()
-    by_label(app.text_input, "Portfolio / sleeve").set_value("AI")
-    by_label(app.text_input, "Account / broker").set_value("Broker")
+    assert not any("sleeve" in box.label for box in app.text_input)
+    by_label(app.text_input, "Account / broker (optional)").set_value("Broker")
     by_label(app.text_input, "Average buy-in per unit (optional)").set_value(str(42.50)).run()
     by_label(app.number_input, "Target allocation % (optional)").set_value(10.0)
     by_label(app.button, "Save position").click().run()
@@ -681,6 +712,8 @@ def test_edit_position_updates_total_shares_buy_in_and_currency(tmp_path, sample
 def test_create_position_validation_error_does_not_save(tmp_path):
     app = launch(tmp_path)
     by_label(app.text_input, "Quantity held (total)").set_value(str(1.0)).run()
+    assert by_label(app.button, "Save position").disabled
+    by_label(app.button, "Manual entry").click().run()
     by_label(app.button, "Save position").click().run()
     assert not app.exception
     assert any("nonempty name" in item.value for item in app.error)
@@ -707,9 +740,9 @@ def test_edit_stale_file_prompts_reload_without_overwrite(tmp_path, sample_data_
 def test_new_ucits_position_rejects_bare_smh_before_save(tmp_path, sample_data_dir):
     shutil.copytree(sample_data_dir / "etfs", tmp_path / "etfs")
     app = launch(tmp_path)
-    by_label(app.button, "No match? Enter investment details").click().run()
+    by_label(app.button, "Manual entry").click().run()
     by_label(app.text_input, "Instrument name").set_value("VanEck UCITS")
-    by_label(app.text_input, "Ticker").set_value("smh")
+    by_label(app.text_input, "Ticker (optional)").set_value("smh")
     by_label(app.text_input, "ISIN (optional)").set_value("IE00BMC38736")
     by_label(app.text_input, "Quantity held (total)").set_value(str(1.0)).run()
     by_label(app.button, "Save position").click().run()
@@ -724,9 +757,9 @@ def test_new_position_is_visible_after_filters_were_cleared(tmp_path, sample_dat
     app = launch(tmp_path)
     by_label(app.multiselect, "Holdings").set_value([]).run()
     position_action(app, 'Add position')
-    by_label(app.button, "No match? Enter investment details").click().run()
+    by_label(app.button, "Manual entry").click().run()
     by_label(app.text_input, "Instrument name").set_value("Arista")
-    by_label(app.text_input, "Ticker").set_value("anet")
+    by_label(app.text_input, "Ticker (optional)").set_value("anet")
     by_label(app.text_input, "Quantity held (total)").set_value(str(1.0)).run()
     by_label(app.button, "Save position").click().run()
     assert not app.exception

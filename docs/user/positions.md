@@ -48,17 +48,29 @@ enter the actual interest and transfers when they occur.
 
 ## Record a purchase {#purchases-single}
 
-Choose **Listed investment** for a stock, ETF, ETC or crypto holding. **Positions → Add position** defaults to **New purchase**. Guided setup starts with **Existing holding** so you can enter your balance as of a date.
+Choose **Listed investment** for a stock, ETF, ETC or crypto holding. **Positions → Add position** opens the purchase form, including during guided setup.
+Enter the original trade date, even if it predates your first use of the app.
+For a file of trades, use [Import transactions](import.md#transactions).
 Choose the investment, enter its trade date, quantity bought, unit price, trade
 currency and fees, then choose **Save purchase**. The total paid includes fees
 once. Saving creates the position and its applied buy transaction together;
 no separate review or history-application step is needed.
 
-For another purchase of an investment already saved, select **Existing instrument**
-and its **Purchase destination**. Choose **New account / holding** only when it
-belongs in a different account or portfolio. Enter the broker in **Account / broker**
-above the trade fields. Existing categories and targets are preserved when adding a
-trade to an existing position.
+The same search finds new listings and saved investments, including names
+without a ticker. A **Held** result uses the existing instrument. For a new
+purchase, check **Purchase destination**. If several holdings match, choose
+one or enter the exact account before searching. Choose **New account / holding**
+to start a separate balance. The account, category and target stay visible and
+read-only for a purchase into a saved holding.
+
+An undated balance may already include the purchase. **Save and review**
+records the trade for review before it affects the balance. If the purchase
+is new, choose **Record as new purchase** and confirm the earlier balance.
+
+Use **Category** for allocation targets and rebalancing. **Portfolio / sleeve**
+is an older label that can separate holdings within one account. Exposure
+can filter on that label when there is no category tree. You can keep using
+existing labels without assigning them to new positions.
 
 In a position's **Transactions** view, choose **Add buy** or **Add sell**.
 The **Transaction** dropdown lets you change the type. Switching between Buy
@@ -87,8 +99,7 @@ keep the trade pending until you apply the history.
 If your holding has no date, the app cannot tell whether its quantity
 already includes the trade. To record a new purchase or sale, choose **Set
 opening balance**. Pick a day before the trade when you held the displayed
-quantity. **Save opening balance** dates the existing holding and keeps its
-quantity and costs unchanged. You return to your draft to check the result
+quantity. **Save opening balance** starts history at that close with the recorded quantity and costs. You return to your draft to check the result
 and choose **Save purchase** or **Save sale**. The date remains saved even
 if you cancel the trade. If an opening balance already awaits review,
 **Save and review** lets you check both entries together before applying them.
@@ -107,9 +118,19 @@ position does not create cash balances or deposits.
 
 ## Add or edit an existing holding {#edit}
 
-In **Positions**, choose **Add position → Existing holding**. Search for a
-matching investment and choose **Use this investment**. The button shows the ticker,
-exchange and currency used for its market price. You can use it even if your
+If you only know your total units, choose **Add position → Enter without purchase history**.
+Enter the total and **Holding as of** date. You can include an average or total
+cost for gain calculations. **Save position** records an applied **Opening position**
+at the close of that day. With closing prices and any needed exchange rates,
+you can track performance immediately, even if you never trade again.
+The opening leaves cash unchanged. Choosing a **Linked cash account** identifies
+where later purchases and sales settle. An account label alone does not link cash.
+**Enter a purchase** returns to the trade
+fields and restores any amounts you entered.
+
+Search for a
+matching investment and select its row. Check the ticker, exchange and any
+available quote currency. You can use the suggested listing even if your
 statement leaves out the exchange. Enter the actual trade or buy-in currency separately.
 
 Where several listings have the same ISIN and product type, the app prefers an
@@ -117,27 +138,38 @@ exact ticker you searched for, a price source you already chose in the draft,
 a single listing already used in your holdings, then a quote in your reporting
 currency. **Other price sources** lets you pick a
 different listing.
-If your statement’s investment is missing from the results, choose **No match? Enter investment details**.
-Enter its name and, if known, its price ticker. You can save the holding without a ticker
-and enter a manual unit price, currency, date and quantity unit under **Manual pricing**.
-**Change investment** reopens
-search while retaining your quantity, cost and allocation draft. Select an existing
-instrument when recording it in another account so its identity is reused.
-The name and price ticker appear together in one row. You can edit the name;
-a searched ticker is read-only. Use **Change investment** for another listing.
+Choose **Manual entry** to enter a name and an optional ticker yourself.
+If there is no quote, choose **Manual pricing** under **Valuation method**.
+Enter the quantity unit, unit price, currency and date. Choose **Automatic**
+to use market quotes again.
+
+Selecting a listing replaces search with the same summary used for option
+underlyings. Choose **Edit details** to change the suggested name,
+instrument type or underlying exposure. The optional **Short display name**
+is a separate label for lists and charts in the position editor.
+**Change investment** reopens search while retaining
+quantity, cost and allocation. A manual price belongs to the selected listing.
+A replacement listing starts with automatic pricing. The ticker and ISIN from
+search are read-only. The provider may omit the ISIN without affecting prices.
 Saved holdings use **Connect live prices** to review listing changes.
-Optional ISIN metadata is retained under
-**Identifiers & classifications**; provider omissions do not prevent ticker-based pricing.
-Names alone do not identify the same security.
+Select an existing instrument when recording it in another account so its
+identity is reused.
+When several saved investments share a ticker, automatic matching requires
+a unique matching ISIN and a compatible instrument type across accounts.
+If a result changes during selection, check the exchange, identifier and
+quote currency again. Choose a replacement or keep the current ticker
+before saving. A change to a saved instrument’s listing applies to all
+accounts that hold it.
 
 Select a row for details; use its pencil to edit. A rename applies to all account
 rows for that instrument. Quantities can be fractional and nonnegative. Keep
 account/portfolio distinctions when the same instrument is held more than once.
 Enter quantity explicitly; zero keeps a planned position. Decimal points or
 commas are accepted without thousands separators. Average and total buy-in are
-visible together, followed by category and its target side by side. **Account / broker**
-appears beside the instrument identity. **Manual pricing** groups the quantity unit, price, currency and date.
-Physical assets using manual valuation keep their current price visible.
+visible together. **Account / broker**, category and target share a row.
+Check the instrument type and underlying exposure alongside the valuation method.
+The short display name and portfolio label are optional. Physical assets using
+manual valuation keep their current price visible.
 
 **Holding as of** dates the current total. You can add earlier transactions
 through **Save and review** without dating the current total. Earlier returns
@@ -190,12 +222,26 @@ FIFO carrying costs and realized gains; it is not a tax-lot reporting service.
 
 ## Replace balances {#balances}
 
-In **Update balances**, **Manage history and linked balances** opens the transaction history or cash account that owns a managed balance.
+Use **Positions → More actions → Update balances** to review several positions together.
+Enter closing quantities, optional average or total costs and confirmation dates.
+Check **Preview changes** before choosing **Save replacement balances**.
+Only changed rows are saved. Targets, classifications and linked cash stay in place.
 
-Use **Positions → More actions → Update balances** for several current summaries at once.
-Enter quantities and optional average or total buy-ins. **Preview changes** compares the proposed fields with the saved balances. Choose **Save replacement balances** in the preview, return to editing, or discard the draft. Repeating a balance snapshot replaces quantities;
-it does not add purchases. Targets and classifications stay saved. Quantity
-confirmation dates are distinct from purchase dates and market-price timestamps. Changed quantities or buy-ins replace active cost components and invalidate incompatible conversions; they do not infer sales or splits. Metadata-only edits preserve conversions.
+- **Undated holding** contributes its current value and any supported unrealized gain.
+  Enter a date you can verify to start personal history. A price date alone is insufficient.
+- For older dated rows, choose **Review dated holdings**. Check the date, quantity
+  and costs for each account, especially when an earlier update replaced a balance.
+  Select only verified rows and choose **Apply selected openings**. Review pending
+  evidence separately in **Transactions**. Opening the portfolio leaves it unchanged.
+- For applied history, choose a date after the latest activity. A replacement
+  records a **Balance checkpoint**. It starts a new return interval and replaces
+  the remaining lots with an aggregate balance. A changed quantity or cost also
+  replaces earlier conversion details. Record actual trades, transfers and splits
+  individually to retain the lot history.
+
+Use **Open transactions** to inspect entries or **Open cash & financing** for linked cash.
+Back up the complete portfolio before converting older data. To go back, restore
+that backup to a separate portfolio and verify it before switching.
 
 ## Record several purchases {#purchases}
 
@@ -205,7 +251,7 @@ Fill in the template, export it as a CSV file, then [import and review the trade
 If the trades are already reflected in your balance, check the reconstructed
 quantity and cost against your holding before applying them.
 
-If you only know the current totals, use **Add position → Existing holding** or
+If you only know the current totals, use **Add position → Enter without purchase history** or
 edit an existing summary. Enter the quantity and, if known, either the average
 buy-in or the total cost.
 
@@ -232,7 +278,7 @@ With a recorded buy-in and any required FX, **Details** shows
 unrealized gain and return on cost. Spot quotes supply current prices only.
 For personal period and annualized returns, record purchases or a starting
 balance and supply the required dated prices per saved unit and FX under
-**Correct market data**. [Performance and return requirements](performance.md)
+**Details → Correct market data**. [Performance and return requirements](performance.md)
 
 ### Manual valuation
 
@@ -475,16 +521,20 @@ when the review starts at zero because a saved opening balance is excluded.
 If a purchase is missing, choose **Add buy** and enter it before applying.
 If the data changes while the review is open, review the updated
 comparison before applying.
-No separate acceptance checkbox is needed. Backfilled shares are not added to the
-current holding a second time. Resolve discrepancies by correcting records or
+For overlapping transactions, exclude the transactions already covered or
+confirm that the selected history replaces the opening. Confirm zero holdings
+only if the first acquisition is included. For partial records, supply a verified
+earlier opening. The review counts each unit once. Resolve discrepancies by correcting records or
 explicitly accepting the reconstructed balance; **Back to transactions**
 leaves saved transactions available for later review.
 
-For an active history, use **Edit position → Correct balance** to set a new
-total quantity and acquisition cost as of a date. Choose **Review correction**
-and check the resulting holding. **Apply correction** starts a new tracking
-interval and keeps earlier transactions. The list identifies the entry as a
-**Balance correction**. To fix a specific trade, edit that trade directly.
+To fix a mistake, edit the original opening in **Transactions**. Choose
+**Review correction** and check later quantities, costs and linked balances
+before **Apply correction**. The original evidence is retained. Use
+**Edit position → Replace balance** for a later observation. Choose **Review replacement**
+and **Apply replacement** to start a new interval. You can select a
+replacement checkpoint for removal and review the resulting balance.
+Use **Edit position → Details** for names, classifications and valuation settings.
 
 Advanced record, lot and fee editing opens from **Edit transactions, starting lots and fees** beside the transaction selection;
 earlier records and corrections remain in its **Retained evidence** view.
@@ -506,9 +556,7 @@ billionth of the recorded quantity. Comparable costs use a one-cent tolerance.
 These tolerances label differences; they never manufacture an adjustment.
 Unknown or incompatible converted costs are shown as unknown, not as agreement.
 Opening **History** automatically loads available dated prices and FX in the
-background, from the beginning of recorded history through today. A reconstructed
-purchase/sale history opens this view even before its first prices have loaded;
-snapshot-only positions keep the existing clean default. Saved observations are
+background, from the beginning of recorded history through today. An applied positive opening or trade history opens the Holdings chart even before its first prices have loaded. Saved observations are
 reused on later visits. Failed refreshes retain them and offer **Retry prices**.
 FX currencies come from saved transactions and observed price currency. Manual
 observations are preserved, and downloads never create transactions. Missing prices, FX or transaction records still need to be supplied.
@@ -540,8 +588,7 @@ fees** in the review lets you supply or confirm them. It saves a correction and
 retains the original record without changing the holding until you apply history.
 Cost and average buy-in remain unknown when required costs or FX are missing;
 the review explains the missing input. **Complete exchange rates** accepts a
-manual rate for each missing date without using current FX. Applying history is disabled while the
-reconstructed cost or affected cash balance is unknown.
+manual rate for each missing date without using current FX. Unknown costs limit gain calculations. Resolve unknown linked cash changes before applying.
 
 Fees can have their own currency and date; **Starting lots, fees and taxes**
 supports multiple fees and recorded taxes. The old purchase-batch editor retains
@@ -571,7 +618,7 @@ proceeds cross the selected position's investment boundary.
 
 Activated holdings obtain current quantities and costs from history. Use **Replace
 balance** for a summary replacement, and Rebalance for category/target edits.
-**Update balances** continues to edit snapshot-only positions. Closed histories
+**Update balances** supports both summaries and applied histories. Closed histories
 remain saved. Valid edits to the original CSV quantity or buy-in leave an
 activated position’s balance unchanged.
 
@@ -583,3 +630,61 @@ any genuinely distinct matching transactions before activation.
 ## Futures strategies
 
 For a new future, choose **Share capital with** to use an existing strategy in the same account and currency. Choose **Separate strategy** for independent capital and returns. Open the parent for history, key metrics, transactions and details. The arrow shows the individual products.
+
+## Listed options {#options}
+
+Open **Positions → Add position → Option** to record a trade. Each transaction
+can contain one contract or several legs on the same underlying in one premium
+currency. Cash tracking is optional.
+
+Open **Positions → More actions → Option strategies** to manage existing trades,
+review performance or simulate a strategy. **Add option** there opens the same
+entry dialog.
+
+### Enter a trade
+
+1. Choose **Option** and search for the underlying by name or ticker, even if you don’t own it. The ordinary investment search excludes option contracts. With USD premiums, **Listed US contracts** is selected by default, even in a EUR portfolio. You can set up legs and quantities while searching. Matching holdings appear as you type. Choose a listing and an expiry to see available strikes. You can filter by expiry year. DTE counts calendar days remaining in New York. **0DTE** appears for a listed expiry today. For historical or unavailable contracts, choose **Manual entry**. Other premium currencies use manual entry.
+2. Enter the side, quantity, call or put and strike. Use **Add leg** for each additional contract. Use **Expiry** for a shared date or select **Different maturities** to set **Expiry 1**, **Expiry 2** and so on. To start from a pattern, open **Templates**, choose a strategy and direction, then preview the legs. Vertical spreads use **Bull** or **Bear**. For a calendar or diagonal, enter the earlier expiry first. **Replace legs** keeps the underlying and first expiry. Every leg stays editable. Check the actual strikes, quantities, expiries and multiplier before choosing **Continue to trade details**.
+3. Enter the actual premium per unit. For several contracts choose **Per leg** or **Net premium**. For a combined fill choose **Debit** or **Credit** and enter the total for all contracts before fees and taxes. Individual leg results can remain unknown. **Fees** and **Taxes** start at zero. Enter the total charges in the premium currency. The app splits them by absolute contract count and reconciles them to cents. **Net cash** includes both charges.
+4. Enter the trade date. Keep **Cash account** set to **Not tracked** to record the trade without maintaining a cash balance. To track cash, choose an existing broker or create one and enter the actual balance before the first trade in that currency. You can edit the suggested name and choose a **Category**.
+5. Choose **Review transaction**. Check the net payment and the contracts. For linked trades, also check the cash balance before and after the trade. Choose **Edit trade** to correct the details or **Save transaction** to confirm.
+
+Without cash tracking, a debit funds the position and proceeds leave the portfolio. The app includes fees and taxes in the net payment. It converts each payment at its dated exchange rate and the open position at the valuation rate. Missing historical rates leave the affected results unavailable. With a linked broker, the same payments change the cash balance. **Capital** can then earmark existing cash for funded returns.
+
+For example, buying one call at 35 and selling another at 15 with a multiplier of 100 costs 2,000. Closing them at 55 and 23 brings in 3,200. The strategy shows a 1,200 gain before costs even if the vendor never published a historical price.
+
+### Manage the strategy
+
+Choose **Adjust** for staged entries, partial exits or a reversal. **Roll** records the closing and opening fills together. Strategies linked to the same broker share a net position in each series. Close any opposing lots there first. Unlinked strategies are independent. The selected leg uses FIFO. **Correct** retains the original execution. **Replace terms** carries the cost of each lot to a revised standard deliverable with whole contracts. Check adjusted prices manually.
+
+Use **Resolve** for confirmed worthless expiry, cash settlement, exercise or assignment. An expired leg awaiting confirmation has unknown value. For physical delivery select the matching share holding, even if its starting balance is zero. Link an existing exact strike execution if applicable. Confirm the share transfer price for performance attribution. The difference from strike belongs to the option and the shares transfer at that same reference price. Combined cash equals the broker strike payment before charges. You can supply the reference later for posted deliveries. A delivery requiring short stock needs an actual simultaneous cover. Complex deliverables, short-stock accounting, taxes and margin requirements require separate reconciliation.
+
+### Prices, returns and exposure
+
+In **Overview → Allocation** and **Positions**, select the arrow beside a spread to show or hide its contracts. Negative quantities identify short legs. Select the strategy name or a leg to open the position dialog without leaving the table.
+
+**Charts** opens on **Holdings**. Holdings, Premium and Underlying share the same date range. **Payoff** uses prices at expiry instead of dates.
+
+- **Holdings** compares the value of the contracts you held each day with invested capital in your portfolio currency. Before the entry marker, a dashed line shows what the first trade’s signed contract quantities would have been worth at matching closing prices and exchange rates. These hypothetical values exclude charges and never enter returns. Later trades and rolls only affect the owned period. Invested capital is payments including charges less proceeds, so it can be negative. Hover to see the gain, including earlier trades and rolls.
+- **Premium** shows market prices for the exact listed contracts, including before purchase. Choose an individual contract or **Strategy**. The combined premium uses one set of the current open legs in their current ratio, with a common multiplier. Only dates with a closing price for every leg appear. Closes may come from different times during the day.
+- **Underlying** shows the share price and the current strikes in the listing currency. The legend identifies long and short legs and shows expiries when they differ. Hover over the transaction markers along the bottom to inspect the recorded trades.
+- **Payoff** plots gain at expiry, including premiums and charges. It shows break-even prices, maximum profit and maximum loss for contracts with the same underlying and expiry.
+
+**Key metrics** shows delta in effective shares, daily theta and vega per percentage point of implied volatility. Each row shows one open leg and its five signed Greeks. Hover over the column headings for units. Monetary sensitivities use the contract currency. A strategy total requires the same underlying and a reading for every leg. Choose a contract to inspect its pricing, leverage and volatility.
+
+**Transactions** keeps the fills of each execution together. Net cash includes fees and taxes. An execution recorded at a net premium has no individual fill prices until you supply them. Choose **Edit** beside a trade to review a correction for the whole execution.
+
+**Details** shows contracts and charges. **Returns by period** lets you select a date range and currency, inspect individual contract gains, and check daily closes for missing data. Time-weighted return (TWR) and the annualized money-weighted return (XIRR) use strategy capital and appear only for the whole strategy. If you recorded separate funding, the report also shows allocated capital and funded equity. Use **Edit position** to manage the trade or enter prices. The strategy quantity counts sets of the current contract ratio. A single remaining leg shows its actual contract count.
+
+Strategy gain combines current value with all payments and proceeds, including realized results and charges. The percentage uses the opening debit in portfolio currency. Credit strategies and additional opening trades can leave that percentage unavailable. Leg gains cover the remaining open lots, so they can differ from lifetime gain after a partial close. A net fill can support a strategy gain even when the leg gains are unknown.
+
+An options-only category uses the trades as cash flows even when the strategy is linked to a broker. The whole portfolio counts the broker balance and option marks once. Closed strategies remain in the performance comparison. The history chart needs dated valuations. A current quote alone can support a Holdings gain.
+
+- **Prices & Greeks** accepts dated manual marks, spot and sensitivities per long unit. Enter negative put delta. A manual quote wins on its date. Tracked listed contracts refresh in the background. A dated last trade can be used for up to four calendar days. A midpoint requires its own timestamp within 15 minutes and a positive uncrossed spread of at most 20% of midpoint. A listed US contract entered on a weekend or exchange holiday can use the preceding session’s mark until the next session. Automatic estimates require a stock price within 30 minutes of the option trade. If the stock quote is later by more than that, the app looks up the last completed one-minute bar before the trade. It infers volatility at that price and holds it constant to estimate delta at the later same-day stock price. If matching inputs are missing, the premium can still count toward capital allocation while exposure stays unknown.
+- Available daily closes are collected for held periods. Fill gaps with **Daily close** or a CSV headed `contract,date,close,currency`. Use the displayed contract identifier, ISO date, positive per-unit close and native currency. Confirm the preview before replacing earlier observations. A current quote can support today's provisional endpoint. It never creates a historical close.
+- **Performance** shows a period or the full history, including closed positions. A chart gap means missing evidence. The portfolio counts broker cash, pending claims and signed marks once. Contribution translates each execution at its dated FX rate and open value at valuation FX. Without an allocation, strategy returns use trade payments and proceeds. **Capital** earmarks existing cash for funded equity, time-weighted return and annualized XIRR. Start on or before the first trade. Credits do not establish an investment denominator. Return on opening debit uses the initial cost including charges and is withheld after additional opening trades.
+- **Market exposure** uses signed contracts × units per contract × long-unit delta × spot, converted to portfolio currency. Two long calls at 0.80 delta with 100 units each give 160 effective shares. At a spot of 200 this is 32,000 of exposure. At a premium of 60 their funded value is 12,000. ETF look-through applies to the underlying. Opposing legs can have zero net exposure and significant gross exposure.
+
+### Explore a scenario
+
+**Simulate** compares a template or a copy of open legs against shares and an at-the-money call. Change the date, spot and volatility. Cash funds the hypothetical purchase, other holdings stay fixed, and portfolio comparisons require exposure coverage in the scenario currency. No scenario enters the journal. Expiration payoff requires one underlying and maturity. Pre-expiry estimates use Black–Scholes–Merton or a binomial model with early exercise. The model uses a 365-day year. Automatic USD estimates approximate continuous rates from interpolated [Treasury par yields](https://home.treasury.gov/resource-center/data-chart-center/interest-rates/TextView?type=daily_treasury_yield_curve) and hold the trailing distribution yield constant. Review these assumptions, especially for long maturities.

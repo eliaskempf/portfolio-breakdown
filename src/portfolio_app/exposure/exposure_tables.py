@@ -32,7 +32,10 @@ def asset_exposure_table(exposures, *, classifications=None, taxonomy='labels', 
     # existing source with any unavailable value remains unknown.
     result = exposures.drop_duplicates('asset_id').set_index('asset_id')[['asset_name', 'ticker']].rename(
         columns={'asset_name': 'Asset', 'ticker': 'Ticker'})
-    for column, kind in [('Direct', 'direct'), ('ETF-derived', 'indirect'), ('Futures-derived', 'future'), ('Total', None)]:
+    channels = [('Direct', 'direct'), ('ETF-derived', 'indirect'), ('Futures-derived', 'future')]
+    if exposures.direct_or_indirect.eq('option').any():
+        channels.append(('Option-derived', 'option'))
+    for column, kind in [*channels, ('Total', None)]:
         rows = exposures if kind is None else exposures.loc[exposures.direct_or_indirect.eq(kind)]
         grouped = rows.groupby('asset_id', sort=False).value
         totals = grouped.sum().mask(grouped.count() < grouped.size())
@@ -71,7 +74,7 @@ def asset_source_values(exposures):
     total = totals.transform('sum').mask(totals.transform('count') < totals.transform('size'))
     values['% of asset exposure'] = 100 * values['Value'] / total.where(total > 0)
     if 'Exposure' not in values:
-        values['Exposure'] = values.direct_or_indirect.map({'direct': 'Direct', 'indirect': 'ETF', 'future': 'Futures proxy'})
+        values['Exposure'] = values.direct_or_indirect.map({'direct': 'Direct', 'indirect': 'ETF', 'future': 'Futures proxy', 'option': 'Option'})
     return values
 
 

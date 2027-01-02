@@ -79,7 +79,7 @@ def test_pencil_after_sort_and_filter_opens_exact_account_and_renames(position_p
     playwright.expect(rows).to_have_count(1)
     rows.get_by_role('button', name='Edit Invented <b>Token</b> · Second', exact=True).click()
     playwright.expect(page.get_by_role('dialog')).to_have_accessible_name('Edit position · Invented <b>Token</b> · Second')
-    account = page.get_by_role('textbox', name='Account / broker', exact=True)
+    account = page.get_by_role('textbox', name='Account / broker (optional)', exact=True)
     playwright.expect(account).to_have_value('Second')
     assert float(page.get_by_role('textbox', name='Quantity held (total)', exact=True).input_value()) == 2.
     name = page.get_by_role('textbox', name='Instrument name', exact=True)
@@ -106,7 +106,7 @@ def test_keyboard_and_edit_button_open_rows_and_back_returns_to_list(position_pa
     editor.get_by_role('button', name='Edit position').click()
     name = editor.get_by_role('textbox', name='Instrument name', exact=True)
     playwright.expect(name).to_be_visible()
-    account = editor.get_by_role('textbox', name='Account / broker', exact=True)
+    account = editor.get_by_role('textbox', name='Account / broker (optional)', exact=True)
     playwright.expect(account).to_have_value('Second')
     editor.get_by_role('button', name='Cancel', exact=True).click()
     # The table stays mounted behind the editor during cancellation.
@@ -222,7 +222,7 @@ render_app(Path(__file__).parent, demo=True)
     with history_page(script) as page:
         page.get_by_role('button', name='Edit Invented', exact=True).click()
         dialog = page.get_by_role('dialog')
-        dialog.get_by_role('button', name='Correct balance', exact=True).click()
+        dialog.get_by_role('button', name='Replace balance', exact=True).click()
         playwright.expect(dialog.get_by_role('textbox', name='Total quantity')).to_have_value('10')
         dialog.get_by_role('button', name='Back to position', exact=True).click()
         opening_row = dialog.get_by_role('row').filter(has_text='Opening position')

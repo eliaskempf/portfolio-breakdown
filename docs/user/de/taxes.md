@@ -4,6 +4,16 @@
 
 Für abgeschlossene Jahre zählt der Bestand am 31. Dezember. Die Vorschau für das laufende Jahr schreibt den aktuellen Bestand und letzten verfügbaren Kurs bis zum Jahresende fort. Erwartete weitere Ausschüttungen können Sie ergänzen. Prüfen Sie Kursstichtag und Prognosegrundlage.
 
+Gleichnamige Konten erhalten in der Auswahl, der Prüfung und der CSV
+eigene Nummern. Wenn Sie ein Konto im Journal umbenennen, bleiben
+Fondsauswahl und Freibetrag erhalten. Eine Änderung der ausgewählten
+Fondspositionen setzt den Freibetrag zurück. Getrennte Depots bleiben
+auch mit einem gemeinsamen Verrechnungskonto getrennt.
+
+Bei längeren Listen können Sie nach Namen suchen. **Treffer auswählen**
+und **Treffer abwählen** ändern nur die angezeigten Einträge. Bereits
+ausgewählte Positionen außerhalb der Treffer zählen weiterhin mit.
+
 ## Welche Angaben werden benötigt?
 
 Für die zeitanteilige Berücksichtigung benötigt die App Erwerbsmonate und verbleibende Stückzahlen. Verkäufe werden innerhalb des Depots und der Anteilklasse nach FIFO zugeordnet. Ein Übertrag zwischen eigenen Depots behält den ursprünglichen Erwerbszeitpunkt.
@@ -15,6 +25,13 @@ Unter **Eingaben prüfen** sehen Sie die ermittelten Werte. Sie können die Kurs
 Die Vorschau aktualisiert sich nach einer Auswahl, mit der Eingabetaste oder beim Verlassen eines Feldes. Sie zeigt die Steuer für das angezeigte Konto vor dem Freibetrag. Erst beim Speichern werden die Änderungen übernommen. Über **Zurücksetzen** am jeweiligen Feld verwenden Sie wieder die verfügbaren Daten.
 
 **Erwerbsdaten ergänzen** erscheint bei fehlenden Angaben oder gespeicherten Korrekturen. Der Erwerbsmonat bestimmt, für welchen Teil des Jahres die Anteile zählen. Die Ergänzungen gelten nur für das angezeigte Konto und Jahr und ändern keine Transaktionen. Nach Änderungen des Verlaufs prüfen Sie die gespeicherten Erwerbsdaten erneut.
+
+Die App teilt jeden Kurs und jede Ausschüttung in Fremdwährung durch den
+EZB-Referenzkurs in Fremdwährungseinheiten je Euro. An Tagen ohne
+Veröffentlichung gilt der letzte frühere Kurs, höchstens sieben Tage
+alt. Feldhilfe und CSV mit Quellenangaben nennen das Datum des Vorgangs,
+den verwendeten Kurs, seinen Stichtag und den Datenanbieter. Bei älteren
+Einträgen können diese Angaben fehlen. Quelle: EZB-Statistik.
 
 ## Annahmen und Steuerparameter
 
@@ -33,5 +50,18 @@ Die erkannte Ertragsverwendung ist bereits ausgewählt. Die Automatik gilt auch 
 Der verfügbare Freibetrag gehört zum Zuflussjahr nach dem Berechnungsjahr. Er wird einmal auf die zusammengefasste steuerpflichtige Summe der Auswahl angewandt. Wenn Sie das Jahr oder die Auswahl ändern, prüfen Sie den verfügbaren Betrag erneut. Die Einzelzeilen zeigen die Steuer vor dem Freibetrag. Bei unvollständigen Eingaben ist die Überschrift als Teilsumme gekennzeichnet.
 
 ## Rechenweg
+
+Die CSV-Datei der Fondsübersicht nennt im **Status** die Ableitung aus
+ETF-Klassifizierungscodes von ESMA FIRDS, wenn diese für die
+Ertragsverwendung maßgeblich sind. Die Tabelle der Steuerbestandteile nennt
+die Deutsche Bundesbank als Quelle für den
+[Basiszins](https://www.bundesbank.de/de/statistiken/banken-und-andere-finanzielle-unternehmen/investmentgesellschaften).
+Geben Sie die Quellenhinweise beim Weiterleiten mit.
+
+Unter **Berechnung und Quellen** ergänzt **Quellen in CSV aufnehmen** die
+Herkunft der Eingaben und den Link zur Zeitreihe des Basiszinses. Eine
+Angabe aus einer selbst erfassten Fondsgebühr erscheint im Export als
+**Saved fund fee** mit Datum. Der private Quelleneintrag bleibt lokal,
+auch wenn er auf dieselbe Internetadresse wie ein Registereintrag verweist.
 
 Für einen Anteil berechnet die App einen Basisertrag aus dem Jahresanfangspreis, 70 % und dem Basiszins des Jahres. Er wird durch die Kursänderung einschließlich der Bruttoausschüttungen begrenzt. Nach Abzug der Ausschüttungen bleibt mindestens null. Der Betrag je Anteil wird anschließend den noch gehaltenen Anteilen und ihren Erwerbsmonaten zugeordnet. In der App finden Sie unter der Berechnung die amtlichen Quellen für das gewählte Jahr. Prüfen Sie die Eingaben bei Sonderfällen wie Fondsverschmelzungen oder Eigentümerwechseln gesondert.

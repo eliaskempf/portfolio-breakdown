@@ -6,7 +6,8 @@ Use **Search exposure** in **Assets** to find a name, ticker or ISIN. Expand an 
 
 In **Exposure**, Assets combines direct holdings and fund-derived exposure.
 **Break down ETFs** starts enabled; supported funds start selected. Use
-**Individual ETFs** under **Data & settings** to keep a specific fund whole.
+**ETF sources → Individual ETFs** to keep a specific fund whole. For a long
+list, search by fund name or ISIN. Searching leaves your choices intact.
 Unsupported, missing or disabled breakdowns remain whole instruments. Expansion
 never creates owned positions or changes quantities and strategic categories.
 
@@ -27,6 +28,12 @@ source** identifies the evidence for the assignment. Choose an asset under **Sou
 holdings across all geographies** to see its direct and fund contributions across
 all its assigned countries within the selected portfolio. The stock-only view
 excludes non-equity sources and reports unresolved coverage separately.
+
+The app groups countries using [UN M49](https://unstats.un.org/unsd/methodology/m49/)
+and matches two- and three-letter codes using [Debian iso-codes](https://salsa.debian.org/iso-codes-team/iso-codes).
+The United States has its own group. Taiwan appears in Asia, and Antarctica
+stays under unknown geography. These rules apply after the app identifies
+the country of an asset.
 
 The Sector view distinguishes **No business sector** from **Unclassified**.
 Explicitly identified money-market exposure, precious metals, crypto and cash appear under
@@ -128,17 +135,30 @@ While a refresh runs, **Notifications** shows its progress separately from alert
 Progress does not count as an unread notification; saved snapshots remain usable
 until the completed update is loaded.
 
+If a holdings or substitute basket file changes during a download or after a preview, reload the fund before updating it. The app can repair a previously damaged snapshot when the issuer supplies the original data again. Before replacing a changed CSV at the same path, it keeps a private recovery copy in `etfs/.backups/`.
+
 ## Set up and inspect a source {#sources}
 
-Open **Data & settings → ETF refresh & snapshots** for status, source links and
-saved snapshots. Select an asset for its contributing positions and ETF breakdown.
+Open **Exposure → ETF sources**. **Refresh** shows the holdings date, the
+original retrieval time when available, and the most recent check and attempt
+for this source and snapshot. An older check without a matching source can
+still limit repeated requests. It cannot confirm the current holdings.
+Successful automatic checks normally run at most once per day. A failed or
+interrupted check can retry after five minutes. Saving an additional verified
+identifier alone does not count as a new holdings check.
+Use **Saved breakdowns** to inspect source links and coverage even when
+position prices are missing. Select an asset in the analysis to see its
+contributing positions and ETF breakdown.
+
 Automatic discovery covers supported physical equity/bond products from official
 iShares, Xtrackers, Amundi, Vanguard and State Street/SPDR feeds, plus reviewed
 overnight-rate funds and existing explicit integrations. These are shared provider
 adapters, not a list of individually configured ETFs. Coverage depends on each
 provider’s published catalogue, replication method and export format.
 
-ISIN is authoritative; WKN/listing searches need a unique issuer-confirmed match.
+The ISIN is authoritative. WKN and listing searches need a unique
+issuer-confirmed match. If two funds share a ticker, hiding one fund does
+not resolve the ambiguity. Check the share class before supplying an ISIN.
 Use **Set up a breakdown** with an official iShares, Xtrackers, Amundi, Vanguard
 UK professional, or State Street/SPDR product page when automatic discovery
 cannot resolve it. Names and bare tickers are insufficient.
@@ -150,6 +170,13 @@ Amundi uses the exact ISIN in its product API; Vanguard and State Street use
 issuer catalogues and recheck the share-class identity. Vanguard holdings are
 collected across all pages before publication. Refresh reconstructs the adapter
 from the saved product page, so newly discovered funds remain refreshable.
+
+When a fund holds the same equity on multiple listings, the importer combines
+their weights under one ISIN before ranking holdings. It checks distinct SEDOLs
+for Vanguard and State Street, or distinct issuer ticker and currency pairs for
+iShares and Amundi. The saved holdings CSV retains individual weights and listing
+details in `source_listings`. Conflicting metadata or ambiguous duplicates block
+the update. Different ISINs remain separate securities.
 
 Published whole-fund weights are preserved. When full weights exceed 100% only
 because of small published rounding, a labeled view of up to ten top holdings
@@ -172,8 +199,13 @@ fund ISIN, holdings date and asset class. Required columns are
 Bond/money-market rows additionally need `instrument_type`; optional metadata
 includes issuer, country, market currency, ISO maturity and credit rating.
 Review identity, coverage and interpretation before **Save breakdown**. A manual
-CSV disables provider refresh for that snapshot; saving a reviewed official
-source re-enables it. Draft uploads remain in memory until saved.
+CSV disables provider refresh for that snapshot and clears the previous
+issuer status from the view. Saving a reviewed official source re-enables
+refresh. A draft belongs to the selected workspace, position and share class.
+Changing any of them or editing the inputs requires a new preview. The app
+keeps draft uploads in memory until saved.
+For a recognized synthetic fund, use its official product page. Its substitute
+basket cannot be imported as the fund's physical allocation.
 
 The Amundi Europe Momentum integration is explicitly a same-index iShares proxy,
 not the actual Amundi holdings or an exact index file. Proxies approximate
@@ -195,8 +227,8 @@ rest. Coverage and partial summaries are labeled explicitly. Missing ISINs use
 provider-specific identities, without guessing price tickers or merging issuers.
 
 XEON's economic view represents its EUR overnight-rate benchmark. Its actual
-substitute basket is available separately under Holdings with signed weights;
-that basket does not enter portfolio company, country or bond allocations.
+substitute basket is available with signed weights under **Substitute basket**.
+The basket does not enter portfolio company, country or bond allocations.
 Economic representation and basket coverage are separate. Provider cash netting
 can form a net liquidity pool without a country/currency assignment; it must not
 be read as extra equity exposure. Unsupported net borrowing is rejected.

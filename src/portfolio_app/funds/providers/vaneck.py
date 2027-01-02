@@ -6,35 +6,49 @@ from dataclasses import replace
 from datetime import date
 from datetime import datetime
 from decimal import Decimal
-from http.cookiejar import CookieJar
 from io import BytesIO
 from pathlib import Path
 import re
-from urllib.request import HTTPCookieProcessor, Request, build_opener
 import xml.etree.ElementTree as ET
 from zipfile import ZipFile
 
 import pandas as pd
 
 from portfolio_app.funds.etf import FundSnapshot, validate_constituents
+from portfolio_app.funds.issuer_data import Holdings, IssuerDocuments
 from portfolio_app.portfolio.holdings import DataError
 
 SOURCE = "https://www.vaneck.com/no/en/investments/semiconductor-etf/downloads/holdings/"
+_MAX_MEMBER = 8 * 1024**2
+
+
+def _xml(archive, name):
+    entries = [item for item in archive.infolist() if item.filename == name]
+    if len(entries) != 1 or entries[0].file_size > _MAX_MEMBER:
+        raise DataError('Missing, duplicate or oversized holdings worksheet.')
+    with archive.open(entries[0]) as member:
+        body = member.read(_MAX_MEMBER + 1)
+    if len(body) > _MAX_MEMBER or b'<!DOCTYPE' in body:
+        raise DataError('Unsupported holdings worksheet.')
+    return ET.fromstring(body)
 
 
 def parse_holdings(path: Path | BytesIO) -> tuple[str, pd.DataFrame]:
     """Read the known export without requiring a general-purpose Excel dependency."""
     ns = {"s": "http://schemas.openxmlformats.org/spreadsheetml/2006/main"}
     with ZipFile(path) as archive:
-        strings = ["".join(node.itertext()) for node in ET.fromstring(archive.read("xl/sharedStrings.xml"))]
-        sheet = ET.fromstring(archive.read("xl/worksheets/sheet1.xml"))
+        strings = ["".join(node.itertext()) for node in _xml(archive, "xl/sharedStrings.xml")]
+        sheet = _xml(archive, "xl/worksheets/sheet1.xml")
     rows = []
     for row in sheet.findall(".//s:sheetData/s:row", ns):
         values = {}
         for cell in row:
             value = cell.find("s:v", ns)
             text = "" if value is None else value.text or ""
-            values[re.sub(r"\d", "", cell.attrib["r"])] = strings[int(text)] if cell.get("t") == "s" else text
+            column = re.sub(r"\d", "", cell.attrib["r"])
+            if column in values or cell.get("t") == "s" and (not text.isdecimal() or int(text) >= len(strings)):
+                raise DataError('Invalid holdings worksheet cell.')
+            values[column] = strings[int(text)] if cell.get("t") == "s" else text
         rows.append(values)
     stamp = re.search(r"All Holdings\s+(\d{2}/\d{2}/\d{4})", rows[0].get("A", "")) if rows else None
     if not stamp or len(rows) < 4 or rows[2].get("G") != "% of Net Assets" or rows[2].get("D") != "ISIN":
@@ -46,7 +60,7 @@ def parse_holdings(path: Path | BytesIO) -> tuple[str, pd.DataFrame]:
             continue
         ticker = row.get("C", "").strip()
         if not ticker.endswith(" US") or not row.get("G", "").endswith("%"):
-            raise DataError(f"Unexpected constituent format: {row}")
+            raise DataError("Unexpected constituent format in VanEck holdings.")
         ticker = ticker.removesuffix(" US").upper()
         records.append({
             "constituent_id": "tsmc" if ticker == "TSM" else ticker.lower(),
@@ -57,14 +71,8 @@ def parse_holdings(path: Path | BytesIO) -> tuple[str, pd.DataFrame]:
     return as_of, validate_constituents(pd.DataFrame(records))
 
 
-def download_holdings() -> bytes:
-    opener = build_opener(HTTPCookieProcessor(CookieJar()))
-    request = Request(SOURCE, headers={"User-Agent": "Mozilla/5.0 (Portfolio breakdown)"})
-    with opener.open(request, timeout=20) as response:
-        content = response.read(5 * 1024 * 1024 + 1)
-    if len(content) > 5 * 1024 * 1024:
-        raise DataError("VanEck holdings download exceeded the expected size.")
-    return content
+def download_holdings(*, documents=None) -> bytes:
+    return (documents or IssuerDocuments()).holdings(Holdings("IE00BMC38736", "VanEck", SOURCE), SOURCE)
 
 
 def refresh_snapshot(
@@ -80,11 +88,18 @@ def refresh_snapshot(
     """
     if fund.isin != "IE00BMC38736" or fund.manifest_path is None:
         raise DataError("Online updates are supported only for a configured VanEck Semiconductor UCITS snapshot.")
-    from portfolio_app.funds.etf_sources import publish_snapshot
+    if fund.provider == 'manual':
+        raise DataError('Keep the manual fund source until a new source is selected.')
+    from portfolio_app.funds.etf_sources import capture_files, check_refresh_coverage, publish_snapshot
     prior = fund.manifest_path.read_bytes()
-    stamp, frame = parse_holdings(BytesIO(fetch()))
-    return publish_snapshot(replace(fund, source=SOURCE), frame, date.fromisoformat(stamp),
-                            notes=fund.notes, basket=fund.basket, prior=prior, today=today)
+    captured = capture_files(fund, prior)
+    documents = IssuerDocuments()
+    content = fetch(documents=documents) if fetch is download_holdings else fetch()
+    stamp, frame = parse_holdings(BytesIO(content))
+    check_refresh_coverage(fund, date.fromisoformat(stamp), frame, fund.basket)
+    return publish_snapshot(replace(fund, source=SOURCE, provider=fund.provider or 'VanEck'), frame, date.fromisoformat(stamp),
+                            notes=fund.notes, basket=fund.basket, prior=prior, today=today,
+                            retrieved_at=documents.retrieved_at, captured=captured)
 
 
 def main() -> None:

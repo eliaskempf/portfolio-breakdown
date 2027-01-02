@@ -318,11 +318,12 @@ def test_missing_corrupt_quotes_and_voided_settlements_keep_honest_fallback(tmp_
 
 
 def test_closed_roll_history_does_not_qualify_fresh_open_investment(tmp_path):
-    from portfolio_app.derivatives.futures_investments import investment_positions
+    from portfolio_app.derivatives.futures_investments import assign_investment, investment_positions
     from portfolio_app.derivatives.futures_valuation import summarize_freshness
-    from test_futures_investments import grouped
-    service, journal, contract = grouped(tmp_path)
-    next_contract = replace(contract,expiry='2027-06-18')
+    service, journal, contract = setup(tmp_path)
+    journal = assign_investment(journal, ledger.InvestmentSpec(
+        'investment:synthetic', 'Invented index investment', 'a', 'EUR', 20000, 20000), ['p'])
+    next_contract = make_contract(contract.product, '2026-06-19')
     journal = ledger.add_position(ledger.add_contract(journal,next_contract),
         ledger.PositionSpec('next','a',next_contract.id,investment_id='investment:synthetic'))
     journal = ledger.roll(journal,
@@ -332,5 +333,5 @@ def test_closed_roll_history_does_not_qualify_fresh_open_investment(tmp_path):
     valued = value_holdings(read_snapshot(tmp_path/'holdings.csv').holdings,service)
     raw = journal_positions(valued,journal,service,valuations=selected)
     display = investment_positions(raw,journal)
-    assert display.iloc[0].valuation_status == 'delayed'
+    assert display.loc[display.position_id == 'investment:synthetic', 'valuation_status'].item() == 'delayed'
     assert not summarize_freshness(display)[2]

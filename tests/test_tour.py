@@ -91,7 +91,8 @@ def test_manual_invitation_waits_for_setup_and_returns_to_manual(tmp_path, route
         if route == 'later':
             click(app, 'Finish later')
         else:
-            click(app, 'No match? Enter investment details')
+            click(app, 'Enter without purchase history')
+            click(app, 'Manual entry')
             by_label(app.text_input, 'Instrument name').set_value('Invented holding')
             by_label(app.text_input, 'Quantity held (total)').set_value('1')
             click(app, 'Save position')
@@ -318,7 +319,7 @@ def test_tour_monitoring_completion_uses_canonical_workspace(tmp_path, monkeypat
         started.set()
         return get_series(*args, **kwargs)
     monkeypatch.setattr(service.market, 'get', fetch)
-    spec = SeriesSpec('MSCI:990100:NETR:EUR', currency='EUR')
+    spec = SeriesSpec('INVENTED', currency='EUR')
     try:
         assert service.browse(spec) is None
         assert started.wait(timeout=5), 'Synthetic monitoring worker did not start'

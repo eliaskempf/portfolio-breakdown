@@ -57,12 +57,14 @@ def test_confirmed_empty_period_before_later_purchase_preserves_earlier_direct_g
 
 def test_exact_saved_inverse_trade_fx_and_live_fx_without_stock_actions(tmp_path, monkeypatch):
     fx = Observation('invented', 'fx', 'EUR/USD', str(START), '2', 'EUR', target='USD')
-    market = ContributionMarket(tmp_path, 'EUR', observations=ObservationStore(observations=(fx,)))
+    market = ContributionMarket(tmp_path, 'EUR', start=START, observations=ObservationStore(observations=(fx,)))
     assert market.fx('USD', START) == .5
     market.series['A'] = (dict(currency='USD', calendar='', prices={str(START): [10., 8.]}), [str(START)])
     assert market.price('A', START) == 5.
     import yfinance as yf
     class FX:
+        history_metadata = {'currency': 'EUR', 'symbol': 'EUR=X'}
+
         def history(self, **kw):
             assert not kw['actions']
             return pd.DataFrame({'Close': [.9]}, index=pd.DatetimeIndex([str(START)]))

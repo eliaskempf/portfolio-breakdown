@@ -12,11 +12,11 @@ from portfolio_app.studies.futures_history_data import HISTORY_FILE, parse_estr_
 from portfolio_app.portfolio.holdings import DataError
 
 
-def synthetic_history_snapshot():
+def synthetic_history_snapshot(*, last_rate=0.):
     dates = pd.bdate_range('2000-01-03', '2003-09-30')
     return dict(version=1, ticker='EUNL.DE', as_of='2003-09-30', fetched_at='2003-10-01T10:00:00+00:00',
                 price_dates=dates.strftime('%Y-%m-%d').tolist(), prices=[100.]*len(dates),
-                rate_dates=dates.strftime('%Y-%m-%d').tolist(), rates=[0.]*len(dates))
+                rate_dates=dates.strftime('%Y-%m-%d').tolist(), rates=[0.]*(len(dates)-1)+[last_rate])
 
 
 def historical_position(**kwargs):
@@ -109,7 +109,7 @@ def test_forecast_time_chart_matches_terminal_sensitivity_same_paths():
 
 
 def test_ecb_history_identity_percent_conversion_and_duplicate_rejection():
-    content = 'KEY,TIME_PERIOD,OBS_VALUE\nEST.B.EU000A2X2A25.WT,2003-01-02,1.25\n'
+    content = 'KEY,TIME_PERIOD,OBS_VALUE\nEST.B.EU000A2X2A25.WT,2024-01-02,1.25\n'
     result = parse_estr_history(content)
     assert result.iloc[0] == .0125
     with pytest.raises(DataError):
@@ -120,7 +120,10 @@ def test_ecb_history_identity_percent_conversion_and_duplicate_rejection():
 
 def test_history_refresh_is_atomic_when_rate_coverage_is_incomplete(tmp_path):
     from portfolio_app.analytics.risk_data import AdjustedHistory
-    prices, rates = unpack_history(synthetic_history_snapshot())
+    # New downloads must fall inside the published €STR series.
+    days = pd.bdate_range('2021-01-04', '2024-09-30')
+    prices, rates = pd.Series(100., index=days), pd.Series(0., index=days)
+
     class Service:
         def get(self, ticker, years, refresh):
             assert ticker == 'EUNL.DE' and years == 5 and refresh
@@ -128,10 +131,15 @@ def test_history_refresh_is_atomic_when_rate_coverage_is_incomplete(tmp_path):
     def csv(series):
         return 'KEY,TIME_PERIOD,OBS_VALUE\n' + ''.join(
             f'EST.B.EU000A2X2A25.WT,{stamp:%Y-%m-%d},{100*value}\n' for stamp, value in series.items())
-    refresh_history(tmp_path, '2003-09-30', service=Service(), fetch=lambda url: csv(rates))
+    refresh_history(tmp_path, '2024-09-30', service=Service(), fetch=lambda url: csv(rates))
     before = (tmp_path / HISTORY_FILE).read_bytes()
-    with pytest.raises(DataError, match='cover'):
-        refresh_history(tmp_path, '2003-09-30', service=Service(), fetch=lambda url: csv(rates.iloc[-10:]))
+    for incomplete in (rates.iloc[-10:], rates.iloc[[0, -1]], rates.drop(index=rates.index[17])):
+        with pytest.raises(DataError, match='cover'):
+            refresh_history(tmp_path, '2024-09-30', service=Service(), fetch=lambda url: csv(incomplete))
+        assert (tmp_path / HISTORY_FILE).read_bytes() == before
+    prices = prices.drop(index=prices.index[12:22])
+    with pytest.raises(DataError, match='equity history'):
+        refresh_history(tmp_path, '2024-09-30', service=Service(), fetch=lambda url: csv(rates))
     assert (tmp_path / HISTORY_FILE).read_bytes() == before
 
 
@@ -199,3 +207,29 @@ def test_index_history_uses_same_starting_cash_and_holds_through_futures_exit():
     short, _, _ = historical_projection(historical_position(contracts=-1),
         replace(settings, financing_rate=.05, roll_fee_per_side=10.), HistoricalSettings(quarters=1), prices, rates)
     pd.testing.assert_series_equal(curve['index'], short['index'])
+
+
+def test_paired_snapshot_retains_original_estr_evidence_after_cache_eviction(tmp_path, monkeypatch):
+    from types import SimpleNamespace
+    from portfolio_app.analytics.risk_data import AdjustedHistory
+    from portfolio_app.market.acquisition import Coverage, Provenance
+    from portfolio_app.market.feeds import ECB_ESTR
+    from portfolio_app.studies import futures_history_data
+
+    prices, rates = unpack_history(synthetic_history_snapshot())
+    service = SimpleNamespace(get=lambda *a, **k: AdjustedHistory(prices, 'EUR'))
+    source = Provenance(ECB_ESTR.id, ECB_ESTR.origin, 'overnight percent',
+                        '2003-10-01T10:00:00+00:00', Coverage(currency='EUR'))
+    record = SimpleNamespace(provenance=source, values=rates)
+    monkeypatch.setattr(futures_history_data, 'benchmark_history', lambda *a, **k: record)
+    refresh_history(tmp_path, '2003-09-30', service=service)
+    before = (tmp_path/HISTORY_FILE).read_bytes()
+    record.values.iloc[30] = .015
+    for invalid in (None, replace(source, provider='mirror'), replace(source, retrieved='2003-09-30T12:00:00+00:00'),
+                    replace(source, basis='annual fraction'), replace(source, origin='Other')):
+        record.provenance = invalid
+        with pytest.raises(DataError):
+            refresh_history(tmp_path, '2003-09-30', service=service)
+        assert (tmp_path/HISTORY_FILE).read_bytes() == before
+    record.provenance = replace(source, retrieved='2003-10-01T12:00:00+00:00')
+    assert refresh_history(tmp_path, '2003-09-30', service=service)['rates'][30] == .015

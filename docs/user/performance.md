@@ -76,7 +76,8 @@ it and performance is available at the combined account level.
 Each purchase, including fees, is converted separately. A supplied converted cost
 takes precedence over a supplied rate, which takes precedence over historical
 market FX. Historical lookup uses the purchase date or the most recent available
-observation within the preceding seven days. It never uses a future observation.
+completed observation within the preceding seven days. It never uses a future observation.
+See [market data sources](market-sources.md) for FX timing, provider limits and access terms.
 Market rates can differ from actual broker settlement rates. Same-currency costs
 need no purchase date or conversion.
 
@@ -149,6 +150,21 @@ can revise the figures for that day. **Back to Performance** restores the
 previous chart range and category.
 
 ## Personal history {#personal-history}
+
+Suppose 50 units cost €150 each, closed at €180 on the first day and closed at
+€190 the next day. Both records give €9,500 ending value and €2,000 known gain.
+
+| Starting evidence | Payment | Gain already present at the start | Period gain |
+| --- | ---: | ---: | ---: |
+| First purchase from zero, no fees | €7,500 | €0 | €2,000 |
+| Confirmed holding at the first close | None | €1,500 | €500 |
+
+A later purchase leaves these earlier figures intact. The holding date supplies
+no information about earlier cash flows. A missing opening price can prevent a
+return calculation even when the acquisition cost is known. Missing acquisition
+FX can instead leave gain on cost unknown while the market return remains available.
+A replacement interrupts returns across that date. Start a new interval at the
+confirmed close to measure subsequent changes.
 
 CSV, PDF and manually entered transactions use the same history and controls.
 Source details are available with each transaction; they do not change its
@@ -250,7 +266,9 @@ cash movements, incoming transfers and separately dated fees. Those fee dates
 also count when checking for known negative equity, even if the balance later
 recovers.
 
-**Correct market data** provides focused forms for missing or incorrect dated
+For one holding, open **Details → Correct market data**. The editor covers the
+holding’s full recorded history. For the portfolio selection, use **Correct market
+data** in **Overview → Performance**. Both let you correct missing or incorrect dated
 prices and exchange rates. Known dates, holdings and currencies are preselected;
 only the selected holdings' observations are shown. Changing the holding, date or
 currency starts a fresh amount entry. When correcting a price's denomination,
@@ -369,6 +387,18 @@ of the day and outgoing capital leaves at its end. Chain daily factors
 one. This convention does not reconstruct intraday prices. Flow-free intervals
 can telescope without inventing intermediate observations; required flow
 boundaries must still be supported. Negative equity remains unsupported.
+
+When you receive an option premium without tracking cash, the proceeds leave
+the portfolio. A later buyback brings in the payment. If an option close is
+missing on the sale day or just before the buyback, daily TWR can use the
+recorded execution premium as an estimate for the matching contracts. A net
+premium covers only the complete matching combination. The calculation uses
+trade-date FX and counts charges once. The TWR tooltip identifies the estimate.
+It does not create historical prices or fill gaps for other holdings, unrelated
+cash flows or the end of the reporting period.
+
+With linked cash, premiums and payments move within the portfolio. Proceeds
+remain in its cash balance until spent or withdrawn.
 
 Same-date charges belong to their economic transaction: purchase fees increase
 contributions, while sale/distribution charges reduce proceeds. Separately dated
