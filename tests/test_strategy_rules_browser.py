@@ -4,6 +4,12 @@ from portfolio_app.derivatives.strategy_policy import Band, Policy, Product, Res
 from test_futures_freshness_browser import futures_page, playwright
 
 
+def save_rule(page, dialog, label='Save rule'):
+    # Changing the rule type replaces the form. The new fields can appear
+    # while the previous form still has its own Save button.
+    page.reruns.click(page, dialog.get_by_role('button', name=label, exact=True))
+
+
 def select_region(page, dialog):
     picker = dialog.get_by_test_id('stMultiSelect').get_by_role('combobox')
     picker.fill('FXXP')
@@ -54,10 +60,10 @@ def test_product_labels_and_rule_lifecycle(futures_page):
     add.click()
     dialog.get_by_text('Minimum exposure share', exact=True).click()
     dialog.get_by_role('combobox', name='Primary product', exact=True).wait_for()
-    dialog.get_by_text('Save rule', exact=True).click()
+    save_rule(page, dialog)
     expect(dialog).to_contain_text('Select at least one other product.')
     select_region(page, dialog)
-    dialog.get_by_text('Save rule', exact=True).click()
+    save_rule(page, dialog)
     expect(dialog).to_have_count(0)
     settle(page)
     rule = Rule((pid, 'region'), 50, kind='share')
@@ -67,7 +73,7 @@ def test_product_labels_and_rule_lifecycle(futures_page):
     page.set_viewport_size({'width': 390, 'height': 820})
     dialog.get_by_text('Contract ratio', exact=True).click()
     dialog.get_by_text('Primary contracts per other long contract', exact=True).wait_for()
-    dialog.get_by_text('Save rule', exact=True).click()
+    save_rule(page, dialog)
     expect(dialog).to_have_count(0)
     settle(page)
     assert load_policy(root)[0].rules == (Rule((pid, 'region'), 2, kind='ratio'),)
@@ -105,7 +111,7 @@ def test_german_share_rule_and_return_to_contracts(futures_page):
     dialog.get_by_text('Mindestanteil am Exposure', exact=True).click()
     dialog.get_by_text('Hauptprodukt', exact=True).wait_for()
     select_region(page, dialog)
-    dialog.get_by_role('button', name='Regel speichern', exact=True).click()
+    save_rule(page, dialog, 'Regel speichern')
     playwright.expect(dialog).to_have_count(0)
     settle(page)
     assert load_policy(root)[0].rules == (Rule((pid, 'other'), 50, kind='share'),)
@@ -116,7 +122,7 @@ def test_german_share_rule_and_return_to_contracts(futures_page):
     turnover.wait_for()
     settle(page)  # Let the previous rule form unmount before editing and saving.
     turnover.fill('0')
-    dialog.get_by_role('button', name='Regel speichern', exact=True).click()
+    save_rule(page, dialog, 'Regel speichern')
     playwright.expect(dialog).to_have_count(0)
     settle(page)
     assert load_policy(root)[0].rules[-1] == Rule((), kind='turnover', maximum=0)
@@ -155,7 +161,7 @@ def test_limits_on_share_contracts_and_improvement(futures_page):
         else:
             expect(dialog.get_by_role('combobox')).to_have_count(0)
         amount.fill(value)
-        dialog.get_by_text('Save rule', exact=True).click()
+        save_rule(page, dialog)
         expect(dialog).to_have_count(0)
         settle(page)
         expect(page.get_by_text(summary, exact=False).first).to_be_visible()
