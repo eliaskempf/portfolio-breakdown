@@ -40,8 +40,9 @@ def venue(monkeypatch, tmp_path):
             values = [1., 1., 1.] if ticker.endswith('=X') else [100., 110., 130.]
             frame = pd.DataFrame({'Close': values, 'Adj Close': values, 'Stock Splits': 0.}, index=days)
             return frame[[d.date() not in state.missing for d in days]]
-        unit = ticker[3:6] if ticker.endswith('=X') else state.unit
-        metadata = {'exchangeName': 'NYQ', 'exchangeTimezoneName': 'America/New_York', 'currency': unit}
+        unit = ticker.removesuffix('=X')[-3:] if ticker.endswith('=X') else state.unit
+        metadata = {'exchangeName': 'NYQ', 'exchangeTimezoneName': 'America/New_York',
+                    'currency': unit, 'symbol': ticker}
         return SimpleNamespace(history=history, history_metadata=metadata)
 
     monkeypatch.setattr(yf, 'Ticker', instrument)
@@ -68,6 +69,7 @@ def test_warm_cache_admits_bars_at_each_market_boundary(venue, tmp_path):
     before = market()
     assert before.price('STOCK', MONDAY) is None
     assert before.fx('USD', MONDAY) is None
+    assert state.calls == ['STOCK', 'EUR=X', 'EURUSD=X']
     initial = len(state.calls)
     assert market().price('STOCK', MONDAY) is None
     assert len(state.calls) == initial

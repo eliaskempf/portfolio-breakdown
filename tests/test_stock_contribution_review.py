@@ -63,7 +63,7 @@ def test_exact_saved_inverse_trade_fx_and_live_fx_without_stock_actions(tmp_path
     assert market.price('A', START) == 5.
     import yfinance as yf
     class FX:
-        history_metadata = {'currency': 'EUR', 'symbol': 'USDEUR=X'}
+        history_metadata = {'currency': 'EUR', 'symbol': 'EUR=X'}
 
         def history(self, **kw):
             assert not kw['actions']

@@ -147,6 +147,8 @@ st.text(f'Page renders: {st.session_state.runs}')
 
         page.route_web_socket('**/_stcore/stream', route)
         page.reload()
+        playwright.expect(page.get_by_text('Page renders: 1', exact=True)).to_be_visible()
+        settle(page)
         opener = page.get_by_role('button', name='Open position')
         opener.click()
         dialog = page.get_by_role('dialog')

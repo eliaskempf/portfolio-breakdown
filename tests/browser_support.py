@@ -57,6 +57,7 @@ def choose_appearance(page, theme, *, standalone=False):
         arg=theme,
     )
     if not standalone:
+        settle_layout(page)
         page.keyboard.press('Escape')
         expect(scope).to_have_count(0)
         expect(page.get_by_role('button', name='App menu', exact=True)).to_be_focused()

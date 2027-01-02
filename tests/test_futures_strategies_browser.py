@@ -708,8 +708,9 @@ def test_futures_dialog_header_period_and_action_return(futures_page):
     page, root, journal, _ = futures_page
     save_observations(root, observations([('2026-01-02', 1002, None),
         ('2026-02-02', 1005, None), ('2026-03-02', 1010, None)]), None)
-    select_tab(page, 'Positions')
-    page.locator('tr[data-position-id="investment:synthetic"]').first.press('Enter')
+    # Both tabs have this row. Wait for the Positions rerun before pressing Enter.
+    page.reruns.click(page, page.get_by_role('tab', name='Positions', exact=True))
+    page.locator('tr[data-position-id="investment:synthetic"]').press('Enter')
     dialog = page.get_by_role('dialog')
     header = dialog.locator('.st-key-position_detail_header')
     edit = header.get_by_text('Edit', exact=True)

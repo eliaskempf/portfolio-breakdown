@@ -75,6 +75,7 @@ def test_ambiguous_search_needs_deliberate_saved_choice(tmp_path, language, widt
         playwright.expect(saved).to_be_focused()
         saved.press('Enter')
         playwright.expect(page.locator('.listing-summary')).to_contain_text('DE0005933931')
+        settle(page)  # Wait for the previous form's amount field to unmount.
         playwright.expect(amount).to_have_value('3')
         playwright.expect(page.get_by_test_id('stException')).to_have_count(0)
         assert page.evaluate('document.documentElement.scrollWidth <= window.innerWidth')
