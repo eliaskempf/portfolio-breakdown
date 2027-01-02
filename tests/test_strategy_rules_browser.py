@@ -74,7 +74,8 @@ def test_product_labels_and_rule_lifecycle(futures_page):
     page.get_by_text('2 × other long contracts', exact=False).first.click()
     dialog.get_by_text('Delete rule', exact=True).click()
     expect(dialog).to_contain_text('Delete this rule from futures targets?')
-    dialog.get_by_text('Delete rule', exact=True).click()
+    settle(page)  # The confirmation replaces a button with the same label.
+    dialog.get_by_role('button', name='Delete rule', exact=True).click()
     expect(dialog).to_have_count(0)
     settle(page)
     add.wait_for()

@@ -263,11 +263,14 @@ def test_same_day_portfolio_cannot_silently_drop_substitute_basket():
     check_refresh_coverage(fund, day, frame, basket=frame)
 
 @pytest.mark.parametrize('day', ['02/01/2026', '03/01/2026'])
-def test_refresh_does_not_replace_a_csv_edited_during_download(tmp_path, synthetic_source, day):
+def test_refresh_does_not_replace_a_csv_edited_during_download(tmp_path, synthetic_source, day, freeze_stat):
     fund = install_snapshot(tmp_path, synthetic_source, fetch=lambda _: dws_export())
     original = fund.manifest_path.read_bytes()
     target = next(tmp_path.glob('*.csv'))
-    corrected = target.read_bytes().replace(b'Invented First', b'Edited holding')
+    prior = target.read_bytes()
+    corrected = prior.replace(b'Invented First', b'Edited holding')
+    assert len(corrected) == len(prior) and corrected != prior
+    freeze_stat(target)
 
     def fetch(_):
         target.write_bytes(corrected)

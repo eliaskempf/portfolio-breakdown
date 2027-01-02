@@ -322,6 +322,13 @@ Ordinary filing requests use the gateway even inside a batch. Forced
 requests in the same batch share the timed outcome, including failures.
 Each listing still checks its own dates and prior evidence. A caller joining
 completed or in-flight work keeps its remaining attempts for new requests.
+
+Tax refreshes compare retained ECB rates across listings in the same
+workspace. Under the workspace lock, each writer replaces the private
+`.cache/tax/.fixings-revision` marker before saving a listing. A batch that
+sees a different marker rechecks the saved rates before publication, even
+when two writes have the same directory timestamp.
+
 For identifier suggestions, the search query alone determines the remote
 response. A broad search and an exact-symbol match share that response
 and apply their own filters locally.

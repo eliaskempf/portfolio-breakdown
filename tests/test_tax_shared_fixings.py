@@ -289,8 +289,9 @@ def test_gap_before_a_later_filed_fixing_cannot_be_filled_by_a_mirror(tmp_path, 
     assert 'error' not in save(tmp_path, 'SYN-C', changed)
 
 
-def test_revision_checked_after_selection_before_writing_and_on_another_listing(tmp_path, clock, monkeypatch):
+def test_revision_checked_after_selection_before_writing_and_on_another_listing(tmp_path, clock, monkeypatch, freeze_stat):
     save(tmp_path, 'SYN-A', converted(clock.day))
+    freeze_stat(tmp_path / '.cache' / 'tax')
     revised = converted(clock.day, minute=40, units='1')
     original = tax.market_from_frame
     def raced(*args, **kwargs):

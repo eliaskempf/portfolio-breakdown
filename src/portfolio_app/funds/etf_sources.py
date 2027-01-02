@@ -21,6 +21,7 @@ from portfolio_app.funds.providers import dws; from portfolio_app.funds.provider
 from portfolio_app.funds.etf import FundSnapshot, delivery_stamp, load_funds, validate_constituents
 from portfolio_app.funds.issuer_data import Holdings, documents_for, download
 from portfolio_app.portfolio.holdings import DataError
+from portfolio_app.workspace.storage import revision as file_revision
 
 
 @dataclass(frozen=True)
@@ -107,17 +108,18 @@ def capture_files(fund, prior):
     if not isinstance(raw, dict):
         raise DataError('Invalid ETF configuration.')
     mounted = _mounted(fund, raw)
-    return {path: _stamp(path) for path in mounted}
+    # An in-place edit can preserve both length and the filesystem timestamp.
+    return {path: (_stamp(path), file_revision(path)) for path in mounted}
 
 
 def _verify_files(mounted, captured, payloads):
     versions = {path: _stamp(path) for path in mounted}
-    if captured is not None and versions != captured:
-        raise DataError('ETF holdings or basket changed during download. Please reload before updating.')
     contents = {path: path.read_bytes() if stamp else None for path, stamp in versions.items()}
+    digests = {path: sha256(body).hexdigest() if body is not None else None for path, body in contents.items()}
+    if captured is not None and captured != {path: (versions[path], digests[path]) for path in mounted}:
+        raise DataError('ETF holdings or basket changed during download. Please reload before updating.')
     for path, revision in mounted.items():
-        original = contents[path]
-        if revision and (original is None or sha256(original).hexdigest() != revision):
+        if revision and digests[path] != revision:
             # Only repair files already damaged at fetch time, and only
             # when the validated issuer response reproduces their exact bytes.
             if captured is not None and any(dest == path and sha256(body).hexdigest() == revision

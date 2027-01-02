@@ -15,6 +15,20 @@ _BROWSER_POOL = pytest.StashKey()
 _NETWORK_FAILURE = 'Synthetic test attempted external network access.'
 
 
+@pytest.fixture
+def freeze_stat(monkeypatch):
+    """Simulate a rapid write that leaves file or directory metadata unchanged."""
+    def freeze(target):
+        original = type(target).stat
+        before = target.stat()
+
+        def stat(path, **kwargs):
+            return before if path == target else original(path, **kwargs)
+
+        monkeypatch.setattr(type(target), 'stat', stat)
+    return freeze
+
+
 def pytest_configure(config):
     from browser_guard.synthetic_network import guard_native, guard_release_checks, guard_sockets
     attempted = config.stash[_OUTBOUND] = Event()

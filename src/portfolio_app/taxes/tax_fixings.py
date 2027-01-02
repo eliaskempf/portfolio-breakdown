@@ -5,11 +5,13 @@ from dataclasses import asdict, dataclass, field
 from datetime import date, datetime, timedelta
 from decimal import Decimal
 from threading import Lock
+from uuid import uuid4
 
 from portfolio_app.market.acquisition import Failure, Provenance, Unavailable, read_source
 from portfolio_app.market.feeds import ECB_XML
 from portfolio_app.market.fixings import SavedFixings, can_correct_fixing
 from portfolio_app.taxes.vorabpauschale import number
+from portfolio_app.workspace.atomic_file import read_optional_bytes, staged_text
 from portfolio_app.workspace.workspace_lock import workspace_lock
 
 
@@ -136,14 +138,18 @@ class ComparedFixings:
             raise Unavailable(reason)
 
 
+def _marker(directory):
+    return directory / '.cache' / 'tax' / '.fixings-revision'
+
+
 def _revision(directory):
-    # Every workspace writer publishes by atomic rename. Limit reuse to
-    # one batch, invalidating on another process's write or restore.
+    marker = _marker(directory)
     try:
-        info = (directory / '.cache' / 'tax').stat()
+        info = marker.parent.stat()
     except FileNotFoundError:
         return directory, None
-    return directory, info.st_dev, info.st_ino, info.st_mtime_ns, info.st_ctime_ns
+    return (directory, info.st_dev, info.st_ino, info.st_mtime_ns, info.st_ctime_ns,
+            read_optional_bytes(marker))
 
 
 class WorkspaceFixings:
@@ -175,12 +181,21 @@ class WorkspaceFixings:
             accepted = True
             if selected:
                 self._load(directory)
+                current = True
                 try:
                     self._compared.check(selected)
                 except Unavailable:
                     selected = None
                     accepted = False
-            current = self._revision is not None and self._revision == _revision(directory)
+            else:
+                current = self._revision is not None and self._revision == _revision(directory)
+            # Two atomic renames can share a directory timestamp on Windows.
+            # Invalidate other batches under the workspace lock before writing.
+            # A failed save then only costs a rescan on the next comparison.
+            marker = _marker(directory)
+            marker.parent.mkdir(parents=True, exist_ok=True)
+            with staged_text(marker, lambda handle: handle.write(uuid4().hex)) as temporary:
+                temporary.replace(marker)
             yield accepted
             if current:
                 if selected:
