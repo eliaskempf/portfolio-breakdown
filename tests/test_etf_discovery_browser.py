@@ -193,6 +193,7 @@ def test_manual_source_drops_issuer_receipt_and_upload_stays_with_fund(fund_page
     dialog.get_by_role('radio', name='Normalized holdings CSV').press('Space')
     isin = dialog.get_by_role('textbox', name='Fund ISIN')
     playwright.expect(isin).to_have_value(FUND)
+    settle_layout(page)
     preview = dialog.get_by_role('button', name='Preview breakdown')
     upload = dialog.locator('input[type="file"]')
     csv = dict(name='invented.csv', mimeType='text/csv',
@@ -205,7 +206,12 @@ def test_manual_source_drops_issuer_receipt_and_upload_stays_with_fund(fund_page
     playwright.expect(dialog.get_by_text('invented.csv')).to_have_count(0)
     dialog.get_by_role('radio', name='Invented fund', exact=True).press('Space')
     playwright.expect(isin).to_have_value(FUND)
-    dialog.get_by_role('radio', name='Fixed income', exact=True).press('Space')
+    settle_layout(page)
+    fixed_income = dialog.get_by_role('radio', name='Fixed income', exact=True)
+    fixed_income.press('Space')
+    playwright.expect(fixed_income).to_be_checked()
+    # Finish the class change before sending the file to the active fund's uploader.
+    settle_layout(page)
     upload.set_input_files(csv)
     playwright.expect(preview).to_be_enabled()
     preview.press('Enter')

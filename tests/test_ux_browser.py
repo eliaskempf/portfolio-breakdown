@@ -633,7 +633,7 @@ def test_category_scope_performance_and_tab_roundtrip(ux_page):
     page.get_by_role('tab', name='Overview', exact=True).click()
     playwright.expect(page.get_by_role('combobox', name='Category', exact=True)).to_be_visible()
     initial_colors = page.locator('.js-plotly-plot').first.evaluate('el => Object.fromEntries(el.data[0].ids.map((id,i) => [id,el.data[0].marker.colors[i]]))')
-    click_slice(page, 'ETF core')
+    click_slice(page, 'ETF core', wait_for_rerun=True)
     page.wait_for_function("document.querySelector('.js-plotly-plot')?.data?.[0]?.labels?.[0] === 'ETF core'")
     chart = page.locator('.js-plotly-plot').first
     assert chart.evaluate('el => el._fullData[0].customdata.slice(1).map(r => r[0]).sort()') == [.2, .8]
@@ -647,10 +647,11 @@ def test_category_scope_performance_and_tab_roundtrip(ux_page):
     playwright.expect(value_card.get_by_test_id('stMetricDelta')).to_have_text('Unavailable')
     playwright.expect(page.get_by_role('combobox', name='Category', exact=True)).to_have_value('ETF core')
     open_settings(page)
-    page.get_by_role('radio', name='€', exact=True).click()
+    page.streamlit_reruns.click(page, page.get_by_role('radio', name='€', exact=True))
     page.keyboard.press('Escape')
+    playwright.expect(page.get_by_role('dialog', name='Settings')).to_have_count(0)
     playwright.expect(value_card.get_by_role('button', name='Show gain as percentage')).to_contain_text('+€30.00')
-    click_slice(page, 'ETF core')  # Center returns to the parent rather than zooming independently.
+    click_slice(page, 'ETF core', wait_for_rerun=True)  # Center returns to the parent rather than zooming independently.
     # Streamlit can retain both Category controls while replacing the scoped
     # layout. Wait atomically for the new chart, value and unique control before
     # asking Playwright to apply a strict single-element assertion.
@@ -663,7 +664,7 @@ def test_category_scope_performance_and_tab_roundtrip(ux_page):
     playwright.expect(page.get_by_role('combobox', name='Category', exact=True)).to_have_value('Portfolio')
     click_slice(page, 'Portfolio', wait_for_rerun=True)  # Root center is a safe no-op.
     playwright.expect(page.get_by_role('combobox', name='Category', exact=True)).to_have_value('Portfolio')
-    click_slice(page, 'ETF core')
+    click_slice(page, 'ETF core', wait_for_rerun=True)
     playwright.expect(page.get_by_role('combobox', name='Category', exact=True)).to_have_value('ETF core')
     # Category is rendered before the view switch and chart. Wait for the
     # scoped rerun to finish so Performance is not clicked during replacement.
