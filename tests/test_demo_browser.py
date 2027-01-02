@@ -83,7 +83,9 @@ def test_public_demo_breakdown_sectors_geography_and_rebalance(intro_page):
     playwright.expect(details.locator('tr[data-transaction-id="world-sale"]')).to_be_visible()
     page.keyboard.press('Escape')
     playwright.expect(details).to_have_count(0)
-    positions.locator('tr[data-position-id="account-cash:demo-savings:EUR"] td').first.click()
+    # The dialog can disappear before its dismissal rerun finishes.
+    savings = positions.locator('tr[data-position-id="account-cash:demo-savings:EUR"] td').first
+    page.streamlit_reruns.click(page, savings)
     statement = details.get_by_role('table', name='Cash account statement')
     for label in ('Deposit', 'Withdrawal', 'Interest'):
         playwright.expect(statement).to_contain_text(label)

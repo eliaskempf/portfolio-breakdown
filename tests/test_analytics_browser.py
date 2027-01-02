@@ -43,8 +43,9 @@ def test_analytics_views_dialog_and_mobile_layout(ux_page):
     holdings = directory / 'holdings.csv'
     holdings.write_text(holdings.read_text().replace('Invented Global', full_name))
     page.reload()
-    page.get_by_role('tab', name='Overview', exact=True).wait_for()
-    assert page.get_by_role('tab').all_text_contents()[:4] == ['Overview', 'Exposure', 'Positions', 'Rebalance']
+    tabs = page.get_by_role('tab')
+    for index, name in enumerate(('Overview', 'Exposure', 'Positions', 'Rebalance')):
+        playwright.expect(tabs.nth(index)).to_have_text(name)
     page.get_by_role('radio', name='Analytics', exact=True).click()
     playwright.expect(page.get_by_text('Direct-stock P/E', exact=True)).to_be_visible()
     toolbar = page.locator('.st-key-fundamentals_toolbar')
